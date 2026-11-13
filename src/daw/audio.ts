@@ -1,0 +1,258 @@
+// Web Audio engine. Synthesizes every sound, so no samples ship with the app.
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, type DawState, type Device, type Kind } from './model.ts'
+
+let ctx: AudioContext | null = null
+export const audio = () => (ctx ??= new AudioContext())
+
+// Every engine plays into one bus, so voice-over can duck all simulator sound at once.
+let busNode: GainNode | null = null
+function bus() {
+  const c = audio()
+  if (!busNode) { busNode = c.createGain(); busNode.connect(c.destination) }
+  return busNode
+}
+export function duck(on: boolean) {
+  if (ctx) bus().gain.setTargetAtTime(on ? 0.25 : 1, ctx.currentTime, 0.08)
+}
+
+let noiseBuf: AudioBuffer | null = null
+function noise(c: AudioContext) {
+  if (!noiseBuf) {
+    noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate)
+    const d = noiseBuf.getChannelData(0)
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  }
+  const src = c.createBufferSource()
+  src.buffer = noiseBuf
+  return src
+}
+
+function env(c: AudioContext, t: number, peak: number, decay: number, attack = 0.002) {
+  const g = c.createGain()
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(peak, t + attack)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay)
+  return g
+}
+
+function drum(c: AudioContext, out: AudioNode, pitch: number, t: number, amp: number) {
+  if (pitch === KICK) {
+    const o = c.createOscillator(), g = env(c, t, amp, 0.45)
+    o.frequency.setValueAtTime(160, t)
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.12)
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.5)
+    return
+  }
+  if (pitch === SNARE) {
+    const o = c.createOscillator(), og = env(c, t, amp * 0.5, 0.1)
+    o.type = 'triangle'; o.frequency.setValueAtTime(190, t)
+    o.connect(og).connect(out); o.start(t); o.stop(t + 0.15)
+  }
+  const n = noise(c), f = c.createBiquadFilter()
+  const cfg: Record<number, [BiquadFilterType, number, number, number]> = {
+    [SNARE]: ['highpass', 1200, 0.18, 0.6],
+    [CLAP]: ['bandpass', 1400, 0.16, 0.9],
+    [HAT]: ['highpass', 7500, 0.045, 0.35],
+    [OPEN_HAT]: ['highpass', 7000, 0.32, 0.3],
+  }
+  const [type, freq, decay, gain] = cfg[pitch] ?? cfg[HAT]
+  f.type = type; f.frequency.value = freq
+  const g = env(c, t, amp * gain, decay)
+  n.connect(f).connect(g).connect(out)
+  n.start(t, Math.random() * 0.5); n.stop(t + decay + 0.05)
+}
+
+const hz = (p: number) => 440 * 2 ** ((p - 69) / 12)
+
+function tone(c: AudioContext, out: AudioNode, kind: Kind, pitch: number, t: number, dur: number, amp: number) {
+  const g = c.createGain()
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.exponentialRampToValueAtTime(amp * (kind === 'bass' ? 0.5 : 0.22), t + 0.008)
+  g.gain.setTargetAtTime(0.0001, t + dur, 0.06)
+  if (kind === 'bass') {
+    const o = c.createOscillator(), f = c.createBiquadFilter()
+    o.type = 'sawtooth'; o.frequency.value = hz(pitch)
+    f.type = 'lowpass'; f.Q.value = 6
+    f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.18)
+    o.connect(f).connect(g); o.start(t); o.stop(t + dur + 0.4)
+  } else {
+    for (const [type, detune] of [['triangle', -6], ['sine', 7]] as const) {
+      const o = c.createOscillator()
+      o.type = type; o.frequency.value = hz(pitch); o.detune.value = detune
+      o.connect(g); o.start(t); o.stop(t + dur + 0.4)
+    }
+  }
+  g.connect(out)
+}
+
+function impulse(c: AudioContext, seconds: number) {
+  const len = Math.max(1, Math.floor(c.sampleRate * seconds))
+  const b = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch)
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3
+  }
+  return b
+}
+
+interface DeviceNodes { in: AudioNode; out: AudioNode; update(d: Device): void }
+
+function buildDevice(c: AudioContext, d: Device): DeviceNodes {
+  if (d.type === 'Auto Filter') {
+    const f = c.createBiquadFilter()
+    f.type = 'lowpass'
+    return { in: f, out: f, update: d => { f.frequency.setTargetAtTime(d.p.freq, c.currentTime, 0.02); f.Q.value = 0.7 + d.p.res * 14 } }
+  }
+  if (d.type === 'Compressor') {
+    const k = c.createDynamicsCompressor()
+    return { in: k, out: k, update: d => { k.threshold.value = d.p.threshold; k.ratio.value = d.p.ratio } }
+  }
+  const input = c.createGain(), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), conv = c.createConvolver()
+  let decay = -1
+  input.connect(dry).connect(out)
+  input.connect(conv).connect(wet).connect(out)
+  return {
+    in: input, out,
+    update: d => {
+      if (d.p.decay !== decay) { decay = d.p.decay; conv.buffer = impulse(c, decay) }
+      dry.gain.value = 1 - d.p.mix; wet.gain.value = d.p.mix * 1.6
+    },
+  }
+}
+
+interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[] }
+
+export class Engine {
+  private strips: Strip[] = []
+  private master: GainNode
+  private timer = 0
+  private nextTime = 0
+  private step = 0
+  private startTime = 0
+  private wasPlaying = false
+  private get: () => DawState
+
+  constructor(get: () => DawState) {
+    this.get = get
+    const c = audio()
+    this.master = c.createGain()
+    this.master.gain.value = 0.8
+    this.master.connect(bus())
+    this.timer = window.setInterval(() => this.tick(), 25)
+  }
+
+  /** Current 16th-step position for playhead drawing, or -1 when stopped. */
+  position(): number {
+    if (!this.wasPlaying || !ctx) return -1
+    const stepDur = 60 / this.get().tempo / 4
+    return Math.max(0, Math.floor((ctx.currentTime - this.startTime) / stepDur))
+  }
+
+  /** Must be called whenever state changes (cheap when nothing structural changed). */
+  sync(s: DawState) {
+    const c = audio()
+    const anySolo = s.tracks.some(t => t.solo)
+    s.tracks.forEach((tr, i) => {
+      const shape = tr.devices.map(d => `${d.id}:${d.on}`).join(',')
+      let st = this.strips[i]
+      if (!st || st.shape !== shape) {
+        if (st) { st.input.disconnect(); st.devices.forEach(d => d.out.disconnect()) }
+        const input = st?.input ?? c.createGain()
+        const vol = st?.vol ?? c.createGain()
+        const pan = st?.pan ?? (() => { const p = c.createStereoPanner(); vol.connect(p).connect(this.master); return p })()
+        const meter = st?.meter ?? (() => { const m = c.createAnalyser(); m.fftSize = 512; pan.connect(m); return m })()
+        const devices = tr.devices.filter(d => d.on).map(d => buildDevice(c, d))
+        let node: AudioNode = input
+        for (const d of devices) { node.connect(d.in); node = d.out }
+        node.connect(vol)
+        st = this.strips[i] = { input, vol, pan, meter, shape, devices }
+      }
+      tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j].update(d))
+      const audible = !tr.mute && (!anySolo || tr.solo)
+      st.vol.gain.setTargetAtTime(audible ? 10 ** (tr.volume / 20) : 0, c.currentTime, 0.01)
+      st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
+    })
+    if (s.playing) c.resume()
+  }
+
+  private tick() {
+    const s = this.get(), c = audio()
+    if (!s.playing) { this.wasPlaying = false; return }
+    if (!this.wasPlaying) {
+      this.wasPlaying = true
+      this.step = 0
+      this.startTime = this.nextTime = c.currentTime + 0.06
+    }
+    const stepDur = 60 / s.tempo / 4
+    if (this.nextTime < c.currentTime) {
+      const skip = Math.ceil((c.currentTime - this.nextTime) / stepDur)
+      this.step += skip
+      this.nextTime += skip * stepDur
+    }
+    while (this.nextTime < c.currentTime + 0.12) {
+      this.play(s, this.step, this.nextTime, stepDur)
+      this.step++
+      this.nextTime += stepDur
+    }
+    // Keep position() consistent if tempo changes mid-play.
+    this.startTime = this.nextTime - this.step * stepDur
+  }
+
+  private play(s: DawState, step: number, t: number, stepDur: number) {
+    const c = audio()
+    if (s.metronome && step % 4 === 0) {
+      const o = c.createOscillator(), g = env(c, t, 0.25, 0.03)
+      o.frequency.value = step % STEPS_PER_BAR === 0 ? 1760 : 1320
+      o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.05)
+    }
+    s.tracks.forEach((tr, i) => {
+      const slot = s.playingSlot[i]
+      const clip = slot === null ? null : tr.clips[slot]
+      const st = this.strips[i]
+      if (!clip || !st) return
+      const pos = step % (clip.bars * STEPS_PER_BAR)
+      for (const n of clip.notes) {
+        if (n.step !== pos) continue
+        const amp = n.vel / 127
+        if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
+        else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
+      }
+    })
+  }
+
+  private buf = new Float32Array(512)
+  /** Post-fader peak level per track, 0..1, for the mixer meters. */
+  level(t: number): number {
+    const m = this.strips[t]?.meter
+    if (!m) return 0
+    m.getFloatTimeDomainData(this.buf)
+    let peak = 0
+    for (const v of this.buf) peak = Math.max(peak, Math.abs(v))
+    return Math.min(1, peak)
+  }
+
+  /** Audition one note immediately (used when the learner clicks a cell). */
+  preview(kind: Kind, t: number, pitch: number) {
+    const c = audio()
+    c.resume()
+    const st = this.strips[t]
+    if (!st) return
+    if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
+    else tone(c, st.input, kind, pitch, c.currentTime + 0.01, 0.2, 0.8)
+  }
+
+  dispose() {
+    clearInterval(this.timer)
+    this.master.disconnect()
+  }
+}
+
+/** Play a reference state for a few bars on its own engine (for "hear the target" and A/B questions). Returns a stop function. */
+export function audition(state: DawState, bars = 2): () => void {
+  const first = (i: number) => { const j = state.tracks[i].clips.findIndex(Boolean); return j < 0 ? null : j }
+  const s: DawState = { ...state, playing: true, metronome: false, playingSlot: state.tracks.map((_, i) => state.playingSlot[i] ?? first(i)) }
+  const e = new Engine(() => s)
+  e.sync(s)
+  const t = window.setTimeout(() => e.dispose(), (bars * 4 * 60000) / s.tempo + 200)
+  return () => { clearTimeout(t); e.dispose() }
+}
