@@ -1,0 +1,259 @@
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { Daw } from '../daw/Daw.tsx'
+import { audition } from '../daw/audio.ts'
+import { initialState, reduce, type DawState, type Dispatch } from '../daw/model.ts'
+import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
+import { update, useProgress } from '../progress.ts'
+import { PricingCards } from './Pricing.tsx'
+import { Guide } from './Guide.tsx'
+import { useT } from '../i18n/useT.ts'
+import { hasVoice, speak, stopSpeaking, voiceCount } from '../vo.ts'
+
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+const KEY_LABEL: Record<string, string> = isMac ? { Cmd: '⌘', Shift: '⇧' } : { Cmd: 'Ctrl' }
+
+/** Renders "Press [[Cmd+D]]" with keycaps, using the learner's platform modifier. */
+export function Instr({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/\[\[(.+?)\]\]/).map((part, i) =>
+        i % 2 === 0 ? part : (
+          <span key={i} className="keys">
+            {part.split('+').map((k, j) => <Fragment key={j}>{j > 0 && '+'}<kbd>{KEY_LABEL[k] ?? k}</kbd></Fragment>)}
+          </span>
+        ))}
+    </>
+  )
+}
+
+export function LessonPage({ id }: { id: string }) {
+  const lesson = lessonById(id)
+  const progress = useProgress()
+  const t = useT()
+  if (!lesson) return <div className="page-pad"><h1>{t('Lesson not found')}</h1><a href="#/learn">{t('Back to the course')}</a></div>
+  const locked = !lesson.module.free && !progress.plan
+  return locked ? <Locked title={t(lesson.title)} module={t(lesson.module.title)} /> : <Player id={id} />
+}
+
+function Locked({ title, module }: { title: string; module: string }) {
+  const t = useT()
+  return (
+    <div className="locked page-pad">
+      <div className="locked-head">
+        <span className="tag">{t('PRO LESSON')} · {module.toUpperCase()}</span>
+        <h1><q>{title}</q> {t('is part of Clipdrill Pro.')}</h1>
+        <p>{t('You finished the free modules or skipped ahead. Unlock every lesson, every future lesson and the certificate.')}</p>
+      </div>
+      <PricingCards />
+    </div>
+  )
+}
+
+function Player({ id }: { id: string }) {
+  const lesson = lessonById(id)!
+  const idx = LESSONS.findIndex(l => l.id === id)
+  const next = LESSONS[idx + 1]
+  const progress = useProgress()
+  const t = useT()
+  // Captured once: finishing the lesson must not flip this mid-session.
+  const [alreadyDone] = useState(() => progress.done.includes(id))
+
+  const [state, raw] = useReducer(reduce, undefined, () => lesson.setup?.() ?? initialState())
+  const dispatch: Dispatch = useCallback((a, via) => raw({ ...a, via }), [])
+  const [stepIdx, setStepIdx] = useState(0)
+  const [hint, setHint] = useState(false)
+  const [flash, setFlash] = useState<number | null>(null)
+  const logStart = useRef(0)
+  const stage = useRef<HTMLElement>(null)
+  const paid = useRef(-1) // highest step index already paid this visit; Replay/Reset must not pay again
+  const [bonus, setBonus] = useState(false)
+  const [wrong, setWrong] = useState(false)
+
+  // Reference playback for "hear the target" and A/B questions.
+  const stopAudition = useRef<(() => void) | null>(null)
+  const auditionTimer = useRef(0)
+  const [sounding, setSounding] = useState<string | null>(null)
+  const listen = (key: string, make: () => DawState) => {
+    stopAudition.current?.(); clearTimeout(auditionTimer.current); stopAudition.current = null
+    if (sounding === key) return setSounding(null)
+    if (state.playing) dispatch({ type: 'stop' })
+    const ref = make()
+    stopAudition.current = audition(ref)
+    setSounding(key)
+    auditionTimer.current = window.setTimeout(() => setSounding(null), (8 * 60000) / ref.tempo + 200)
+  }
+  useEffect(() => () => { stopAudition.current?.(); clearTimeout(auditionTimer.current) }, [])
+  const finished = stepIdx >= lesson.steps.length
+
+  useEffect(() => {
+    if (finished) return
+    const step = lesson.steps[stepIdx]
+    if (!step.check(state, state.log.slice(logStart.current))) return
+    logStart.current = state.log.length
+    const fresh = !alreadyDone && stepIdx > paid.current
+    paid.current = Math.max(paid.current, stepIdx)
+    const xp = fresh ? (hint ? XP_PER_STEP / 2 : XP_PER_STEP) : 0
+    const last = stepIdx === lesson.steps.length - 1
+    if (last && fresh) setBonus(true)
+    update(p => ({
+      ...p,
+      xp: p.xp + xp + (last && fresh ? XP_PER_LESSON : 0),
+      done: last && !p.done.includes(id) ? [...p.done, id] : p.done,
+    }))
+    setFlash(xp)
+    setHint(false); setWrong(false)
+    setStepIdx(i => i + 1)
+  }, [state, stepIdx, finished, lesson, hint, alreadyDone, id])
+
+  // Keep the current task (or the completion card) in view: on short screens it sits below the step list.
+  const tape = useRef<HTMLElement>(null)
+  // Layout offsets, not getBoundingClientRect: the cards enter with a scale animation.
+  useEffect(() => {
+    const box = tape.current, el = box?.querySelector<HTMLElement>('.task, .complete')
+    if (!box) return
+    if (!stepIdx || !el) return void (box.scrollTop = 0)
+    const top = el.offsetTop - 16, bottom = el.offsetTop + el.offsetHeight + 16
+    box.scrollTop = Math.min(top, Math.max(box.scrollTop, bottom - box.clientHeight)) // bottom in view, but the top wins
+  }, [stepIdx])
+
+  useEffect(() => { if (flash === null) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t) }, [flash])
+
+  const restart = () => {
+    dispatch({ type: 'load', state: lesson.setup?.() ?? initialState() })
+    logStart.current = 0
+    setStepIdx(0); setHint(false); setBonus(false); setWrong(false)
+  }
+  const answer = (value: string) => {
+    const next = reduce(state, { type: 'answer', value })
+    // A wrong answer costs the same as a hint, and shows it.
+    if (!lesson.steps[stepIdx].check(next, next.log.slice(logStart.current))) { setWrong(true); setHint(true) }
+    dispatch({ type: 'answer', value })
+  }
+
+  const step = lesson.steps[stepIdx]
+
+  // Voice-over, in the course language: the lesson's welcome first, then each step's "why", then a sign-off.
+  const why = step?.why ? t(step.why) : ''
+  const intro = lesson.intro ? t(lesson.intro) : ''
+  const outro = t(outroFor(id))
+  const [, outroHead = outro, outroRest = ''] = outro.match(/^(.+?[.!?])\s+(.+)$/s) ?? []
+  const [voiced, setVoiced] = useState({ why: false, intro: false })
+  const [anyVoice, setAnyVoice] = useState(false)
+  const introSaid = useRef(false)
+  useEffect(() => { voiceCount(progress.lang).then(n => setAnyVoice(n > 0)) }, [progress.lang])
+  useEffect(() => {
+    let live = true
+    Promise.all([hasVoice(progress.lang, why), hasVoice(progress.lang, intro)]).then(([w, i]) => { if (live) setVoiced({ why: w, intro: i }) })
+    if (progress.voice) (async () => {
+      if (finished) return void speak(progress.lang, outro)
+      if (stepIdx === 0 && intro && !introSaid.current) {
+        await speak(progress.lang, intro)
+        if (!live) return // interrupted: say it again if the learner is still on step 1 next time
+        introSaid.current = true
+      }
+      if (why) speak(progress.lang, why)
+    })()
+    return () => { live = false; stopSpeaking() }
+  }, [why, intro, outro, finished, stepIdx, progress.lang, progress.voice])
+
+  return (
+    <div className="player">
+      <aside className="tape" ref={tape} aria-live="polite" tabIndex={-1} data-focus-out>
+        <div className="tape-crumb">
+          <a href="#/learn">{t('Course')}</a> / {t('Module')} {lesson.module.n} · {t(lesson.module.title)}
+        </div>
+        <h1 className="tape-title">{t(lesson.title)}</h1>
+        {intro && (
+          <p className="tape-intro">
+            {intro}
+            {voiced.intro && <button className="say" aria-label={t('Play the explanation again')} title={t('Play the explanation again')} onClick={() => speak(progress.lang, intro)}>🔊</button>}
+          </p>
+        )}
+        <ol className="tape-steps">
+          {lesson.steps.map((s, i) => (
+            <li key={i} className={i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}>
+              <span className="pad">{i < stepIdx ? '✓' : String(i + 1).padStart(2, '0')}</span>
+              <span className="tape-text"><Instr text={t(s.text)} /></span>
+            </li>
+          ))}
+        </ol>
+
+        {!finished && (
+          <div className="task">
+            <span className="task-label">{t('Now')}</span>
+            {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash ? ` · +${flash} XP` : ''}</div>}
+            <p className="task-text"><Instr text={t(step.text)} /></p>
+            {step.target && (
+              <button className={`listen ${sounding === 't' ? 'on' : ''}`} onClick={() => listen('t', step.target!)}>{sounding === 't' ? `■ ${t('Stop')}` : `▶ ${t('Hear the target')}`}</button>
+            )}
+            {step.quiz && (
+              <div className="quiz">
+                {step.quiz.map((make, i) => {
+                  const L = 'abcd'[i]
+                  return (
+                    <div key={L} className="quiz-opt">
+                      <button className={`listen ${sounding === L ? 'on' : ''}`} onClick={() => listen(L, make)}>{sounding === L ? '■' : '▶'} {t('Play')} {L.toUpperCase()}</button>
+                      <button className="answer" onClick={() => answer(L)}>{t('It is')} {L.toUpperCase()}</button>
+                    </div>
+                  )
+                })}
+                {wrong && <p className="task-wrong">{t('Not that one. Listen again and compare.')}</p>}
+              </div>
+            )}
+            {step.progress && <p className="task-progress">{t(step.progress(state))}</p>}
+            {step.why && (
+              <p className="task-why">
+                <b>{t('Why')}</b>{why}
+                {voiced.why && <button className="say" aria-label={t('Play the explanation again')} title={t('Play the explanation again')} onClick={() => speak(progress.lang, why)}>🔊</button>}
+              </p>
+            )}
+            {hint
+              ? <p className="task-hint">{t(step.hint)}</p>
+              : <button className="link-btn" onClick={() => setHint(true)}>{t('Show hint')} {alreadyDone ? '' : t('(half XP)')}</button>}
+          </div>
+        )}
+
+
+        {finished && (
+          <div className="complete">
+            {/* The spoken sign-off is the caption: its first sentence is the heading, so the card never says it twice. */}
+            <div className="complete-big">{outroHead}</div>
+            {outroRest && <p className="complete-outro">{outroRest}</p>}
+            <p>{bonus ? `+${XP_PER_LESSON} ${t('XP lesson bonus.')}` : t('No XP for repeats, but repetition builds speed.')}</p>
+            {lesson.inLive && (
+              <div className="in-live">
+                <b>{t('Now do it in Live')}</b>
+                <ul>{lesson.inLive.map(x => <li key={x}>{t(x)}</li>)}</ul>
+              </div>
+            )}
+            <div className="complete-actions">
+              {next ? <a className="btn btn-signal" href={`#/lesson/${next.id}`}>{t('Next')}: {t(next.title)} →</a>
+                : <a className="btn btn-signal" href="#/certificate">{t('Get your certificate')} →</a>}
+              <button className="btn btn-ghost" onClick={restart}>{t('Replay')}</button>
+            </div>
+          </div>
+        )}
+
+        <div className="tape-foot">
+          <label className="guide-toggle" title="Rings and labels on the controls each step needs">
+            <input type="checkbox" checked={progress.guide} onChange={e => update(p => ({ ...p, guide: e.target.checked }))} />
+            <span className="switch" aria-hidden />{t('Show me where')}
+          </label>
+          {anyVoice && (
+            <label className="guide-toggle">
+              <input type="checkbox" checked={progress.voice} onChange={e => update(p => ({ ...p, voice: e.target.checked }))} />
+              <span className="switch" aria-hidden />{t('Voice-over')}
+            </label>
+          )}
+          <button className="link-btn" onClick={restart}>{t('Reset lesson')}</button>
+          <span>{t('Mouse or keyboard both work.')} <kbd>?</kbd> {t('lists shortcuts')} · <kbd>Esc</kbd> {t('steps out')}</span>
+        </div>
+      </aside>
+      <section className="stage" ref={stage}>
+        <Daw state={state} dispatch={dispatch} />
+        {progress.guide && !finished && <Guide state={state} step={step} container={stage} />}
+        <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>
+      </section>
+    </div>
+  )
+}

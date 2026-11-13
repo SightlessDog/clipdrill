@@ -1,0 +1,330 @@
+import { useEffect, useRef, useState } from 'react'
+import { Engine } from './audio.ts'
+import { ClipEditor } from './ClipEditor.tsx'
+import { DeviceChain, DeviceGlyph } from './Devices.tsx'
+import { Session } from './Session.tsx'
+import { SCENES, STEPS_PER_BAR, selectedClip, type Action, type DawState, type DeviceType, type Dispatch } from './model.ts'
+
+const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
+const EFFECTS: { type: DeviceType; desc: string }[] = [
+  { type: 'Auto Filter', desc: 'Sweepable low-pass filter' },
+  { type: 'Compressor', desc: 'Controls dynamics' },
+  { type: 'Reverb', desc: 'Adds room and space' },
+]
+
+export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const MOD = isMac ? '⌘' : 'Ctrl'
+
+/** Engine bound to the latest state; also exposes the playhead step (re-renders only when the step changes). */
+export function useEngine(state: DawState) {
+  const ref = useRef(state)
+  ref.current = state
+  const [engine, setEngine] = useState<Engine | null>(null)
+  const [pos, setPos] = useState(-1)
+  useEffect(() => {
+    const e = new Engine(() => ref.current)
+    setEngine(e)
+    let raf = 0
+    const loop = () => { setPos(e.position()); raf = requestAnimationFrame(loop) }
+    raf = requestAnimationFrame(loop)
+    return () => { cancelAnimationFrame(raf); e.dispose() }
+  }, [])
+  useEffect(() => { engine?.sync(state) }, [engine, state])
+  return { engine, pos }
+}
+
+type Zone = 'session' | 'clip' | 'devices' | 'browser'
+const zoneOf = (el: Element): Zone =>
+  el.closest('.roll, .clip-props') ? 'clip' : el.closest('.chain') ? 'devices' : el.closest('.browser') ? 'browser' : 'session'
+
+const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
+
+export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }) {
+  const { engine, pos } = useEngine(state)
+  const root = useRef<HTMLDivElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const [sheet, setSheet] = useState(false)
+  const clicked = useRef<Zone>('session') // the area the learner clicked last
+  const typed = useRef('') // digits typed for "set velocity"
+  const live = useRef({ state, sheet })
+  live.current = { state, sheet }
+  const clip = selectedClip(state)
+  const focusTrack = state.sel?.t ?? 0
+
+  useEffect(() => { root.current?.focus({ preventScroll: true }) }, [])
+
+  useEffect(() => {
+    const q = (sel: string) => root.current?.querySelector<HTMLElement>(sel) ?? null
+    const byT = (id: string) => q(`[data-t="${CSS.escape(id)}"]`)
+    const focusSlot = () => { const s = live.current.state.sel; (byT(`slot-${s?.t ?? 0}-${s?.s ?? 0}`) ?? root.current)?.focus() }
+
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null
+      // Body counts as "in the simulator" so shortcuts keep working after an input blurs.
+      if (!el || (el !== document.body && !root.current?.contains(el))) return
+      const { state: st, sheet: sheetOpen } = live.current
+      const t = e.target as HTMLElement
+      const typing = t.tagName === 'SELECT' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range')
+      const mod = e.metaKey || e.ctrlKey
+      // Keys go to the area that was clicked last (Live's focus), even when the click landed on no control.
+      const zone = t === document.body || t === root.current ? clicked.current : zoneOf(t)
+      const kbd = (a: Action) => { e.preventDefault(); dispatch(a, 'kbd') }
+
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        if (sheetOpen) return setSheet(false)
+        if (typing) return root.current?.focus()
+        if (zone === 'clip' && st.selNotes.length) return dispatch({ type: 'selectNote', i: null }, 'kbd')
+        if (zone !== 'session') return focusSlot()
+        document.querySelector<HTMLElement>('[data-focus-out]')?.focus()
+        return
+      }
+      if (typing) { if (mod && /^[rda]$/i.test(e.key)) e.preventDefault(); return }
+      if (e.key === '?') return setSheet(v => !v)
+      if (e.key === ' ') return kbd({ type: 'togglePlay' })
+      if (e.key === 'Tab') {
+        if (!e.shiftKey) return kbd({ type: 'toggleView' })
+        kbd({ type: 'toggleDetail' })
+        // Follow the panel with keyboard focus so arrows work there right away.
+        requestAnimationFrame(() => (q('.roll [data-r="0"][data-c="0"]') ?? q('.chain [data-nav]'))?.focus())
+        return
+      }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'm') return kbd({ type: 'createClip' })
+      // Cmd+D duplicates whatever is selected: the loop brace (Duplicate Loop) or the clip.
+      if (mod && e.key.toLowerCase() === 'd') return kbd({ type: st.loopSel ? 'dupLoop' : 'duplicateClip' })
+      if (!mod && e.key.toLowerCase() === 'b') return kbd({ type: 'toggleDraw' })
+      // With notes selected: type a velocity (0-127) and press Enter, as in Live.
+      if (st.selNotes.length && !mod && /^\d$/.test(e.key)) { e.preventDefault(); typed.current = (typed.current + e.key).slice(-3); return }
+      if (e.key === 'Enter' && typed.current) {
+        e.preventDefault()
+        dispatch({ type: 'velocity', vel: Math.min(127, +typed.current) }, 'kbd')
+        typed.current = ''
+        return
+      }
+      if (e.key !== 'Shift') typed.current = ''
+      if (mod && e.key.toLowerCase() === 'a') return kbd({ type: 'selectAll' })
+      if (mod && e.key.toLowerCase() === 'r') {
+        e.preventDefault()
+        dispatch({ type: 'detail', to: 'clip' })
+        requestAnimationFrame(() => nameInput.current?.select())
+        return
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        if (e.repeat) return
+        if (st.selNotes.length) return dispatch({ type: 'deleteNote' }, 'kbd')
+        if (zone === 'session') dispatch({ type: 'deleteClip' }, 'kbd')
+        return
+      }
+
+      const arrow = ARROWS[e.key]
+      // Knobs own ↑/↓ themselves; ←/→ on a knob still navigates.
+      if (arrow && t.tagName !== 'INPUT' && !(t.getAttribute('role') === 'slider' && arrow[1])) {
+        e.preventDefault()
+        const [dx, dy] = arrow
+        if (zone === 'clip') {
+          // Cmd+Up/Down adjusts the velocity of the selected notes.
+          if (mod && dy && st.selNotes.length) return dispatch({ type: 'velocityBy', delta: -dy }, 'kbd')
+          // Live: arrows move selected notes; with nothing selected they move the cursor.
+          // Manual, "Selecting Notes and Timeline": selected notes are "moved on the timeline (left and right arrow keys)
+          // or transposed (up and down arrow keys)". Shift + up/down moves by an octave.
+          if (st.selNotes.length) {
+            if (dx) return dispatch({ type: 'moveNotes', dRow: 0, dStep: dx }, 'kbd')
+            const drums = st.sel !== null && st.tracks[st.sel.t].kind === 'drums'
+            // Drum rows are separate sounds, so up/down moves a hit to the next row.
+            return dispatch(drums ? { type: 'moveNotes', dRow: dy, dStep: 0 } : { type: 'transpose', semis: -dy * (e.shiftKey ? 12 : 1) }, 'kbd')
+          }
+          // Nothing selected: move the keyboard cursor between cells (a course aid for keyboard-only use).
+          if (t.dataset.r === undefined) return
+          q(`.roll [data-r="${+t.dataset.r + dy}"][data-c="${+(t.dataset.c ?? 0) + dx}"]`)?.focus()
+          return
+        }
+        if (zone === 'devices' || zone === 'browser') {
+          const list = [...(root.current?.querySelectorAll<HTMLElement>(zone === 'devices' ? '.chain [data-nav]' : '.browser li') ?? [])]
+          const i = list.indexOf(t)
+          list[Math.max(0, Math.min(list.length - 1, i + (zone === 'devices' ? dx : dy)))]?.focus()
+          return
+        }
+        if (st.view !== 'session') return
+        // Session grid: move through slots; the column right of the last track is the scene column.
+        const id = t.dataset.t ?? ''
+        const m = id.match(/^(?:slot|launch)-(\d+)-(\d+)$/) ?? id.match(/^scene-(\d+)$/)
+        let tr = st.sel?.t ?? 0, sc = st.sel?.s ?? 0
+        if (m) { if (id.startsWith('scene')) { tr = st.tracks.length; sc = +m[1] } else { tr = +m[1]; sc = +m[2] } }
+        else if (!st.sel) { dispatch({ type: 'select', t: 0, s: 0 }); return byT('slot-0-0')?.focus() }
+        tr = Math.max(0, Math.min(st.tracks.length, tr + dx))
+        sc = Math.max(0, Math.min(SCENES - 1, sc + dy))
+        if (tr === st.tracks.length) return byT(`scene-${sc}`)?.focus()
+        dispatch({ type: 'select', t: tr, s: sc })
+        byT(`slot-${tr}-${sc}`)?.focus()
+        return
+      }
+      if (e.key === 'Enter' && zone === 'session') {
+        const m = (t.dataset.t ?? '').match(/^slot-(\d+)-(\d+)$/)
+        if (m && st.tracks[+m[1]].clips[+m[2]]) kbd({ type: 'launch', t: +m[1], s: +m[2] })
+      }
+    }
+    // Space on a focused button would also "click" it on keyup.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ' && root.current?.contains(document.activeElement) && (e.target as HTMLElement).tagName !== 'INPUT') e.preventDefault()
+    }
+    // The simulator owns the keyboard on this page: a mouse click anywhere else (hint, replay, toggles)
+    // hands focus straight back, so Space and the shortcuts always act on the simulator.
+    // Links and text fields keep their focus. Esc is the deliberate way out for keyboard users.
+    const reclaim = (e: MouseEvent) => {
+      const t = e.target as HTMLElement
+      if (root.current?.contains(t) || t.closest('a[href], select, textarea, input:not([type=checkbox])')) return
+      requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
+    }
+    document.addEventListener('click', reclaim)
+    const mark = (e: PointerEvent) => { const el = e.target as Element; if (root.current?.contains(el)) clicked.current = zoneOf(el) }
+    document.addEventListener('pointerdown', mark, true)
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
+    return () => { document.removeEventListener('click', reclaim); document.removeEventListener('pointerdown', mark, true); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp) }
+  }, [dispatch])
+
+  return (
+    <div className="daw" ref={root} tabIndex={-1}>
+      <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => !v)} />
+      <div className="daw-main">
+        <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name} />
+        {state.view === 'session'
+          ? <Session state={state} dispatch={dispatch} pos={pos} engine={engine} />
+          : <Arrangement state={state} />}
+      </div>
+      <div className="detail">
+        <div className="detail-tabs" role="tablist">
+          <button role="tab" data-t="tab-clip" aria-selected={state.detail === 'clip'} onClick={() => dispatch({ type: 'detail', to: 'clip' })}>
+            Clip{clip && <span className="tab-chip" style={{ background: state.tracks[state.sel!.t].color }}>{clip.name}</span>}
+          </button>
+          <button role="tab" data-t="tab-devices" aria-selected={state.detail === 'devices'} onClick={() => dispatch({ type: 'detail', to: 'devices' })}>
+            Devices<span className="tab-chip" style={{ background: state.tracks[focusTrack].color }}>{state.tracks[focusTrack].name}</span>
+          </button>
+          <span className="detail-hint"><kbd>⇧</kbd><kbd>Tab</kbd> switch panel · <kbd>Esc</kbd> back to grid</span>
+        </div>
+        {state.detail === 'clip'
+          ? clip
+            ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
+            : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
+          : <DeviceChain t={focusTrack} track={state.tracks[focusTrack]} dispatch={dispatch} />}
+      </div>
+      {sheet && <ShortcutSheet onClose={() => setSheet(false)} />}
+    </div>
+  )
+}
+
+function ControlBar({ state, dispatch, pos, onKeys }: { state: DawState; dispatch: Dispatch; pos: number; onKeys: () => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const drag = useRef<{ y: number; bpm: number } | null>(null)
+  const commit = () => { if (draft !== null && !isNaN(+draft) && draft.trim()) dispatch({ type: 'tempo', bpm: +draft }); setDraft(null) }
+  const p = Math.max(0, pos)
+  const where = state.playing && pos >= 0 ? `${Math.floor(p / STEPS_PER_BAR) + 1}. ${Math.floor((p % STEPS_PER_BAR) / 4) + 1}. ${(p % 4) + 1}` : '1. 1. 1'
+  return (
+    <div className="ctl">
+      <div className="ctl-group">
+        <label className="lcd" data-t="tempo" title="Tempo: click to type, drag up/down to change">
+          <span className="lcd-label">BPM</span>
+          <input
+            aria-label="Tempo in BPM" inputMode="decimal"
+            value={draft ?? state.tempo.toFixed(2)}
+            onFocus={e => e.target.select()}
+            onChange={e => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={e => { if (e.key === 'Enter') { commit(); (e.target as HTMLInputElement).blur() } }}
+            onPointerDown={e => { drag.current = { y: e.clientY, bpm: state.tempo } }}
+            onPointerMove={e => {
+              if (!drag.current || !(e.buttons & 1)) return
+              const d = Math.round((drag.current.y - e.clientY) / 4)
+              if (d) { e.currentTarget.setPointerCapture(e.pointerId); setDraft(null); dispatch({ type: 'tempo', bpm: drag.current.bpm + d }) }
+            }}
+            onPointerUp={e => { if (drag.current && drag.current.bpm !== state.tempo) e.currentTarget.blur(); drag.current = null }}
+          />
+        </label>
+        <span className="lcd sig" title="Time signature">4 / 4</span>
+        <button className={`ctl-btn ${state.draw ? 'on' : ''}`} data-t="draw-mode" aria-pressed={state.draw} aria-label="Draw Mode" title="Draw Mode (B): click to draw notes" onClick={() => dispatch({ type: 'toggleDraw' })}>
+          <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden><path d="M1 11l.6-2.6L8.2 1.8l2 2L3.6 10.4z" fill="currentColor" /></svg>
+        </button>
+        <button className={`ctl-btn ${state.metronome ? 'on' : ''}`} data-t="metronome" aria-pressed={state.metronome} title="Metronome" onClick={() => dispatch({ type: 'metronome' })}>
+          <span className="metro-dot" /><span className="metro-dot" />
+        </button>
+      </div>
+      <div className="ctl-group transport">
+        <span className="lcd pos" aria-label="Song position" title="Bar. Beat. Sixteenth"><span className="lcd-label">POS</span><b>{where}</b></span>
+        <button className={`ctl-btn play ${state.playing ? 'on' : ''}`} data-t="play" aria-label="Play" title="Play (Space)" onClick={() => { if (!state.playing) dispatch({ type: 'togglePlay' }) }}>▶</button>
+        <button className="ctl-btn" data-t="stop" aria-label="Stop" title="Stop (Space)" onClick={() => dispatch({ type: 'stop' })}>■</button>
+        <button className="ctl-btn rec" disabled title="Record (not part of this course yet)">●</button>
+      </div>
+      <div className="ctl-group views" data-t="views" role="group" aria-label="Main view">
+        <button className={state.view === 'session' ? 'on' : ''} aria-pressed={state.view === 'session'} onClick={() => state.view !== 'session' && dispatch({ type: 'toggleView' })}>Session</button>
+        <button className={state.view === 'arrangement' ? 'on' : ''} aria-pressed={state.view === 'arrangement'} onClick={() => state.view !== 'arrangement' && dispatch({ type: 'toggleView' })}>Arrangement</button>
+        <kbd title="Tab toggles the view">Tab</kbd>
+      </div>
+      <button className="ctl-btn keys-btn" onClick={onKeys} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
+    </div>
+  )
+}
+
+function Browser({ onLoad, target }: { onLoad: (t: DeviceType) => void; target: string }) {
+  return (
+    <aside className="browser" aria-label="Browser">
+      <div className="browser-side">
+        <div className="browser-head">Categories</div>
+        {CATEGORIES.map(c => <div key={c} className={`browser-cat ${c === 'Audio Effects' ? 'on' : 'muted'}`}>{c}</div>)}
+      </div>
+      <div className="browser-list">
+        <div className="browser-head">Name</div>
+        <ul>
+          {EFFECTS.map(fx => (
+            <li key={fx.type} data-t={`browser-${fx.type}`} draggable tabIndex={0} title={`${fx.desc}. Drag onto a track, or double-click / Enter to load on ${target}`}
+              onDragStart={e => { e.dataTransfer.setData('text/x-device', fx.type); e.dataTransfer.effectAllowed = 'copy' }}
+              onDoubleClick={() => onLoad(fx.type)}
+              onKeyDown={e => { if (e.key === 'Enter') onLoad(fx.type) }}>
+              <DeviceGlyph type={fx.type} />{fx.type}
+            </li>
+          ))}
+        </ul>
+        <p className="browser-tip">Drag onto a track, or double-click to load on <b>{target}</b>.</p>
+      </div>
+    </aside>
+  )
+}
+
+function Arrangement({ state }: { state: DawState }) {
+  return (
+    <div className="arrangement">
+      <div className="arr-ruler">{Array.from({ length: 16 }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
+      {state.tracks.map(tr => (
+        <div key={tr.name} className="arr-lane" style={{ '--tc': tr.color } as React.CSSProperties}>
+          <span className="arr-name">{tr.name}</span>
+        </div>
+      ))}
+      <p className="arr-note">Arrangement View is the timeline where finished songs live. Timeline editing comes in a later module. Press <kbd>Tab</kbd> to go back.</p>
+    </div>
+  )
+}
+
+const SHEET: [string, [string, string][]][] = [
+  ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Esc', 'Back one level'], ['?', 'This sheet']]],
+  ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip']]],
+  ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['← →', 'Move selection in time'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
+  ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Double-click', 'Reset to default'], ['Drag', 'Knobs and faders move vertically']]],
+]
+
+function ShortcutSheet({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}>
+        <header><b>Keyboard</b><button onClick={onClose} aria-label="Close">×</button></header>
+        <div className="sheet-cols">
+          {SHEET.map(([title, rows]) => (
+            <section key={title}>
+              <h4>{title}</h4>
+              {rows.map(([k, d]) => <div key={k + d} className="sheet-row"><kbd>{k}</kbd><span>{d}</span></div>)}
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

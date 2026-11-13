@@ -1,0 +1,66 @@
+import { LESSONS, MODULES } from '../lessons.ts'
+import { level, useProgress } from '../progress.ts'
+import { useT } from '../i18n/useT.ts'
+
+export function CourseGrid({ compact = false }: { compact?: boolean }) {
+  const p = useProgress()
+  const t = useT()
+  const nextId = LESSONS.find(l => !p.done.includes(l.id))?.id
+  return (
+    <div className={`seq ${compact ? 'compact' : ''}`}>
+      {MODULES.map(m => (
+        <div key={m.n} className="seq-row">
+          <div className="seq-label">
+            <span className="seq-n">{m.n}</span>
+            <span className="seq-title">{t(m.title)}</span>
+            <span className={`seq-tag ${m.free ? 'free' : ''}`}>{t(m.free ? 'FREE' : 'PRO')}</span>
+          </div>
+          <div className="seq-pads">
+            {m.lessons.map(l => {
+              const done = p.done.includes(l.id)
+              const locked = !m.free && !p.plan
+              return (
+                <a key={l.id} href={`#/lesson/${l.id}`} className={`seq-pad ${done ? 'done' : ''} ${l.id === nextId ? 'next' : ''} ${locked ? 'locked' : ''}`}>
+                  <span className="pad-led" aria-hidden />
+                  <span className="pad-title">{t(l.title)}</span>
+                  {!compact && <span className="pad-blurb">{t(l.blurb)}</span>}
+                  <span className="pad-meta">{done ? t('Done') : l.id === nextId ? t('Up next') : `${l.steps.length} ${t('drills')}`}{locked ? ` · ${t('Pro')}` : ''}</span>
+                </a>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Learn() {
+  const p = useProgress()
+  const t = useT()
+  const lv = level(p.xp)
+  const totalSteps = LESSONS.reduce((n, l) => n + l.steps.length, 0)
+  const doneSteps = LESSONS.filter(l => p.done.includes(l.id)).reduce((n, l) => n + l.steps.length, 0)
+  const next = LESSONS.find(l => !p.done.includes(l.id))
+  return (
+    <div className="page-pad learn">
+      <header className="learn-head">
+        <div>
+          <span className="tag">{t('THE COURSE')}</span>
+          <h1>{t('Your pattern.')}</h1>
+          <p>{t('Each pad is a lesson. Light them all up to earn your certificate.')}</p>
+        </div>
+        <div className="stats">
+          <div className="stat"><b>LV{lv.n}</b><span>{lv.title}</span></div>
+          <div className="stat"><b>{p.xp}</b><span>XP</span></div>
+          <div className="stat"><b>{p.done.length}/{LESSONS.length}</b><span>{t('Lessons')}</span></div>
+          <div className="leds" aria-label={`${doneSteps} of ${totalSteps} drills done`}>
+            {Array.from({ length: totalSteps }, (_, i) => <i key={i} className={i < doneSteps ? 'on' : ''} />)}
+          </div>
+          {next && <a className="btn btn-signal" href={`#/lesson/${next.id}`}>{t(p.done.length ? 'Continue' : 'Start')}: {t(next.title)} →</a>}
+        </div>
+      </header>
+      <CourseGrid />
+    </div>
+  )
+}

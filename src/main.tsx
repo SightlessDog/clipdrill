@@ -1,0 +1,94 @@
+import { StrictMode, useEffect, useSyncExternalStore } from 'react'
+import { createRoot } from 'react-dom/client'
+import './styles.css'
+import { Landing } from './pages/Landing.tsx'
+import { Learn } from './pages/Learn.tsx'
+import { LessonPage } from './pages/LessonPage.tsx'
+import { PricingPage } from './pages/Pricing.tsx'
+import { Certificate } from './pages/Certificate.tsx'
+import { level, useProgress } from './progress.ts'
+import { LESSONS } from './lessons.ts'
+import { LANGS } from './i18n/index.ts'
+import { useT } from './i18n/useT.ts'
+import { update } from './progress.ts'
+
+const useHash = () =>
+  useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
+
+export function Logo() {
+  return (
+    <a href="#/" className="logo" aria-label="Clipdrill home">
+      <span className="logo-pads" aria-hidden><i /><i /><i /><i /></span>
+      clipdrill
+    </a>
+  )
+}
+
+function Nav({ path }: { path: string }) {
+  const p = useProgress()
+  const t = useT()
+  const lv = level(p.xp)
+  const next = LESSONS.find(l => !p.done.includes(l.id)) ?? LESSONS[0]
+  return (
+    <nav className="nav">
+      <Logo />
+      <div className="nav-links">
+        <a href="#/learn" aria-current={path === '/learn'}>{t('Course')}</a>
+        <a href="#/pricing" aria-current={path === '/pricing'}>{t('Pricing')}</a>
+        {p.done.length === LESSONS.length && <a href="#/certificate">{t('Certificate')}</a>}
+      </div>
+      <div className="nav-right">
+        <div className="lang" role="group" aria-label={t('Course language')} title={t('Course language')}>
+          {LANGS.map(l => <button key={l.id} aria-pressed={p.lang === l.id} onClick={() => update(x => ({ ...x, lang: l.id }))}>{l.label}</button>)}
+        </div>
+        {p.xp > 0 && (
+          <a href="#/learn" className="xp-chip" title={`${lv.title}: ${lv.into}/${lv.span} XP to next level`}>
+            <span className="xp-lv">LV{lv.n}</span>
+            <span className="xp-bar"><i style={{ width: `${(lv.into / lv.span) * 100}%` }} /></span>
+            <span className="xp-n">{p.xp} XP</span>
+          </a>
+        )}
+        {p.plan && <span className="pro-badge">PRO</span>}
+        <a href={`#/lesson/${next.id}`} className="btn btn-ink">{t(p.done.length ? 'Continue' : 'Start free')}</a>
+      </div>
+    </nav>
+  )
+}
+
+function Footer() {
+  const t = useT()
+  return (
+    <footer className="footer">
+      <div className="footer-mark">clipdrill</div>
+      <div className="footer-cols">
+        <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href="#/lesson/transport">{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
+        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/pricing">{t('Educators')}</a><a href="mailto:hello@example.com">{t('Contact')}</a></div>
+        <p className="footer-legal">{t('Clipdrill is an independent learning tool and is not affiliated with, sponsored or endorsed by Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.')}</p>
+      </div>
+    </footer>
+  )
+}
+
+function App() {
+  const path = useHash()
+  const { lang } = useProgress()
+  useEffect(() => { document.documentElement.lang = lang }, [lang])
+  useEffect(() => { if (!path.startsWith('/lesson/')) scrollTo(0, 0) }, [path])
+  const [, route, arg] = path.split('/')
+  const page =
+    route === 'learn' ? <Learn /> :
+    route === 'lesson' ? <LessonPage key={arg} id={arg} /> :
+    route === 'pricing' ? <PricingPage /> :
+    route === 'certificate' ? <Certificate /> :
+    <Landing />
+  const isLesson = route === 'lesson'
+  return (
+    <>
+      <Nav path={path} />
+      <main className={isLesson ? 'main-lesson' : ''}>{page}</main>
+      {!isLesson && <Footer />}
+    </>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

@@ -1,0 +1,172 @@
+import { useReducer } from 'react'
+import { useEngine } from '../daw/Daw.tsx'
+import { Knob } from '../daw/Knob.tsx'
+import { CLAP, HAT, KICK, OPEN_HAT, initialState, reduce, type DawState } from '../daw/model.ts'
+import { LESSONS, MODULES } from '../lessons.ts'
+import { CourseGrid } from './Learn.tsx'
+import { Faq, PricingCards } from './Pricing.tsx'
+import { useT } from '../i18n/useT.ts'
+
+const ROWS = [{ p: OPEN_HAT, n: 'OH' }, { p: HAT, n: 'HH' }, { p: CLAP, n: 'CP' }, { p: KICK, n: 'BD' }]
+
+function heroState(): DawState {
+  const s = reduce(initialState(), { type: 'addDevice', t: 0, device: 'Auto Filter' })
+  const notes = [[KICK, [0, 4, 8, 12]], [CLAP, [4, 12]], [HAT, [2, 6, 10, 14]], [OPEN_HAT, [14]]] as const
+  s.tracks[0].clips[0] = { name: 'Demo', bars: 1, notes: notes.flatMap(([p, st]) => st.map(step => ({ pitch: p, step, len: 1, vel: 100 }))) }
+  return { ...s, sel: { t: 0, s: 0 }, playingSlot: [0, null, null], tempo: 122, log: [] }
+}
+
+/** The hero toy: a real playable 16-step drum machine running on the lesson engine. */
+function HeroMachine() {
+  const [s, dispatch] = useReducer(reduce, undefined, heroState)
+  const { pos } = useEngine(s)
+  const clip = s.tracks[0].clips[0]!
+  const filter = s.tracks[0].devices[0]
+  const head = s.playing && pos >= 0 ? pos % 16 : -1
+  return (
+    <div className="machine" aria-label="Playable drum machine demo">
+      <div className="machine-top">
+        <span className="machine-brand">CD–16</span>
+        <span className="machine-lcd">{s.playing ? `▶ ${String(Math.floor(head / 4) + 1)}.${(head % 4) + 1}` : '■ STOP'}<small>{s.tempo} BPM</small></span>
+      </div>
+      <div className="machine-grid">
+        {ROWS.map(r => (
+          <div key={r.p} className="machine-row">
+            <span className="machine-name">{r.n}</span>
+            {Array.from({ length: 16 }, (_, step) => {
+              const on = clip.notes.some(n => n.pitch === r.p && n.step === step)
+              return <button key={step} aria-label={`${r.n} step ${step + 1}`} aria-pressed={on}
+                className={`mpad ${on ? 'on' : ''} ${step === head ? 'head' : ''} ${step % 4 === 0 ? 'beat' : ''}`}
+                onClick={() => dispatch({ type: 'toggleNote', pitch: r.p, step })} />
+            })}
+          </div>
+        ))}
+      </div>
+      <div className="machine-bottom">
+        <button className={`machine-play ${s.playing ? 'on' : ''}`} onClick={() => dispatch({ type: 'togglePlay' })}>{s.playing ? '■ Stop' : '▶ Play'}</button>
+        <Knob label="Tempo" value={s.tempo} min={70} max={170} def={122} size={44} format={v => `${Math.round(v)}`} onChange={v => dispatch({ type: 'tempo', bpm: Math.round(v) })} />
+        <Knob label="Cutoff" value={filter.p.freq} min={80} max={20000} def={20000} log size={44} format={v => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`)} onChange={v => dispatch({ type: 'param', t: 0, id: filter.id, key: 'freq', value: v })} />
+      </div>
+    </div>
+  )
+}
+
+function Flow() {
+  const nodes = [
+    { k: 'IN', t: 'Read one task', d: '“Duplicate the clip with ⌘D.” One skill per step, no 40-minute video.' },
+    { k: 'FX', t: 'Do it for real', d: 'Click, drag and use the real shortcuts in a working Live-style simulator. With sound.' },
+    { k: 'OUT', t: 'Instant check', d: 'The step turns green the moment you get it right. You cannot skip ahead by watching.' },
+  ]
+  const t = useT()
+  return (
+    <div className="flow">
+      <svg className="cables" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden>
+        <path d="M167 100 C 200 -10, 467 -10, 500 100" />
+        <path d="M500 100 C 533 -10, 800 -10, 833 100" />
+      </svg>
+      {nodes.map((n, i) => (
+        <div key={n.k} className="flow-node">
+          <span className="jack" aria-hidden />
+          <span className="flow-k">{String(i + 1).padStart(2, '0')} / {n.k}</span>
+          <h3>{t(n.t)}</h3>
+          <p>{t(n.d)}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Landing() {
+  const drills = LESSONS.reduce((n, l) => n + l.steps.length, 0)
+  const freeLessons = MODULES.filter(m => m.free).flatMap(m => m.lessons).length
+  const t = useT()
+  const [h1a, h1mark, h1b] = t('Learn Ableton Live by {playing} it.').split(/[{}]/)
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-copy">
+          <span className="tag">{t("INTERACTIVE ABLETON LIVE COURSE")}</span>
+          <h1>{h1a}<mark>{h1mark}</mark>{h1b}</h1>
+          <p className="lede">{t("Bite-size drills in a browser simulator of Live. Launch clips, program beats, mix and add effects with the real shortcuts. You move on only when you can do it.")}</p>
+          <div className="hero-ctas">
+            <a className="btn btn-signal btn-lg" href="#/lesson/transport">{t('Start the first lesson')} →</a>
+            <a className="btn btn-ghost btn-lg" href="#/learn">{t("See the course")}</a>
+          </div>
+          <dl className="spec">
+            <div><dt>{t('Lessons')}</dt><dd>{LESSONS.length}</dd></div>
+            <div><dt>{t('Drills')}</dt><dd>{drills}</dd></div>
+            <div><dt>{t('Free lessons')}</dt><dd>{freeLessons}</dd></div>
+            <div><dt>{t('Installs')}</dt><dd>0</dd></div>
+          </dl>
+        </div>
+        <div className="hero-toy">
+          <HeroMachine />
+          <p className="toy-caption">{t("↑ This is live. Press play, tap pads, turn the cutoff.")}</p>
+        </div>
+      </section>
+
+      <div className="band-wrap"><section className="band">
+        <div className="band-track" aria-hidden>
+          {Array.from({ length: 2 }, (_, k) => (
+            <span key={k}>Session View · Clip launching · ⌘⇧M · Four on the floor · Ghost notes · Piano roll · Transpose · Gain staging · Auto Filter · Reverb · Compressor · Scenes · </span>
+          ))}
+        </div>
+      </section></div>
+
+      <section className="page-pad section">
+        <header className="section-head">
+          <span className="tag">{t("HOW IT WORKS")}</span>
+          <h2>{t('Tutorials make you watch.')}<br />{t('Clipdrill makes you do.')}</h2>
+        </header>
+        <Flow />
+      </section>
+
+      <section className="page-pad section">
+        <header className="section-head row">
+          <div>
+            <span className="tag">{t("THE COURSE")}</span>
+            <h2>{MODULES.length} {t('modules. One pattern.')}</h2>
+          </div>
+          <p>{t("From pressing play to a finished loop: the tool, your ears and the music behind it. Modules 01 and 02 are free, no sign-up.")}</p>
+        </header>
+        <CourseGrid compact />
+      </section>
+
+      <section className="page-pad section manual">
+        <div className="manual-side">
+          <span className="tag">{t("SPEC SHEET")}</span>
+          <h2>{t("Built for people who learn with their hands.")}</h2>
+        </div>
+        <table className="manual-table">
+          <tbody>
+            <tr><th>{t("Format")}</th><td>{t("Interactive drills in the browser. Real shortcuts, real sound.")}</td></tr>
+            <tr><th>{t("Pace")}</th><td>{t("Three to four drills per lesson. About five minutes each.")}</td></tr>
+            <tr><th>{t("Feedback")}</th><td>{t("Instant. Every step checks what you did, not what you watched.")}</td></tr>
+            <tr><th>{t("Ears")}</th><td>{t("Rebuild loops by ear, answer A/B listening questions, fix a bad mix.")}</td></tr>
+            <tr><th>{t("Music")}</th><td>{t("Every step says why: scales, chords, groove, bass and kick.")}</td></tr>
+            <tr><th>{t("Progress")}</th><td>{t("XP, levels and a lit-up course map. Hints cost half the XP.")}</td></tr>
+            <tr><th>{t("Proof")}</th><td>{t("Certificate of completion for your LinkedIn profile.")}</td></tr>
+            <tr><th>{t("Requires")}</th><td>{t("A laptop or desktop with a keyboard. No Live licence needed.")}</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section className="page-pad section" id="pricing">
+        <header className="section-head">
+          <span className="tag">{t("PRICING")}</span>
+          <h2>{t("Start free. Upgrade when you are hooked.")}</h2>
+        </header>
+        <PricingCards />
+      </section>
+
+      <section className="page-pad section">
+        <Faq />
+      </section>
+
+      <section className="final-cta">
+        <h2>{t("Your first beat is four clicks away.")}</h2>
+        <a className="btn btn-signal btn-lg" href="#/lesson/transport">{t('Start free')} →</a>
+      </section>
+    </>
+  )
+}
