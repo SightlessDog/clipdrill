@@ -1,0 +1,29 @@
+{
+  "name": "clipdrill",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node src/lessons.test.ts",
+    "vo": "node --env-file-if-exists=.env scripts/vo.ts",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "release": "npm test && commit-and-tag-version"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "commit-and-tag-version": "^13.3.0",
+    "playwright-core": "^1.65.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  }
+}
