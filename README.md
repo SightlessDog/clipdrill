@@ -25,6 +25,11 @@ npm run build
 - Voice-over is pre-generated: `npm run vo` sends every step's "why" line to ElevenLabs and writes `public/vo/<lang>/<hash>.mp3` plus `manifest.json`. A clip is named by the hash of its text, so only new or changed lines are generated. `--dry` counts characters, `--lang=de` does one language. The key is read from `.env` (`ELEVENLABS_API_KEY`); voices are set at the top of `scripts/vo.ts`.
 - After you change a "why" line or its translation, run `npm run vo` again before you deploy.
 
+## Commits and releases
+
+- Commit messages follow Conventional Commits, for example `feat(daw): add note resizing` or `fix(course): correct hint in Ghost notes`. A git hook in `.githooks/` rejects any other format. `npm install` activates the hook.
+- `npm run release` runs the tests, reads the commits since the last tag, picks the next version (`fix` gives a patch, `feat` a minor, `!` or `BREAKING CHANGE` a major), updates `package.json` and `CHANGELOG.md`, commits and tags. Push with `git push --follow-tags`.
+
 ## Not production yet
 
 - **Payments:** `Checkout` in `src/pages/Pricing.tsx` only simulates a payment. Replace it with Stripe Checkout plus a webhook that sets the plan on the server.
