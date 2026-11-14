@@ -1,0 +1,115 @@
+/* Classroom pages (Teach.tsx, Join.tsx), the class chip in the nav and the teacher strips on Landing and Pricing. */
+.cls-page { padding-top: 56px; padding-bottom: 96px; }
+.cls-narrow { max-width: 680px; }
+.cls-title { font-size: clamp(40px, 6vw, 72px); font-weight: 800; overflow-wrap: anywhere; }
+.cls-lede { font-size: 18px; color: var(--ink-2); margin: 12px 0 28px; }
+.cls-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cls-small { font-size: 14px; color: var(--ink-2); margin: 0; }
+.cls-err { margin: 0; padding: 10px 12px; border-left: 4px solid var(--signal); background: #fff3ec; font-size: 14px; font-weight: 600; }
+.cls-actions .cls-err { flex-basis: 100%; }
+
+/* Cards and forms */
+.cls-card { background: #fffdf8; border: 2px solid var(--ink); border-radius: var(--r); padding: 24px; box-shadow: 6px 6px 0 var(--ink); }
+.cls-card h2 { font-size: 28px; }
+.cls-form { display: grid; gap: 18px; align-content: start; }
+.cls-form .btn { justify-self: start; }
+.cls-field { display: grid; gap: 6px; font: 600 12px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+.cls-field input { font: 600 18px var(--body); letter-spacing: normal; text-transform: none; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; width: 100%; min-width: 0; }
+.cls-field input::placeholder { color: var(--ink-3); font-weight: 400; }
+.cls-field small { font: 400 13px/1.4 var(--body); text-transform: none; letter-spacing: normal; color: var(--ink-2); }
+.cls-field .cls-code-input { font: 700 32px/1 var(--mono); letter-spacing: .3em; text-transform: uppercase; padding: 14px 16px; max-width: 280px; }
+.cls-field .cls-code-input::placeholder { color: var(--paper-3); font-weight: 700; }
+.cls-form .btn:disabled, .cls-row-actions .btn[aria-disabled='true'] { opacity: .4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+/* Teacher pitch */
+.cls-split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 48px; align-items: start; }
+.cls-split .manual-table th { width: 170px; }
+
+/* Dashboard header */
+.cls-head { display: flex; justify-content: space-between; align-items: end; gap: 32px; flex-wrap: wrap; margin-bottom: 24px; }
+.cls-head-main { min-width: 0; flex: 1 1 360px; }
+.cls-conn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; font: 600 13px/1.4 var(--mono); color: var(--ink-2); }
+.cls-sep { color: var(--ink-3); }
+.cls-led { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--paper-3); border: 1.5px solid var(--ink); }
+.cls-led.on { background: var(--led); box-shadow: 0 0 8px var(--led); }
+.cls-codebox { display: grid; gap: 10px; background: var(--ink); color: var(--paper); padding: 18px 20px; border-radius: 14px; }
+.cls-label { font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--dev-dim); }
+.cls-code { font: 700 52px/1 var(--mono); letter-spacing: .28em; margin-right: -.28em; color: var(--led); background: #0f1a12; padding: 14px 18px; border-radius: 8px; box-shadow: inset 0 2px 6px #000a; text-shadow: 0 0 10px #3ee58f88; text-align: center; }
+.cls-codebox-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.cls-codebox-actions .btn { padding: 10px 16px; font-size: 14px; }
+.cls-copy { border-color: var(--paper); color: var(--paper); min-width: 9.5em; justify-content: center; }
+.cls-copy:hover { box-shadow: 0 4px 0 var(--paper); }
+
+/* Stats row */
+.cls-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; background: var(--ink); border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; margin-bottom: 28px; }
+.cls-stats .stat { background: #fffdf8; padding: 16px 18px; }
+.cls-stats .stat b { color: var(--ink); }
+.cls-stats .stat b small { font-size: 16px; color: var(--ink-3); margin-left: 2px; }
+.cls-stats .stat span { color: var(--ink-3); }
+.cls-stats .stat.warn { background: var(--amber); }
+.cls-stats .stat.warn span { color: var(--ink); }
+
+/* Roster table: scrolls inside its own box on narrow screens. */
+.cls-table-wrap { position: relative; overflow-x: auto; border-top: 2px solid var(--ink); scrollbar-width: thin; scrollbar-color: var(--ink) transparent; }
+.cls-table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.cls-table th { text-align: left; padding: 12px 18px 10px 0; font: 700 11px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); border-bottom: 1px solid var(--line); vertical-align: bottom; }
+.cls-table td { padding: 12px 18px 12px 0; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 15px; }
+.cls-table th:first-child, .cls-table td:first-child { padding-left: 12px; }
+.cls-table tr.help td { background: color-mix(in srgb, var(--amber) 32%, #fffdf8); }
+.cls-table tr.help td:first-child { box-shadow: inset 4px 0 0 var(--amber); }
+.cls-table tr.off td { color: var(--ink-3); }
+.cls-who { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+.cls-name { font-weight: 700; color: var(--ink); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tr.off .cls-name { color: var(--ink-2); }
+.cls-flag { font: 700 10px/1 var(--mono); letter-spacing: .1em; background: var(--ink); color: var(--amber); padding: 4px 6px; border-radius: 4px; white-space: nowrap; }
+.cls-num { font: 600 14px/1 var(--mono); white-space: nowrap; }
+.cls-progress { display: flex; align-items: center; gap: 10px; }
+.cls-bar { display: flex; gap: 1px; }
+.cls-bar i { width: 3px; height: 12px; border-radius: 1px; background: var(--paper-3); }
+.cls-bar i.on { background: var(--signal); }
+.cls-now { min-width: 190px; }
+.cls-now b { display: block; font-weight: 700; }
+.cls-now span { font: 500 12px/1.4 var(--mono); color: var(--ink-2); }
+.cls-row-actions { white-space: nowrap; text-align: right; }
+.cls-row-actions .btn { padding: 7px 14px; font-size: 13px; margin-right: 14px; }
+.cls-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.cls-empty { max-width: 720px; }
+.cls-empty ol { margin: 16px 0; padding-left: 22px; display: grid; gap: 8px; font-size: 17px; }
+.cls-code-inline { font: 700 18px/1 var(--mono); letter-spacing: .2em; background: var(--ink); color: var(--led); padding: 4px 8px; border-radius: 4px; }
+
+.cls-privacy { margin-top: 20px; }
+.cls-danger { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 64px; padding: 20px 22px; border: 2px dashed var(--signal); border-radius: var(--r); }
+.cls-danger h2 { font-size: 22px; }
+.cls-danger p { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; max-width: 40em; }
+.cls-btn-danger { border-color: var(--signal); color: var(--signal); }
+.cls-btn-danger:hover { box-shadow: 0 4px 0 var(--signal); }
+
+/* Teacher strip (Landing, Pricing) */
+.cls-strip { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px 32px; padding: 22px 24px; border: 2px solid var(--ink); border-radius: var(--r); background: #fffdf8; }
+.cls-strip .tag { margin: 0; }
+.cls-strip h2 { font-size: 26px; }
+.cls-strip p { margin: 6px 0 0; color: var(--ink-2); max-width: 46em; }
+
+/* Nav: class chip and "teacher is presenting" call to action */
+.class-chip { display: flex; align-items: center; gap: 8px; text-decoration: none; font: 600 12px/1 var(--mono); border: 2px solid var(--ink); padding: 5px 9px; border-radius: 6px; min-width: 0; }
+.class-chip-k { font-size: 10px; letter-spacing: .1em; color: var(--ink-3); }
+.class-chip-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.follow-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: follow 1s ease-in-out infinite; }
+@keyframes follow { 50% { opacity: .25; } }
+
+@media (max-width: 1100px) {
+  .class-chip-k { display: none; }
+}
+@media (max-width: 900px) {
+  .cls-split { grid-template-columns: 1fr; gap: 32px; }
+  .cls-split .cls-form { order: -1; }
+  .cls-stats { grid-template-columns: repeat(2, 1fr); }
+  .cls-strip { grid-template-columns: 1fr; justify-items: start; }
+  .class-chip-name { max-width: 100px; }
+}
+@media (max-width: 640px) {
+  .cls-code { font-size: 36px; }
+  .cls-split .manual-table th { width: 110px; }
+  .class-chip { display: none; }
+}

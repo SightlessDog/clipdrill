@@ -1,0 +1,40 @@
+/* Live classroom views (src/pages/Live.tsx) and the "being watched" chip in the lesson player. */
+.live { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.live-bar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--ink); color: var(--paper); font-size: 14px; min-width: 0; }
+.live-bar.presenting { background: var(--signal); color: #fff; }
+.live-bar a { color: inherit; text-underline-offset: 3px; white-space: nowrap; }
+.live-bar b { white-space: nowrap; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.live-dot.on { background: var(--led); box-shadow: 0 0 6px var(--led); }
+.live-bar.presenting .live-dot.on { background: #fff; box-shadow: none; }
+.live-step { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--paper-3); }
+.live-step kbd { font: 600 11px/1.4 var(--mono); border: 1px solid var(--ink-3); border-radius: 3px; padding: 0 4px; }
+.live-control { margin-left: auto; font: 600 13px/1 var(--body); padding: 8px 12px; border-radius: 6px; border: 1.5px solid var(--paper); background: transparent; color: var(--paper); cursor: pointer; white-space: nowrap; }
+.live-control.on { background: var(--signal); border-color: var(--signal); color: #fff; }
+.live-from { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+.live-from select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1.5px solid #fff; background: transparent; color: inherit; max-width: 260px; }
+.live-from option { color: var(--ink); }
+.live-wait { padding: 64px 24px; text-align: center; }
+.live-wait h1 { font: 700 clamp(24px, 3vw, 36px)/1.15 var(--display); margin: 0 0 12px; }
+.live-wait p { color: var(--ink-2); margin: 0; }
+.live-stage { height: 100%; }
+/* Watching without control: the simulator shows, but nothing in it reacts. */
+.live-stage.view-only .daw { pointer-events: none; }
+.live-stage.control { box-shadow: inset 0 0 0 3px var(--signal); }
+
+.peer-cursor { position: absolute; left: 0; top: 0; z-index: 40; pointer-events: none; transition: transform 90ms linear; }
+.peer-cursor i { display: block; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--signal); border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .5); transition: transform 80ms; }
+.peer-cursor.down i { transform: scale(1.7); background: var(--amber); }
+.peer-cursor span { position: absolute; left: 10px; top: 8px; font: 600 11px/1 var(--mono); background: var(--signal); color: #fff; padding: 3px 6px; border-radius: 4px; white-space: nowrap; }
+
+.watched-chip { position: sticky; top: 0; z-index: 35; width: max-content; margin: 0 auto 8px; font: 600 12px/1 var(--mono); padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--paper); display: flex; align-items: center; gap: 8px; }
+.watched-chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--led); }
+.watched-chip.control { background: var(--signal); color: #fff; }
+.watched-chip.control::before { background: #fff; }
+@media (prefers-reduced-motion: reduce) { .peer-cursor, .peer-cursor i { transition: none; } }
+/* Same frame as the lesson player: the view fills the viewport under the nav, with no document scroll. */
+@media (min-width: 901px) {
+  #root:has(.live) { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+  #root:has(.live) > .nav { flex: none; }
+  .main-lesson:has(.live) { flex: 1; min-height: 0; }
+}

@@ -1,16 +1,21 @@
 import { StrictMode, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import './styles.css'
+import './pages/classroom.css'
 import { Landing } from './pages/Landing.tsx'
 import { Learn } from './pages/Learn.tsx'
 import { LessonPage } from './pages/LessonPage.tsx'
 import { PricingPage } from './pages/Pricing.tsx'
 import { Certificate } from './pages/Certificate.tsx'
+import { Present, Watch } from './pages/Live.tsx'
+import { Teach } from './pages/Teach.tsx'
+import { Join } from './pages/Join.tsx'
 import { level, useProgress } from './progress.ts'
 import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
 import { useT } from './i18n/useT.ts'
 import { update } from './progress.ts'
+import { useClass, useSession } from './classroom.ts'
 
 const useHash = () =>
   useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
@@ -29,12 +34,17 @@ function Nav({ path }: { path: string }) {
   const t = useT()
   const lv = level(p.xp)
   const next = LESSONS.find(l => !p.done.includes(l.id)) ?? LESSONS[0]
+  const session = useSession()
+  const cls = useClass()
+  const teaching = session?.role === 'teacher'
+  const followCta = session?.role === 'student' && cls.presenting && path !== '/class/live'
   return (
     <nav className="nav">
       <Logo />
       <div className="nav-links">
         <a href="#/learn" aria-current={path === '/learn'}>{t('Course')}</a>
         <a href="#/pricing" aria-current={path === '/pricing'}>{t('Pricing')}</a>
+        <a href="#/teach" aria-current={path === '/teach'}>{t('Teach')}</a>
         {p.done.length === LESSONS.length && <a href="#/certificate">{t('Certificate')}</a>}
       </div>
       <div className="nav-right">
@@ -49,7 +59,15 @@ function Nav({ path }: { path: string }) {
           </a>
         )}
         {p.plan && <span className="pro-badge">PRO</span>}
-        <a href={`#/lesson/${next.id}`} className="btn btn-ink">{t(p.done.length ? 'Continue' : 'Start free')}</a>
+        {session && !followCta && (
+          <a href={teaching ? '#/teach' : '#/learn'} className="class-chip" title={session.className}>
+            <span className="class-chip-k">{t(teaching ? 'TEACHING' : 'CLASS')}</span>
+            <span className="class-chip-name">{session.className}</span>
+          </a>
+        )}
+        {followCta
+          ? <a href="#/class/live" className="btn btn-signal follow-cta"><span className="follow-dot" aria-hidden />{t('Your teacher is presenting: Watch')}</a>
+          : <a href={`#/lesson/${next.id}`} className="btn btn-ink">{t(p.done.length ? 'Continue' : 'Start free')}</a>}
       </div>
     </nav>
   )
@@ -62,7 +80,7 @@ function Footer() {
       <div className="footer-mark">clipdrill</div>
       <div className="footer-cols">
         <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href="#/lesson/transport">{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
-        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/pricing">{t('Educators')}</a><a href="mailto:hello@example.com">{t('Contact')}</a></div>
+        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="mailto:hello@example.com">{t('Contact')}</a></div>
         <p className="footer-legal">{t('Clipdrill is an independent learning tool and is not affiliated with, sponsored or endorsed by Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.')}</p>
       </div>
     </footer>
@@ -74,14 +92,18 @@ function App() {
   const { lang } = useProgress()
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   useEffect(() => { if (!path.startsWith('/lesson/')) scrollTo(0, 0) }, [path])
-  const [, route, arg] = path.split('/')
-  const page =
-    route === 'learn' ? <Learn /> :
+  const [, route, arg, arg2] = path.split('/')
+  // Full-height pages with a simulator: no footer, no page scroll.
+  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : null
+  const page = live ??
+    (route === 'learn' ? <Learn /> :
+    route === 'teach' ? <Teach /> :
+    route === 'join' ? <Join code={arg ?? ''} /> :
     route === 'lesson' ? <LessonPage key={arg} id={arg} /> :
     route === 'pricing' ? <PricingPage /> :
     route === 'certificate' ? <Certificate /> :
-    <Landing />
-  const isLesson = route === 'lesson'
+    <Landing />)
+  const isLesson = route === 'lesson' || !!live
   return (
     <>
       <Nav path={path} />

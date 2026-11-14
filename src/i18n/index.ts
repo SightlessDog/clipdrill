@@ -3,6 +3,7 @@
 import { de } from './de.ts'
 import { es } from './es.ts'
 import { SITE } from './site.ts'
+import { CLASSROOM } from './classroom.ts'
 import { INTROS, OUTROS } from '../lessons/intros.ts'
 
 export type Lang = 'en' | 'es' | 'de'
@@ -18,7 +19,7 @@ export interface Pack {
 }
 
 const PACKS: Record<Exclude<Lang, 'en'>, Pack> = { es, de }
-const ROWS = [...SITE, ...Object.values(INTROS), ...OUTROS]
+const ROWS = [...SITE, ...CLASSROOM, ...Object.values(INTROS), ...OUTROS]
 const SITE_MAP = { es: new Map(ROWS.map(r => [r[0], r[1]])), de: new Map(ROWS.map(r => [r[0], r[2]])) }
 
 /** Replace {name} placeholders: fill('{n} lessons', { n: 3 }). */

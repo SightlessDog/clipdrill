@@ -163,6 +163,17 @@ export function Landing() {
         <Faq />
       </section>
 
+      <section className="page-pad section">
+        <div className="cls-strip">
+          <span className="tag">{t('FOR TEACHERS')}</span>
+          <div>
+            <h2>{t('Teaching a class?')}</h2>
+            <p>{t('Create a class and give your students a six-character code. Follow every student live, look over a shoulder or present your own simulator.')}</p>
+          </div>
+          <a className="btn btn-ink" href="#/teach">{t('Create a class')} →</a>
+        </div>
+      </section>
+
       <section className="final-cta">
         <h2>{t("Your first beat is four clicks away.")}</h2>
         <a className="btn btn-signal btn-lg" href="#/lesson/transport">{t('Start free')} →</a>

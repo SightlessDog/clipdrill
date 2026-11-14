@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node src/lessons.test.ts",
+    "test": "node src/lessons.test.ts && node server/server.test.ts",
+    "server": "node server/index.ts",
     "vo": "node --env-file-if-exists=.env scripts/vo.ts",
     "prepare": "git config core.hooksPath .githooks || true",
     "release": "npm test && commit-and-tag-version"

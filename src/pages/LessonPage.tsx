@@ -1,13 +1,15 @@
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Daw } from '../daw/Daw.tsx'
 import { audition } from '../daw/audio.ts'
-import { initialState, reduce, type DawState, type Dispatch } from '../daw/model.ts'
+import { initialState, reduce, reduceRemote, type Action, type DawState, type Dispatch } from '../daw/model.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
 import { update, useProgress } from '../progress.ts'
 import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
 import { useT } from '../i18n/useT.ts'
 import { hasVoice, speak, stopSpeaking, voiceCount } from '../vo.ts'
+import { onAct, reportProgress, useClass, useSession } from '../classroom.ts'
+import { useBroadcast } from './Live.tsx'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const KEY_LABEL: Record<string, string> = isMac ? { Cmd: '⌘', Shift: '⇧' } : { Cmd: 'Ctrl' }
@@ -30,8 +32,10 @@ export function LessonPage({ id }: { id: string }) {
   const lesson = lessonById(id)
   const progress = useProgress()
   const t = useT()
+  const session = useSession(), { lost } = useClass()
+  const inClass = !!session && !lost // ponytail: class members get every lesson; tie this to a paid teacher plan when billing exists
   if (!lesson) return <div className="page-pad"><h1>{t('Lesson not found')}</h1><a href="#/learn">{t('Back to the course')}</a></div>
-  const locked = !lesson.module.free && !progress.plan
+  const locked = !lesson.module.free && !progress.plan && !inClass
   return locked ? <Locked title={t(lesson.title)} module={t(lesson.module.title)} /> : <Player id={id} />
 }
 
@@ -58,7 +62,8 @@ function Player({ id }: { id: string }) {
   // Captured once: finishing the lesson must not flip this mid-session.
   const [alreadyDone] = useState(() => progress.done.includes(id))
 
-  const [state, raw] = useReducer(reduce, undefined, () => lesson.setup?.() ?? initialState())
+  // `remote`: an action the teacher sent while in control. It comes over the network, so it goes through the guarded reducer.
+  const [state, raw] = useReducer((s: DawState, a: (Action & { via?: string }) | { remote: unknown }) => ('remote' in a ? reduceRemote(s, a.remote) : reduce(s, a)), undefined, () => lesson.setup?.() ?? initialState())
   const dispatch: Dispatch = useCallback((a, via) => raw({ ...a, via }), [])
   const [stepIdx, setStepIdx] = useState(0)
   const [hint, setHint] = useState(false)
@@ -84,6 +89,15 @@ function Player({ id }: { id: string }) {
   }
   useEffect(() => () => { stopAudition.current?.(); clearTimeout(auditionTimer.current) }, [])
   const finished = stepIdx >= lesson.steps.length
+
+  // Classroom: the teacher sees where this learner is, can look at this simulator, and can take control of it.
+  const cls = useClass()
+  useBroadcast(cls.watched, stage, id, stepIdx, state)
+  const controlled = useRef(false)
+  controlled.current = cls.control
+  useEffect(() => onAct(acts => { if (controlled.current && document.visibilityState === 'visible') for (const a of acts) raw({ remote: a }) }), [])
+  useEffect(() => { reportProgress(id, stepIdx) }, [id, stepIdx, progress.xp, progress.done.length, cls.connected])
+  useEffect(() => () => reportProgress(null, 0), [])
 
   useEffect(() => {
     if (finished) return
@@ -250,6 +264,7 @@ function Player({ id }: { id: string }) {
         </div>
       </aside>
       <section className="stage" ref={stage}>
+        {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
         <Daw state={state} dispatch={dispatch} />
         {progress.guide && !finished && <Guide state={state} step={step} container={stage} />}
         <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>
