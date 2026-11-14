@@ -1,6 +1,7 @@
 // Run: npm test. Replays a known solution for every lesson and asserts each step passes in order.
 import assert from 'node:assert/strict'
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, initialState, reduce, type Action, type DawState } from './daw/model.ts'
+import { readFileSync } from 'node:fs'
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, initialState, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
 import { LESSONS, MODULES } from './lessons.ts'
 import { UI_STRINGS, isCovered, translate, type Lang } from './i18n/index.ts'
 import { EAR_SOLUTIONS } from './lessons/ear.ts'
@@ -101,6 +102,56 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
     assert.deepEqual(missingDyn, [], `${lang}: generated lines without a pattern`)
     assert.deepEqual(badKeys, [], `${lang}: [[shortcut]] tokens must be kept unchanged`)
   }
+}
+
+// ---- page strings: every literal inside a t(...) call, ternaries included, exists in every language ----
+{
+  /** Each quoted literal between `t(` and its closing parenthesis. */
+  const literalsInT = (src: string) => {
+    const out = new Set<string>()
+    for (const m of src.matchAll(/\bt\(/g)) {
+      for (let i = m.index + 2, depth = 1; depth && i < src.length;) {
+        const lit = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/y
+        lit.lastIndex = i
+        const q = lit.exec(src)
+        if (q) { out.add(q[1] ?? q[2]); i = lit.lastIndex; continue }
+        if (src[i] === '(') depth++
+        else if (src[i] === ')') depth--
+        i++
+      }
+    }
+    return out
+  }
+  const files = ['pages/Teach.tsx', 'pages/Join.tsx', 'pages/Live.tsx', 'pages/LessonPage.tsx', 'pages/Landing.tsx', 'pages/Pricing.tsx', 'main.tsx']
+  const strings = new Set(files.flatMap(f => [...literalsInT(readFileSync(new URL(f, import.meta.url), 'utf8'))]))
+  assert.ok(strings.has('Your teacher is watching this simulator') && strings.has('Take control'), 'page string scan finds nothing')
+  for (const lang of ['es', 'de'] as const) {
+    const missing = [...strings].filter(s => translate(lang, s) === s && !isCovered(lang, s))
+    if (process.env.I18N_DUMP) console.log(lang, JSON.stringify(missing, null, 1)); else assert.deepEqual(missing, [], `${lang}: page strings without a translation`)
+  }
+}
+
+// ---- classroom: states and actions from other browsers ----
+{
+  // A real state passes through sanitize unchanged, for every lesson's setup and its solved end state.
+  for (const l of LESSONS) { const s0 = l.setup?.() ?? initialState(); assert.deepEqual(sanitize(s0, s0.log), s0, `${l.id}: sanitize changed a valid state`) }
+  let s = initialState()
+  for (const a of [{ type: 'createClip', t: 0, s: 0 }, { type: 'toggleNote', pitch: 36, step: 0 }, { type: 'addDevice', t: 0, device: 'Reverb' }, { type: 'clipBars', bars: 2 }, { type: 'launch', t: 0, s: 0 }] as const) s = reduce(s, a)
+  assert.deepEqual(sanitize(s, s.log), s, 'sanitize changed an edited state')
+  // Hostile input is forced into range or refused.
+  assert.equal(sanitize(null), null); assert.equal(sanitize({ tracks: 1 }), null)
+  const bad = sanitize({ tracks: [{ clips: [{ bars: 1e6, notes: [{ pitch: 'x', step: -5, len: 1e9, vel: NaN }] }], devices: [{ type: 'Reverb', p: { decay: 5000 } }, { type: 'X' }], volume: 1e9 }, 7], tempo: -120, playing: true, sel: { t: 9, s: 99 }, selNotes: [0, 5, 'a'], playingSlot: [99] })!
+  assert.equal(bad.tempo, 20); assert.equal(bad.tracks.length, 3); assert.equal(bad.tracks[0].clips[0]!.bars, 1)
+  assert.deepEqual(bad.tracks[0].clips[0]!.notes, [{ pitch: 60, step: 0, len: 16, vel: 100 }])
+  assert.equal(bad.tracks[0].devices.length, 1); assert.equal(bad.tracks[0].devices[0].p.decay, 10); assert.equal(bad.tracks[0].volume, 6)
+  assert.deepEqual(bad.sel, { t: 2, s: 7 }); assert.deepEqual(bad.selNotes, []); assert.deepEqual(bad.playingSlot, [7, null, null])
+  // Remote actions: unknown, forbidden or crashing ones change nothing; a normal one works.
+  const s1 = initialState()
+  for (const a of [null, 5, {}, { type: 'nope' }, { type: 'load', state: {} }, { type: 'answer', value: 'a' }, { type: 'select', t: 9, s: 0 }, { type: 'addDevice', t: 5, device: 'Reverb' }])
+    assert.doesNotThrow(() => sanitize(reduceRemote(s1, a)), `remote action ${JSON.stringify(a)}`)
+  assert.equal(reduceRemote(s1, { type: 'nope' }), s1); assert.equal(reduceRemote(s1, { type: 'load', state: {} }), s1)
+  assert.equal(reduceRemote(s1, { type: 'addDevice', t: 0, device: 'X' }).tracks[0].devices.length, 0)
+  assert.equal(reduceRemote(s1, { type: 'metronome' }).metronome, true)
 }
 
 console.log(`ok: ${LESSONS.length} lessons, ${LESSONS.reduce((n, l) => n + l.steps.length, 0)} steps`)
