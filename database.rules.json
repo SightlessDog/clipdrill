@@ -13,14 +13,23 @@
 //   teacher account   auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true
 //   owner of $classId auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid
 //   member of $classId auth != null && root.child('classes').child($classId).child('members').child(auth.uid).exists()
+//
+// Key space. Every key a user creates is bounded: a $uid key written by a user must equal auth.uid (teachers,
+// members, progress, presence, live, liveAt), presence/{uid} has ten slots, acts keys are push ids, class ids are
+// push ids, codes are 8 characters, banned takes only members. What the rules cannot bound, because they cannot
+// count: the members of an unlocked class (any signed-in user may join, so anonymous sign-ups can fill it), the
+// classes of one teacher, and the queued acts of one student (owner only). Limits there: locking the class, App
+// Check, the Auth sign-up quota per IP (docs/firebase-setup.md).
 {
   "rules": {
     "codes": {
       "$code": {
         ".read": "auth != null",
         // Create: teacher account, never overwrite, and the class it points to is owned by the writer after this write
-        // (the class and the code are created in one multi-path update). Delete: owner of the class it points to.
-        ".write": "auth != null && ((!data.exists() && newData.exists() && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true && newData.parent().parent().child('classes').child(newData.val()).child('meta/owner').val() == auth.uid) || (data.exists() && !newData.exists() && root.child('classes').child(data.val()).child('meta/owner').val() == auth.uid))",
+        // (the class and the code are created in one multi-path update). Delete: owner of the class it points to, and
+        // only together with that class: a code deleted alone would leave a class that can never be deleted, and its
+        // code free for another teacher.
+        ".write": "auth != null && ((!data.exists() && newData.exists() && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true && newData.parent().parent().child('classes').child(newData.val()).child('meta/owner').val() == auth.uid) || (data.exists() && !newData.exists() && root.child('classes').child(data.val()).child('meta/owner').val() == auth.uid && !newData.parent().parent().child('classes').child(data.val()).exists()))",
         // The class must name this code as its own: one code per class, and no code can point at a class that
         // was created with another code.
         ".validate": "newData.isString() && newData.val().matches(/^[-_0-9A-Za-z]{20}$/) && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/) && newData.parent().parent().child('classes').child(newData.val()).child('meta/code').val() == $code"
@@ -87,9 +96,11 @@
           ".validate": "newData.isNumber() && newData.val() <= now && newData.val() >= now - 600000"
         },
 
+        // Ban only a uid that is a member before this write (removal and ban are one update): the list cannot grow
+        // past the uids that ever joined, and its keys are real uids.
         "banned": {
           "$uid": {
-            ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid",
+            ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid && (!newData.exists() || root.child('classes').child($classId).child('members').child($uid).exists())",
             ".validate": "newData.val() == true"
           }
         },
@@ -108,6 +119,8 @@
         },
 
         "progress": {
+          // dailyCleanup reads only the newest lastSeen of a class (orderByChild + limitToLast(1)), not every entry.
+          ".indexOn": "lastSeen",
           "$uid": {
             ".read": "auth != null && auth.uid == $uid",
             // Written by that uid while a member after this write (so join + first progress can be one update).
@@ -132,7 +145,8 @@
             // leave) at any time, and by the owner (remove a student).
             ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || newData.parent().parent().child('members').child(auth.uid).exists() || root.child('classes').child($classId).child('meta/owner').val() == auth.uid)) || (!newData.exists() && root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
             ".validate": "newData.hasChildren()",
-            "$conn": { ".validate": "newData.val() == true" }
+            // One key per open tab, picked at random from ten slots: at most ten keys of two characters per uid.
+            "$conn": { ".validate": "$conn.matches(/^c[0-9]$/) && newData.val() == true" }
           }
         },
 
@@ -156,10 +170,14 @@
             ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || ($uid == root.child('classes').child($classId).child('meta/owner').val() ? newData.parent().parent().child('present').val() == true : (root.child('classes').child($classId).child('members').child($uid).exists() && root.child('classes').child($classId).child('watch').child($uid).exists())))) || (!newData.exists() && root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
             ".validate": "newData.hasChildren()",
             "state": {
-              ".validate": "newData.hasChildren(['step', 'json'])",
+              // json: the largest state a learner plausibly builds (3 tracks x 8 clips x 4 bars of dense notes) is about
+              // 150 000 characters; the cap leaves room for a long action log.
+              ".validate": "newData.hasChildren(['step', 'json', 'at'])",
               "lesson": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
               "step": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50 && newData.val() % 1 == 0" },
               "json": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200000" },
+              // Server time of this write, written with liveAt/{uid} in the same update (the rate limit is there).
+              "at": { ".validate": "newData.val() == now && newData.parent().parent().parent().parent().child('liveAt').child($uid).val() == now" },
               "$other": { ".validate": false }
             },
             "cursor": {
@@ -174,6 +192,17 @@
           }
         },
 
+        // Server time of the uid's last live/{uid}/state write. At least 150 ms between two: a state of up to 200 000
+        // characters at most about 7 times a second. It is a node of its own because a uid may delete live/{uid} at
+        // any time: a stamp inside it would let delete-and-recreate skip the gap. Written by that uid while a member
+        // (or the owner); deleted only by the owner, with the class, or by dailyCleanup.
+        "liveAt": {
+          "$uid": {
+            ".write": "auth != null && (newData.exists() ? (auth.uid == $uid && (root.child('classes').child($classId).child('members').child($uid).exists() || root.child('classes').child($classId).child('meta/owner').val() == $uid)) : root.child('classes').child($classId).child('meta/owner').val() == auth.uid)",
+            ".validate": "newData.val() == now && (!data.exists() || now >= data.val() + 150)"
+          }
+        },
+
         "acts": {
           "$studentUid": {
             ".read": "auth != null && auth.uid == $studentUid",
@@ -182,7 +211,7 @@
             "$pushId": {
               // Create: the owner, while in control of that student. No updates. Delete: the student or the owner.
               ".write": "auth != null && (newData.exists() ? (!data.exists() && root.child('classes').child($classId).child('meta/owner').val() == auth.uid && root.child('classes').child($classId).child('watch').child($studentUid).child('control').val() == true) : (auth.uid == $studentUid || root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
-              ".validate": "newData.hasChildren(['json'])",
+              ".validate": "$pushId.matches(/^[-_0-9A-Za-z]{20}$/) && newData.hasChildren(['json'])",
               "json": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4000" },
               "$other": { ".validate": false }
             }

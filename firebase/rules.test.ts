@@ -153,10 +153,14 @@ await test('class meta validation at creation', async () => {
   await ok(createClass(tA, 'tA', NEW, 'CCCCCCCC', { name: 'x'.repeat(60), teacher: 'y'.repeat(40) }))
 })
 
-await test('the owner deletes a code; nobody else does', async () => {
+await test('a code goes only with its class, by the owner', async () => {
+  const all = { [`classes/${A}`]: null, 'codes/AAAAAAAA': null, [`teachers/tA/classes/${A}`]: null }
   await no(set(tB, 'codes/AAAAAAAA', null))
   await no(set(s1, 'codes/AAAAAAAA', null))
-  await ok(set(tA, 'codes/AAAAAAAA', null))
+  await no(set(tA, 'codes/AAAAAAAA', null)) // alone: the class would stay without a code and could never be deleted
+  await no(update(tA, { 'codes/AAAAAAAA': null, [`teachers/tA/classes/${A}`]: null }))
+  await no(update(tB, { [`classes/${B}`]: null, 'codes/AAAAAAAA': null, [`teachers/tB/classes/${B}`]: null })) // with another class
+  await ok(update(tA, all))
 })
 
 // ================= teachers index
@@ -225,9 +229,11 @@ await test('seen: the owner writes server time; only the owner reads it', async 
   await no(get(tB, C('seen')))
 })
 
-await test('banned: owner only, true only', async () => {
-  await ok(set(tA, C('banned/x'), true))
-  await no(set(tA, C('banned/y'), 1))
+await test('banned: owner only, true only, members only', async () => {
+  await ok(set(tA, C('banned/s2'), true))
+  await no(set(tA, C('banned/x'), true)) // not a member: the list cannot grow with made-up keys
+  await no(set(tA, C('banned/' + 'x'.repeat(500)), true))
+  await no(set(tA, C('banned/s1'), 1))
   await no(set(tA, C('banned'), 'flat'))
   await no(set(s1, C('banned/s1'), null))
   await no(set(s1, C('banned/s2'), true))
@@ -348,6 +354,18 @@ await test('progress delete: that uid or the owner', async () => {
 })
 
 // ================= presence
+await test('presence: ten slots c0..c9 per uid, nothing else', async () => {
+  for (let i = 0; i < 10; i++) await ok(set(s1, C(`presence/s1/c${i}`), true))
+  await no(set(s1, C('presence/s1/c10'), true)) // an 11th key
+  await no(set(s1, C('presence/s1/c' + '0'.repeat(500)), true)) // a long key
+  await no(set(s1, C('presence/s1/x'), true))
+  await no(set(s1, C('presence/s1/C1'), true))
+  await no(set(s1, C('presence/s1/-Nabcdefghijklmnopqr'), true)) // a push id, as the old client wrote
+  await no(update(s1, Object.fromEntries(Array.from({ length: 20000 }, (_, i) => [C(`presence/s1/k${i}`), true]))))
+  await ok(set(tA, C('presence/tA/c0'), true))
+  await no(set(tA, C('presence/tA/c11'), true))
+})
+
 await test('presence: own connections of members and the owner', async () => {
   await ok(set(s1, C('presence/s1/c2'), true))
   await ok(set(tA, C('presence/tA/c3'), true))
@@ -384,15 +402,21 @@ await test('watch: the owner writes it for a member; that student reads it', asy
 })
 
 // ================= live
-const state = (o: Record<string, unknown> = {}) => ({ lesson: 'launch', step: 1, json: '{"tracks":[]}', ...o })
+const state = (o: Record<string, unknown> = {}) => ({ lesson: 'launch', step: 1, json: '{"tracks":[]}', at: SV, ...o })
+/** A state frame as the client sends it: the frame and its rate stamp liveAt/{uid} in one update. */
+const publishState = (c: RulesTestContext, uid: string, o: Record<string, unknown> = {}, path = `live/${uid}/state`) =>
+  update(c, { [C(path)]: state(o), [C(`liveAt/${uid}`)]: SV })
+/** Forget the last frame of a uid, so the 150 ms gap does not decide the next assertion. */
+const fresh = (uid: string) => admin((d) => d.ref(C(`liveAt/${uid}`)).remove())
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 await test('live: a student publishes only while watched', async () => {
-  await no(set(s1, C('live/s1/state'), state()))
+  await no(publishState(s1, 's1'))
   await admin((d) => d.ref(C('watch/s1')).set({ control: false }))
-  await ok(set(s1, C('live/s1/state'), state()))
+  await ok(publishState(s1, 's1'))
   await ok(set(s1, C('live/s1/cursor'), { x: 10, y: 20, t: 'Clip 1', d: true }))
-  await no(set(s2, C('live/s1/state'), state())) // another uid
-  await no(set(s2, C('live/s2/state'), state())) // s2 is not watched
+  await no(publishState(s2, 's1')) // another uid
+  await no(publishState(s2, 's2')) // s2 is not watched
   await ok(get(tA, C('live/s1')))
   await no(get(s2, C('live/s1')))
   await no(get(s1, C('live')))
@@ -404,12 +428,12 @@ await test('live: a student publishes only while watched', async () => {
 
 await test('live: a removed student cannot publish even if a watch entry remains', async () => {
   await admin((d) => d.ref().update({ [C('watch/s1')]: { control: false }, [C('members/s1')]: null }))
-  await no(set(s1, C('live/s1/state'), state()))
+  await no(publishState(s1, 's1'))
 })
 
 await test('live: the teacher publishes only while presenting; members read it, others do not', async () => {
-  await no(set(tA, C('live/tA/state'), state()))
-  await ok(update(tA, { [C('present')]: true, [C('live/tA/state')]: state() }))
+  await no(publishState(tA, 'tA'))
+  await ok(update(tA, { [C('present')]: true, [C('live/tA/state')]: state(), [C('liveAt/tA')]: SV }))
   await ok(set(tA, C('live/tA/cursor'), { x: 0, y: 0 }))
   await ok(get(s1, C('live/tA')))
   await no(get(s3, C('live/tA')))
@@ -430,38 +454,86 @@ await test('live: owner deletes any node; a stranger cannot', async () => {
 
 await test('live: types, sizes and unknown children', async () => {
   await admin((d) => d.ref(C('watch/s1')).set({ control: false }))
-  await ok(set(s1, C('live/s1/state'), state({ json: 'x'.repeat(200000) })))
-  await ok(set(s1, C('live/s1/state'), { step: 0, json: '{}' })) // lesson optional
+  await ok(publishState(s1, 's1', { json: 'x'.repeat(200000) }))
+  await fresh('s1')
+  await ok(publishState(s1, 's1', { lesson: null, step: 0, json: '{}' })) // lesson optional
   const badState: Record<string, unknown>[] = [
     { json: 'x'.repeat(200001) }, { json: '' }, { json: 5 }, { step: '1' }, { step: 51 }, { step: 0.5 },
     { lesson: '' }, { lesson: 'x'.repeat(41) }, { extra: 1 }, { json: null },
   ]
-  for (const o of badState) await no(set(s1, C('live/s1/state'), state(o)))
+  for (const o of badState) { await fresh('s1'); await no(publishState(s1, 's1', o)) }
   const badCursor: unknown[] = [{ x: 1 }, { x: '1', y: 2 }, { x: 1, y: 2, t: '' }, { x: 1, y: 2, t: 'x'.repeat(81) }, { x: 1, y: 2, d: 'no' }, { x: 1, y: 2, z: 3 }, 'flat']
   for (const c of badCursor) await no(set(s1, C('live/s1/cursor'), c))
   await no(set(s1, C('live/s1/other'), 1))
   await no(set(s1, C('live/s1'), 'flat'))
 })
 
+await test('live: state needs at == server time and liveAt in the same update', async () => {
+  await admin((d) => d.ref(C('watch/s1')).set({ control: false }))
+  await no(set(s1, C('live/s1/state'), state())) // no liveAt
+  await no(set(s1, C('live/s1/state'), state({ at: null })))
+  await no(publishState(s1, 's1', { at: null }))
+  await no(publishState(s1, 's1', { at: now() - 5000 }))
+  await no(update(s1, { [C('live/s1/state')]: state(), [C('liveAt/s1')]: now() - 5000 }))
+  await ok(publishState(s1, 's1'))
+})
+
+await test('live: a second state within 150 ms is refused, also after deleting live/{uid}', async () => {
+  await admin((d) => d.ref(C('watch/s1')).set({ control: false }))
+  await ok(publishState(s1, 's1'))
+  await no(publishState(s1, 's1', { step: 2 })) // at once
+  await ok(set(s1, C('live/s1'), null)) // delete and recreate does not skip the gap
+  await no(publishState(s1, 's1', { step: 3 }))
+  await no(set(s1, C('liveAt/s1'), null)) // the student cannot reset the stamp
+  await sleep(200)
+  await ok(publishState(s1, 's1', { step: 4 }))
+  // The 50 x 200 KB burst of the review: one frame per 150 ms at most lands.
+  await sleep(200)
+  const t0 = now()
+  const burst = await Promise.allSettled(Array.from({ length: 50 }, (_, i) => publishState(s1, 's1', { step: i % 50, json: 'x'.repeat(200000) })))
+  const landed = burst.filter((r) => r.status === 'fulfilled').length
+  assertions++
+  assert.ok(landed >= 1 && landed <= 1 + Math.floor((now() - t0) / 150), `${landed} of 50 landed in ${now() - t0} ms`)
+  console.log(`  burst: ${landed} of 50 frames of 200 000 characters landed in ${now() - t0} ms`)
+})
+
+await test('liveAt: own uid as member or owner, server time, deleted by the owner only', async () => {
+  await ok(set(s1, C('liveAt/s1'), SV))
+  await ok(set(tA, C('liveAt/tA'), SV))
+  await no(set(s1, C('liveAt/s2'), SV)) // another uid
+  await no(set(s3, C('liveAt/s3'), SV)) // not a member: no keys from strangers
+  await no(set(tB, C('liveAt/tB'), SV))
+  await no(set(s2, C('liveAt/s2'), now() - 5000))
+  await no(set(s2, C('liveAt/s2'), 'now'))
+  await no(set(s1, C('liveAt/s1'), null))
+  await no(set(tB, C('liveAt/s1'), null))
+  await ok(set(tA, C('liveAt/s1'), null))
+  await no(get(s1, C('liveAt/s1'))) // nobody but the owner reads it
+})
+
 // ================= acts
 const act = (json = '[{"type":"play"}]') => ({ json })
+const pid = (n: number) => `act${String(n).padStart(17, '0')}` // 20 characters, like a push id
 
 await test('acts: the owner sends only while in control', async () => {
   await no(db(tA).ref(C('acts/s1')).push(act()).then()) // no watch
   await admin((d) => d.ref(C('watch/s1')).set({ control: false }))
   await no(db(tA).ref(C('acts/s1')).push(act()).then()) // watching without control
   await admin((d) => d.ref(C('watch/s1')).set({ control: true }))
-  await ok(set(tA, C('acts/s1/a1'), act()))
-  await no(set(tA, C('acts/s1/a1'), act('[]'))) // no update
-  await no(set(tA, C('acts/s2/a1'), act())) // not in control of s2
-  await no(set(s1, C('acts/s1/a2'), act())) // a student never writes acts
-  await no(set(s2, C('acts/s1/a2'), act()))
-  await no(set(tB, C('acts/s1/a2'), act()))
-  await no(set(tA, C('acts/s1/a3'), act('x'.repeat(4001))))
-  await no(set(tA, C('acts/s1/a3'), act('')))
-  await no(set(tA, C('acts/s1/a3'), { json: '{}', extra: 1 }))
-  await no(set(tA, C('acts/s1/a3'), { json: 1 }))
-  await ok(set(tA, C('acts/s1/a3'), act('x'.repeat(4000))))
+  await ok(db(tA).ref(C('acts/s1')).push(act()).then())
+  await ok(set(tA, C(`acts/s1/${pid(1)}`), act()))
+  await no(set(tA, C(`acts/s1/${pid(1)}`), act('[]'))) // no update
+  await no(set(tA, C(`acts/s2/${pid(1)}`), act())) // not in control of s2
+  await no(set(s1, C(`acts/s1/${pid(2)}`), act())) // a student never writes acts
+  await no(set(s2, C(`acts/s1/${pid(2)}`), act()))
+  await no(set(tB, C(`acts/s1/${pid(2)}`), act()))
+  await no(set(tA, C(`acts/s1/${pid(3)}`), act('x'.repeat(4001))))
+  await no(set(tA, C(`acts/s1/${pid(3)}`), act('')))
+  await no(set(tA, C(`acts/s1/${pid(3)}`), { json: '{}', extra: 1 }))
+  await no(set(tA, C(`acts/s1/${pid(3)}`), { json: 1 }))
+  await no(set(tA, C('acts/s1/a3'), act())) // not a push id
+  await no(set(tA, C('acts/s1/' + 'x'.repeat(500)), act()))
+  await ok(set(tA, C(`acts/s1/${pid(3)}`), act('x'.repeat(4000))))
 })
 
 await test('acts: read and delete by that student; delete by the owner', async () => {
@@ -483,7 +555,9 @@ await test('the owner deletes a class with its code and index in one update', as
   await no(update(s1, all))
   await no(set(tA, `classes/${A}`, null)) // leaves the code behind
   await no(update(tA, { [`classes/${A}`]: null, 'codes/AAAAAAAA': null })) // leaves the index entry behind
+  await admin((d) => d.ref().update({ [C('banned/x')]: true, [C('liveAt/s1')]: 1 }))
   await ok(update(tA, all))
+  await admin(async (d) => { assertions++; assert.equal((await d.ref(`classes/${A}`).get()).exists(), false) }) // banned and liveAt went with it
   const left = await get(tA, 'codes/AAAAAAAA')
   assert.equal(left.exists(), false)
   await ok(get(tA, `classes/${A}/meta`))
@@ -491,7 +565,7 @@ await test('the owner deletes a class with its code and index in one update', as
 })
 
 await test('a second teacher cannot read or write inside another teacher\'s class (meta is readable by design)', async () => {
-  for (const p of ['', 'members', 'progress', 'presence', 'live', 'watch', 'acts', 'banned', 'locked', 'present', 'members/s1', 'progress/s1', 'live/tA', 'watch/s1', 'acts/s1']) {
+  for (const p of ['', 'members', 'progress', 'presence', 'live', 'liveAt', 'watch', 'acts', 'banned', 'locked', 'present', 'members/s1', 'progress/s1', 'live/tA', 'liveAt/s1', 'watch/s1', 'acts/s1']) {
     await no(get(tB, `classes/${A}${p ? '/' + p : ''}`))
   }
   await no(set(tB, C('locked'), true))
@@ -501,7 +575,8 @@ await test('a second teacher cannot read or write inside another teacher\'s clas
   await no(set(tB, C('presence/s1'), null))
   await no(set(tB, C('watch/s1'), { control: true }))
   await no(set(tB, C('acts/s1/x'), act()))
-  await no(set(tB, C('live/tB/state'), state()))
+  await no(publishState(tB, 'tB'))
+  await no(set(tB, C('liveAt/s1'), null))
   await no(set(tB, `classes/${A}`, null))
 })
 
