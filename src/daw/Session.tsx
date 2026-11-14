@@ -18,7 +18,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
     <div className="session" style={{ gridTemplateColumns: `repeat(${state.tracks.length}, minmax(124px, 1fr)) 116px` }}>
       {state.tracks.map((tr, t) => (
         <div key={t} className={`track ${dropT === t ? 'drop' : ''} ${state.sel?.t === t ? 'focus' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}
-          onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropT(t) }}
+          onDragOver={e => { if (!e.dataTransfer.types.includes('text/x-device')) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropT(t) }}
           onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropT(null) }}
           onDrop={e => { setDropT(null); dropDevice(e, type => dispatch({ type: 'addDevice', t, device: type })) }}>
           <button className={`track-head ${state.sel?.t === t ? 'sel' : ''}`} data-t={`track-${t}`} title="Select track"
@@ -64,9 +64,15 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
 
 function Slot({ state, dispatch, t, s, clip, track, pos }: { state: DawState; dispatch: Dispatch; t: number; s: number; clip: Clip | null; track: Track; pos: number }) {
   const sel = state.sel?.t === t && state.sel.s === s
+  const [over, setOver] = useState(false)
+  // A clip dragged from this track may land here. The dragged slot travels as "track,slot".
+  const mine = (e: React.DragEvent) => e.dataTransfer.types.includes(`text/x-clip-${t}`)
   if (!clip) return (
-    <div className={`slot empty ${sel ? 'sel' : ''}`} data-t={`slot-${t}-${s}`} aria-label={`${track.name} slot ${s + 1}, empty`} role="button" tabIndex={-1}
-      title="Click to select · double-click to create a MIDI clip"
+    <div className={`slot empty ${sel ? 'sel' : ''} ${over ? 'drop-ok' : ''}`} data-t={`slot-${t}-${s}`} aria-label={`${track.name} slot ${s + 1}, empty`} role="button" tabIndex={-1}
+      title="Click to select · double-click to create a MIDI clip · drop a clip here to move it"
+      onDragOver={e => { if (!mine(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true) }}
+      onDragLeave={() => setOver(false)}
+      onDrop={e => { setOver(false); if (!mine(e)) return; e.preventDefault(); dispatch({ type: 'moveClip', t, from: +e.dataTransfer.getData(`text/x-clip-${t}`), to: s }, 'mouse') }}
       onClick={() => dispatch({ type: 'select', t, s })}
       onDoubleClick={() => dispatch({ type: 'createClip', t, s }, 'mouse')}>
       <button className="slot-stop" aria-label="Stop track" tabIndex={-1} onClick={() => dispatch({ type: 'stopTrack', t })} />
@@ -77,7 +83,8 @@ function Slot({ state, dispatch, t, s, clip, track, pos }: { state: DawState; di
   const progress = isPlaying && pos >= 0 ? (pos % total) / total : 0
   return (
     <div className={`slot clip ${sel ? 'sel' : ''} ${isPlaying ? 'playing' : ''}`} data-t={`slot-${t}-${s}`} role="button" tabIndex={-1}
-      aria-label={`${track.name} clip ${clip.name}`} title="Click to edit · Enter or ▶ to launch"
+      aria-label={`${track.name} clip ${clip.name}`} title="Click to edit · Enter or ▶ to launch · drag to another slot to move"
+      draggable onDragStart={e => { e.dataTransfer.setData(`text/x-clip-${t}`, String(s)); e.dataTransfer.effectAllowed = 'move' }}
       onClick={() => dispatch({ type: 'select', t, s })}
       onDoubleClick={() => dispatch({ type: 'detail', to: 'clip' })}>
       <button className="slot-launch" data-t={`launch-${t}-${s}`} aria-label={`Launch ${clip.name}`} tabIndex={-1}

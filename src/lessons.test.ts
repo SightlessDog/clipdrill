@@ -1,45 +1,10 @@
 // Run: npm test. Replays a known solution for every lesson and asserts each step passes in order.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, initialState, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, coalesce, initialState, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
 import { LESSONS, MODULES } from './lessons.ts'
 import { UI_STRINGS, isCovered, translate, type Lang } from './i18n/index.ts'
-import { EAR_SOLUTIONS } from './lessons/ear.ts'
-import { THEORY_SOLUTIONS } from './lessons/theory.ts'
-
-type A = Action & { via?: 'kbd' | 'mouse' }
-const k = (a: Action): A => ({ ...a, via: 'kbd' })
-const draw = (pitch: number, list: number[]): A[] => list.map(step => ({ type: 'toggleNote', pitch, step }))
-const dev = (s: DawState, t: number) => s.tracks[t].devices[s.tracks[t].devices.length - 1].id
-const param = (t: number, key: string, value: number) => (s: DawState): A => ({ type: 'param', t, id: dev(s, t), key, value })
-
-type Move = A | ((s: DawState) => A)
-const SOLUTIONS: Record<string, Move[][]> = {
-  transport: [[k({ type: 'togglePlay' })], [{ type: 'metronome' }], [{ type: 'tempo', bpm: 124 }], [k({ type: 'togglePlay' })]],
-  views: [[k({ type: 'toggleView' })], [k({ type: 'toggleView' })], [k({ type: 'toggleDetail' })], [k({ type: 'toggleDetail' })]],
-  launch: [[{ type: 'launch', t: 0, s: 0 }], [{ type: 'launch', t: 1, s: 0 }], [{ type: 'scene', s: 1 }], [{ type: 'stopAll' }]],
-  'first-clip': [[{ type: 'select', t: 0, s: 0 }], [k({ type: 'createClip' })], [{ type: 'clipName', name: 'Beat' }]],
-  draw: [[k({ type: 'toggleDraw' })], draw(KICK, [0, 4, 8, 12]), draw(CLAP, [4, 12]), [{ type: 'launch', t: 0, s: 0 }]],
-  duplicate: [[k({ type: 'duplicateClip' })], draw(OPEN_HAT, [14]), [{ type: 'launch', t: 0, s: 0 }, { type: 'launch', t: 0, s: 1 }],
-    [{ type: 'select', t: 0, s: 0 }, k({ type: 'deleteClip' })]],
-  backbeat: [draw(SNARE, [4, 12]), draw(HAT, [0, 2, 4, 6, 8, 10, 12, 14]), [...draw(HAT, [14]), ...draw(OPEN_HAT, [14])]],
-  velocity: [draw(SNARE, [7]), [{ type: 'velocity', vel: 30 }],
-    [2, 6, 10, 14].map(st => (s: DawState): A => ({ type: 'selectNote', i: s.tracks[0].clips[0]!.notes.findIndex(n => n.pitch === HAT && n.step === st) }))
-      .flatMap(sel => [sel, { type: 'velocity', vel: 60 } as A])],
-  length: [[{ type: 'selectLoop' }, k({ type: 'dupLoop' })], draw(KICK, [30, 31]), [{ type: 'launch', t: 0, s: 0 }]],
-  bassline: [draw(36, [0, 8]), [...draw(43, [6]), ...draw(46, [12])], [{ type: 'scene', s: 0 }]],
-  transpose: [[{ type: 'selectNote', i: 0 }, k({ type: 'selectAll' })], [k({ type: 'transpose', semis: 12 })], [k({ type: 'transpose', semis: -12 })], Array(7).fill(k({ type: 'transpose', semis: 1 }))],
-  chords: [[{ type: 'createClip', t: 2, s: 0 }], [...draw(60, [0]), ...draw(63, [0]), ...draw(67, [0])], [...draw(65, [8]), ...draw(68, [8]), ...draw(72, [8])]],
-  'mute-solo': [[{ type: 'scene', s: 0 }], [{ type: 'solo', t: 1 }], [{ type: 'solo', t: 1 }, { type: 'mute', t: 2 }]],
-  volume: [[{ type: 'volume', t: 2, db: -12 }], [{ type: 'volume', t: 1, db: -4 }], [{ type: 'scene', s: 0 }]],
-  pan: [[{ type: 'pan', t: 2, pan: 35 }], [{ type: 'pan', t: 0, pan: -15 }], [{ type: 'pan', t: 0, pan: 0 }]],
-  filter: [[{ type: 'addDevice', t: 1, device: 'Auto Filter' }], [param(1, 'freq', 400)], [param(1, 'res', 0.7)],
-    [s => ({ type: 'toggleDevice', t: 1, id: dev(s, 1) }), s => ({ type: 'toggleDevice', t: 1, id: dev(s, 1) })]],
-  reverb: [[{ type: 'addDevice', t: 2, device: 'Reverb' }], [param(2, 'decay', 5)], [param(2, 'mix', 0.6), { type: 'launch', t: 2, s: 0 }]],
-  compressor: [[{ type: 'addDevice', t: 0, device: 'Compressor' }], [param(0, 'threshold', -30)], [param(0, 'ratio', 6)]],
-  capstone: [[{ type: 'createClip', t: 0, s: 0 }, ...draw(KICK, [0, 4, 8, 12])], [{ type: 'createClip', t: 1, s: 0 }, ...draw(36, [0, 4, 8, 12])],
-    [{ type: 'createClip', t: 2, s: 0 }, ...draw(60, [0]), ...draw(63, [0]), ...draw(67, [0])], [{ type: 'addDevice', t: 2, device: 'Reverb' }, { type: 'scene', s: 0 }]],
-}
+import { SOLUTIONS as ALL } from './lessons/solutions.ts'
 
 // Generated lines (progress feedback, guide labels) seen while replaying; they need translations too.
 const dynamic = new Set<string>()
@@ -48,7 +13,6 @@ function see(step: (typeof LESSONS)[number]['steps'][number], s: DawState) {
   for (const t of step.at?.(s) ?? []) if (typeof t !== 'string') dynamic.add(t[1])
 }
 
-const ALL: Record<string, Move[][]> = { ...SOLUTIONS, ...THEORY_SOLUTIONS, ...EAR_SOLUTIONS }
 for (const lesson of LESSONS) {
   const sol = ALL[lesson.id]
   assert.ok(sol, `missing solution for ${lesson.id}`)
@@ -131,6 +95,24 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
   }
 }
 
+// ---- a learner who duplicated or moved the working clip is not stuck ----
+{
+  const l = LESSONS.find(x => x.id === 'ear-beat')!
+  let s = l.setup!()
+  s = reduce(s, { type: 'duplicateClip' })                                   // copy lands in slot 2 and is selected
+  s = reduce(reduce(s, { type: 'select', t: 0, s: 0 }), { type: 'deleteClip' }) // original deleted
+  s = reduce(s, { type: 'select', t: 0, s: 1 })
+  for (const m of ALL['ear-beat'][0]) s = reduce(s, typeof m === 'function' ? m(s) : m)
+  assert.ok(l.steps[0].check(s, s.log), 'ear-beat: the check must follow the clip to slot 2')
+  // Drag and drop moves a clip to an empty slot of its track, and nowhere else.
+  const moved = reduce(s, { type: 'moveClip', t: 0, from: 1, to: 0 })
+  assert.ok(moved.tracks[0].clips[0] && !moved.tracks[0].clips[1]); assert.deepEqual(moved.sel, { t: 0, s: 0 })
+  assert.equal(reduce(moved, { type: 'moveClip', t: 0, from: 0, to: 0 }), moved)
+  assert.equal(reduce(moved, { type: 'moveClip', t: 0, from: 3, to: 4 }), moved)
+  const two = reduce(moved, { type: 'duplicateClip' })
+  assert.equal(reduce(two, { type: 'moveClip', t: 0, from: 0, to: 1 }), two, 'a filled slot refuses the drop')
+}
+
 // ---- classroom: states and actions from other browsers ----
 {
   // A real state passes through sanitize unchanged, for every lesson's setup and its solved end state.
@@ -152,6 +134,14 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
   assert.equal(reduceRemote(s1, { type: 'nope' }), s1); assert.equal(reduceRemote(s1, { type: 'load', state: {} }), s1)
   assert.equal(reduceRemote(s1, { type: 'addDevice', t: 0, device: 'X' }).tracks[0].devices.length, 0)
   assert.equal(reduceRemote(s1, { type: 'metronome' }).metronome, true)
+  // Coalescing a teacher's drag for the network keeps order, keeps every discrete action and the end result.
+  const drag: Action[] = [{ type: 'tempo', bpm: 121 }, { type: 'tempo', bpm: 122 }, { type: 'metronome' }, { type: 'tempo', bpm: 123 },
+    { type: 'volume', t: 0, db: -1 }, { type: 'volume', t: 1, db: -2 }, { type: 'volume', t: 1, db: -3 },
+    { type: 'velocityBy', delta: 2 }, { type: 'velocityBy', delta: 3 }, { type: 'velocityBy', delta: -1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }]
+  assert.deepEqual(coalesce(drag), [{ type: 'tempo', bpm: 122 }, { type: 'metronome' }, { type: 'tempo', bpm: 123 }, { type: 'volume', t: 0, db: -1 }, { type: 'volume', t: 1, db: -3 },
+    { type: 'velocityBy', delta: 5 }, { type: 'velocityBy', delta: -1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }])
+  const play = (list: Action[]) => list.reduce((s, a) => reduce(s, a), LESSONS.find(l => l.id === 'velocity')!.setup!())
+  assert.deepEqual({ ...play(coalesce(drag)), log: [] }, { ...play(drag), log: [] }, 'coalesced actions give another state')
 }
 
 console.log(`ok: ${LESSONS.length} lessons, ${LESSONS.reduce((n, l) => n + l.steps.length, 0)} steps`)

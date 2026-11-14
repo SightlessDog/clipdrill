@@ -1,6 +1,9 @@
 // Marketing-site strings (landing, pricing, FAQ, certificate, footer): [English, Spanish, German].
 // One row per string, so a language can never be missing.
 export const SITE: [en: string, es: string, de: string][] = [
+  ["Still stuck? Show me the solution", "¿Sigues atascado? Muéstrame la solución", "Kommst du nicht weiter? Zeig mir die Lösung"],
+  ["(no XP)", "(sin XP)", "(keine XP)"],
+  ["Showing the solution…", "Mostrando la solución…", "Die Lösung wird gezeigt …"],
   ["INTERACTIVE ABLETON LIVE COURSE", "CURSO INTERACTIVO DE ABLETON LIVE", "INTERAKTIVER ABLETON-LIVE-KURS"],
   ["Learn Ableton Live by {playing} it.", "Aprende Ableton Live {tocándolo}.", "Lerne Ableton Live, indem du es {spielst}."],
   ["Bite-size drills in a browser simulator of Live. Launch clips, program beats, mix and add effects with the real shortcuts. You move on only when you can do it.", "Ejercicios cortos en un simulador de Live en el navegador. Lanza clips, programa ritmos, mezcla y añade efectos con los atajos reales. Solo avanzas cuando sabes hacerlo.", "Kurze Übungen in einem Live-Simulator im Browser. Starte Clips, programmiere Beats, mische und setze Effekte ein, mit den echten Tastenkürzeln. Du kommst erst weiter, wenn du es kannst."],

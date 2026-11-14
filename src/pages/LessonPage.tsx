@@ -3,6 +3,7 @@ import { Daw } from '../daw/Daw.tsx'
 import { audition } from '../daw/audio.ts'
 import { initialState, reduce, reduceRemote, type Action, type DawState, type Dispatch } from '../daw/model.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
+import { SOLUTIONS } from '../lessons/solutions.ts'
 import { update, useProgress } from '../progress.ts'
 import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
@@ -73,6 +74,13 @@ function Player({ id }: { id: string }) {
   const paid = useRef(-1) // highest step index already paid this visit; Replay/Reset must not pay again
   const [bonus, setBonus] = useState(false)
   const [wrong, setWrong] = useState(false)
+  // "Show me the solution": the simulator performs the step's moves itself, for no XP.
+  const [demo, setDemo] = useState(false)
+  const shown = useRef(false)
+  const demoTimer = useRef(0)
+  const latest = useRef(state)
+  latest.current = state
+  useEffect(() => () => clearInterval(demoTimer.current), [])
 
   // Reference playback for "hear the target" and A/B questions.
   const stopAudition = useRef<(() => void) | null>(null)
@@ -106,7 +114,8 @@ function Player({ id }: { id: string }) {
     logStart.current = state.log.length
     const fresh = !alreadyDone && stepIdx > paid.current
     paid.current = Math.max(paid.current, stepIdx)
-    const xp = fresh ? (hint ? XP_PER_STEP / 2 : XP_PER_STEP) : 0
+    const xp = fresh && !shown.current ? (hint ? XP_PER_STEP / 2 : XP_PER_STEP) : 0
+    shown.current = false; clearInterval(demoTimer.current); setDemo(false)
     const last = stepIdx === lesson.steps.length - 1
     if (last && fresh) setBonus(true)
     update(p => ({
@@ -132,7 +141,28 @@ function Player({ id }: { id: string }) {
 
   useEffect(() => { if (flash === null) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t) }, [flash])
 
+  const showSolution = () => {
+    const moves = SOLUTIONS[id]
+    if (!moves?.[stepIdx] || demo) return
+    stopAudition.current?.(); setSounding(null)
+    // Start from the state the course expects at this step (the learner's own set may have drifted from it),
+    // then do the moves one at a time so each one can be seen.
+    let s = lesson.setup?.() ?? initialState()
+    for (const m of moves.slice(0, stepIdx).flat()) s = reduce(s, typeof m === 'function' ? m(s) : m)
+    dispatch({ type: 'load', state: s })
+    latest.current = s
+    logStart.current = s.log.length
+    shown.current = true; setDemo(true); setHint(true)
+    const todo = [...moves[stepIdx]]
+    demoTimer.current = window.setInterval(() => {
+      const m = todo.shift()
+      if (!m) { clearInterval(demoTimer.current); return setDemo(false) }
+      raw(typeof m === 'function' ? m(latest.current) : m)
+    }, 450)
+  }
+
   const restart = () => {
+    clearInterval(demoTimer.current); setDemo(false); shown.current = false
     dispatch({ type: 'load', state: lesson.setup?.() ?? initialState() })
     logStart.current = 0
     setStepIdx(0); setHint(false); setBonus(false); setWrong(false)
@@ -222,7 +252,11 @@ function Player({ id }: { id: string }) {
               </p>
             )}
             {hint
-              ? <p className="task-hint">{t(step.hint)}</p>
+              ? <>
+                <p className="task-hint">{t(step.hint)}</p>
+                {demo ? <p className="task-progress" role="status">{t('Showing the solution…')}</p>
+                  : <button className="link-btn" onClick={showSolution}>{t('Still stuck? Show me the solution')} {alreadyDone ? '' : t('(no XP)')}</button>}
+              </>
               : <button className="link-btn" onClick={() => setHint(true)}>{t('Show hint')} {alreadyDone ? '' : t('(half XP)')}</button>}
           </div>
         )}
@@ -263,7 +297,7 @@ function Player({ id }: { id: string }) {
           <span>{t('Mouse or keyboard both work.')} <kbd>?</kbd> {t('lists shortcuts')} · <kbd>Esc</kbd> {t('steps out')}</span>
         </div>
       </aside>
-      <section className="stage" ref={stage}>
+      <section className={`stage ${demo ? 'demo' : ''}`} ref={stage}>
         {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
         <Daw state={state} dispatch={dispatch} />
         {progress.guide && !finished && <Guide state={state} step={step} container={stage} />}

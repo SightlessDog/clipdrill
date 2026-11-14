@@ -80,6 +80,7 @@ export type Action =
   | { type: 'select'; t: number; s: number }
   | { type: 'createClip'; t?: number; s?: number }
   | { type: 'deleteClip' } | { type: 'duplicateClip' }
+  | { type: 'moveClip'; t: number; from: number; to: number }
   | { type: 'launch'; t: number; s: number } | { type: 'stopTrack'; t: number }
   | { type: 'scene'; s: number } | { type: 'stopAll' }
   | { type: 'toggleNote'; pitch: number; step: number }
@@ -142,6 +143,14 @@ function apply(s: DawState, a: Action): DawState {
       if (!sel || !s.tracks[sel.t].clips[sel.s]) return s
       const next = withTrack(s, sel.t, tr => ({ ...tr, clips: tr.clips.map((c, i) => (i === sel.s ? null : c)) }))
       return { ...next, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === sel.t && p === sel.s ? null : p)) }
+    }
+    case 'moveClip': {
+      // Live: clips move around the Session grid by drag and drop. ponytail: same track and empty target only;
+      // the manual does not say what a drop on a filled slot does, so we refuse it instead of guessing.
+      const tr = s.tracks[a.t], c = tr?.clips[a.from]
+      if (!c || a.from === a.to || a.to < 0 || a.to >= SCENES || tr.clips[a.to]) return s
+      const next = withTrack(s, a.t, x => ({ ...x, clips: x.clips.map((y, i) => (i === a.to ? c : i === a.from ? null : y)) }))
+      return { ...next, sel: { t: a.t, s: a.to }, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === a.t && p === a.from ? a.to : p)) }
     }
     case 'duplicateClip': {
       // Live copies the clip into the slot below; we use the next free slot below.
@@ -241,7 +250,7 @@ function apply(s: DawState, a: Action): DawState {
 
 const CONTINUOUS = new Set(['tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'clipName', 'volume', 'pan', 'param'])
 // Selecting anything else deselects the loop brace.
-const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip'])
+const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
 
 export function reduce(s: DawState, a: Action & { via?: string }): DawState {
   let next = apply(s, a)
@@ -317,4 +326,30 @@ export function reduceRemote(s: DawState, a: unknown): DawState {
     const next = reduce(s, act as never)
     return next === s ? s : sanitize(next, next.log) ?? s
   } catch { return s }
+}
+
+/** Same key: the later action makes the earlier one redundant (absolute values set during a drag). */
+function sameTarget(a: Action): string | null {
+  switch (a.type) {
+    case 'tempo': case 'velocity': case 'selectNotes': case 'clipName': return a.type
+    case 'volume': case 'pan': return `${a.type}:${a.t}`
+    case 'param': return `param:${a.t}:${a.id}:${a.key}`
+    default: return null
+  }
+}
+/**
+ * Shorten a queue of actions for the network without changing the result: in a run of the same continuous action,
+ * keep only the last absolute value, and add up same-direction velocity nudges. Order is kept and no other action
+ * is dropped. `moveNotes` stays as it is: a refused move in the middle of a drag makes the sum differ.
+ */
+export function coalesce<T extends Action>(list: T[]): T[] {
+  const out: T[] = []
+  for (const a of list) {
+    const prev = out[out.length - 1]
+    const key = sameTarget(a)
+    if (prev && key && sameTarget(prev) === key) out[out.length - 1] = a
+    else if (prev?.type === 'velocityBy' && a.type === 'velocityBy' && Math.sign(prev.delta) === Math.sign(a.delta)) out[out.length - 1] = { ...a, delta: prev.delta + a.delta }
+    else out.push(a)
+  }
+  return out
 }

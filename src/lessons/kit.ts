@@ -54,6 +54,15 @@ export function rig(clips: [number, number, Clip][], patch: Partial<DawState> = 
 
 export const used = (log: string[], entry: string) => log.includes(entry)
 export const clipAt = (s: DawState, t: number, slot: number) => s.tracks[t].clips[slot]
+/** The slot a lesson works in: its own, or, when the learner moved or duplicated the clip away, the slot of the only clip left on the track. */
+export function workSlot(s: DawState, t: number, slot: number) {
+  const clips = s.tracks[t].clips
+  if (clips[slot]) return slot
+  const rest = clips.flatMap((c, i) => (c ? [i] : []))
+  return rest.length === 1 ? rest[0] : slot
+}
+/** The clip a lesson asks the learner to edit, wherever it sits now (see workSlot). */
+export const work = (s: DawState, t: number, slot: number) => clipAt(s, t, workSlot(s, t, slot))
 export const hasChord = (c: Clip | null, step: number, pitches: number[]) =>
   pitches.every(p => c?.notes.some(x => x.pitch === p && x.step === step))
 export const device = (s: DawState, t: number, type: string) => s.tracks[t].devices.find(d => d.type === type)
@@ -63,11 +72,13 @@ export const shifted = (c: Clip | null, semis: number) => pitchesOf(c) === BASS_
 
 // ---- guide helpers ----
 /** Point at targets inside a clip's editor, or at the clip itself when another clip is open. */
-export const inClip = (s: DawState, t: number, slot: number, targets: Target[]): Target[] =>
-  s.sel?.t === t && s.sel.s === slot ? targets : [[`slot-${t}-${slot}`, 'Click to open this clip']]
+export const inClip = (s: DawState, t: number, slot: number, targets: Target[]): Target[] => {
+  const at = workSlot(s, t, slot)
+  return s.sel?.t === t && s.sel.s === at ? targets : [[`slot-${t}-${at}`, 'Click to open this clip']]
+}
 /** Grid cells still missing a note. */
 export const missing = (s: DawState, t: number, slot: number, pitch: number, list: number[], label?: string): Target[] =>
-  inClip(s, t, slot, list.filter(st => !steps(clipAt(s, t, slot), pitch).includes(st)).map((st, i) => (i === 0 ? [`cell-${pitch}-${st}`, label ?? (s.draw ? 'Click' : 'Double-click')] : `cell-${pitch}-${st}`)))
+  inClip(s, t, slot, list.filter(st => !steps(work(s, t, slot), pitch).includes(st)).map((st, i) => (i === 0 ? [`cell-${pitch}-${st}`, label ?? (s.draw ? 'Click' : 'Double-click')] : `cell-${pitch}-${st}`)))
 /** Device controls live in the selected track's chain. */
 export const onTrack = (s: DawState, t: number, targets: Target[]): Target[] =>
   (s.sel?.t ?? 0) === t ? targets : [[`track-${t}`, 'Select this track']]
