@@ -1,6 +1,6 @@
 // Live classroom views: the teacher looks over one student's shoulder (and can take control),
 // students follow the teacher's simulator, and the teacher's presenting sandbox.
-import { Component, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type RefObject } from 'react'
 import './live.css'
 import { Daw } from '../daw/Daw.tsx'
 import { initialState, reduce, sanitize, type DawState, type Dispatch } from '../daw/model.ts'
@@ -14,13 +14,13 @@ import { Instr } from './LessonPage.tsx'
 /** While `on`, publish this simulator's state and pointer to whoever watches. */
 export function useBroadcast(on: boolean, stage: RefObject<HTMLElement | null>, lesson: string | null, step: number, state: DawState) {
   const cur = useRef<Cursor | null>(null)
-  const latest = useRef({ lesson, step, state })
-  latest.current = { lesson, step, state }
-  // The log is this learner's lesson history: the viewer does not need it.
-  const send = useCallback(() => publish({ ...latest.current, state: { ...latest.current.state, log: [] }, cursor: cur.current }), [])
-  useEffect(() => { if (on) send() }, [on, lesson, step, state, send])
-  // Repeat every 2 s: a viewer who arrives late, or a snapshot the server refused (it came before "presenting"), heals by itself.
-  useEffect(() => { if (!on) return; const id = setInterval(send, 2000); return () => clearInterval(id) }, [on, send])
+  // The log is this learner's lesson history: the viewer does not need it. Same object until the state changes,
+  // so a pointer move does not count as a new state. A late viewer reads the last state from the database.
+  const shown = useMemo(() => ({ ...state, log: [] }), [state])
+  const latest = useRef({ lesson, step, state: shown })
+  latest.current = { lesson, step, state: shown }
+  const send = useCallback(() => publish({ ...latest.current, cursor: cur.current }), [])
+  useEffect(() => { if (on) send() }, [on, lesson, step, shown, send])
   useEffect(() => {
     const box = stage.current
     if (!on || !box) return
@@ -84,7 +84,14 @@ export function Watch({ id }: { id: string }) {
   useEffect(() => { if (active) watch(id, control) }, [active, id, control])
   useEffect(() => () => watch(null), [id])
   // The snapshot comes from another browser: rebuild it into a safe state before anything draws or plays it.
-  useEffect(() => onLive(l => { const state = l?.from === id ? sanitize(l.state) : null; if (state) { frame.current++; setLive({ ...l, state, step: Math.max(0, Math.round(Number(l.step)) || 0) }) } }), [id])
+  // A pointer move brings the same state object again: rebuild only a new one.
+  const safe = useRef<{ raw: unknown; state: DawState | null }>({ raw: null, state: null })
+  useEffect(() => onLive(l => {
+    if (l?.from !== id) return
+    if (l.state !== safe.current.raw) { safe.current = { raw: l.state, state: sanitize(l.state) }; frame.current++ }
+    const state = safe.current.state
+    if (state) setLive({ ...l, state, step: Math.max(0, Math.round(Number(l.step)) || 0) })
+  }), [id])
   useEffect(() => { if (!active || !showing) setLive(null) }, [active, showing])
   // Control ends when the student goes offline, not when they move on to the next lesson.
   useEffect(() => { if (!entry?.online) setControl(false) }, [entry?.online])

@@ -1,7 +1,10 @@
-// Classroom: create a class, then follow every student from one dashboard.
-import { useEffect, useState, type FormEvent } from 'react'
+// Classroom: a teacher signs in, creates or opens a class, then follows every student from one dashboard.
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './classroom.css'
-import { ClassError, createClass, forgetClass, leaveClass, lockClass, removeStudent, useClass, useSession, type Session, type Student } from '../classroom.ts'
+import {
+  CONFIGURED, ClassError, createClass, finishSignInLink, forgetClass, leaveClass, lockClass, openClass, removeStudent, sendSignInLink,
+  serverNow, signInWithGoogle, signOutTeacher, useAccount, useClass, useClasses, useSession, type Account, type Session, type Student,
+} from '../classroom.ts'
 import { LESSONS, lessonById } from '../lessons.ts'
 import { useProgress } from '../progress.ts'
 import { fill } from '../i18n/index.ts'
@@ -13,26 +16,44 @@ export type Tr = (s: string) => string
 /** An error message as a function of the translator, so it follows a language switch. */
 export type ErrText = (t: Tr) => string
 
-/** Plain words for a failed class request. `invalid`: what to say when the server rejects the input. */
+/** Plain words for a failed class request. `invalid`: what to say when the database refuses the input. */
 export function classErrorText(e: unknown, t: Tr, invalid: string) {
   const r = e instanceof ClassError ? e.message : 'network'
   return r === 'not-found' ? t('No class has this code. Check the code with your teacher.')
-    : r === 'full' ? t('This class is full. Ask your teacher.')
-    : r === 'locked' ? t('This class is closed to new students. Ask your teacher to open it.')
+    : r === 'closed' ? t('You cannot join this class now. It is closed to new students, or your teacher removed you from it. Ask your teacher.')
     : r === 'rate' ? t('Too many attempts. Wait a minute and try again.')
+    : r === 'teacher' ? t('You are signed in as a teacher in this browser. To join a class as a student, sign out first or use another browser.')
+    : r === 'popup' ? t('Your browser blocked the sign-in window. Allow pop-ups for this site, or use the e-mail link.')
+    : r === 'link' ? t('This sign-in link has expired or was already used. Ask for a new one.')
+    : r === 'unverified' ? t('Your e-mail address is not verified. Sign in with an e-mail link.')
+    : r === 'config' ? t('The classroom is not set up on this site yet.')
+    : r === 'auth' ? t('Sign-in did not work. Try again.')
     : r === 'invalid' ? invalid
     : t('No connection to the class server. Check your internet connection and try again.')
 }
+const errOf = (x: unknown, invalid: (t: Tr) => string): ErrText => (t: Tr) => classErrorText(x, t, invalid(t))
 
 export function Teach() {
-  const session = useSession(), { lost } = useClass()
+  const session = useSession(), { lost } = useClass(), acct = useAccount()
+  if (!CONFIGURED) return <NotConfigured />
   if (session && lost) return <Lost session={session} />
   if (session?.role === 'teacher') return <Dashboard session={session} />
   if (session) return <StudentHere session={session} />
-  return <CreateClass />
+  if (acct.user && !acct.user.anonymous) return <Classes user={acct.user} />
+  return <Pitch><SignIn /></Pitch>
 }
 
-/** The server answered "unknown" for this class or member: say so, and let the person drop it from this browser. */
+export function NotConfigured() {
+  const t = useT()
+  return (
+    <div className="page-pad cls-page cls-narrow">
+      <span className="tag">{t('CLASS')}</span>
+      <p className="cls-lede">{t('The classroom is not set up on this site yet.')}</p>
+    </div>
+  )
+}
+
+/** The class, or this member, no longer exists: say so, and let the person drop it from this browser. */
 export function Lost({ session }: { session: Session }) {
   const t = useT()
   return (
@@ -47,25 +68,22 @@ export function Lost({ session }: { session: Session }) {
   )
 }
 
-function CreateClass() {
+function Privacy() {
   const t = useT()
-  const [name, setName] = useState('')
-  const [teacher, setTeacher] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<ErrText | null>(null)
+  return <p className="cls-small cls-privacy">{t('Privacy: you sign in with Google or with an e-mail link. Students need no account and no e-mail. For each student the class stores a display name, lesson progress and the time of the last activity. A watched simulator is shown live and is not recorded. A class with no activity for 180 days is deleted.')}</p>
+}
+
+/** Signed out: what the classroom does, and the sign-in card. */
+function Pitch({ children }: { children: ReactNode }) {
+  const t = useT()
   const pitch = [
-    [t('Class code'), t('You get a six-character code. Students type it on the site and they are in.')],
+    [t('Class code'), t('You get an eight-character code. Students type it on the site and they are in.')],
     [t('Live roster'), t('See the lesson, step and XP of every student while they work. Students who are stuck show first.')],
     [t('Over the shoulder'), t('Open the simulator of any student and see their screen and pointer as they work.')],
     [t('Take control'), t('Click and type in the simulator of a student to show them the move.')],
     [t('Present'), t('Play your own simulator to the whole class. Students follow it on their screens.')],
-    [t('No accounts'), t('Students need no account and no email. The class keeps only a display name and lesson progress.')],
+    [t('No student accounts'), t('Students need no account and no email. The class keeps only a display name and lesson progress.')],
   ]
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true); setErr(null)
-    try { await createClass(name.trim(), teacher.trim()) } catch (x) { setErr(() => (t: Tr) => classErrorText(x, t, t('Check the class name and your name.'))); setBusy(false) }
-  }
   return (
     <div className="page-pad cls-page">
       <header className="section-head">
@@ -75,22 +93,142 @@ function CreateClass() {
       </header>
       <div className="cls-split">
         <table className="manual-table">
-          <tbody>{pitch.map(([k, v]) => <tr key={k}><th>{t(k)}</th><td>{t(v)}</td></tr>)}</tbody>
+          <tbody>{pitch.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody>
         </table>
-        <form className="cls-card cls-form" onSubmit={submit}>
-          <h2>{t('Create a class')}</h2>
-          <label className="cls-field">{t('Class name')}
-            <input value={name} onChange={e => setName(e.target.value)} maxLength={60} required placeholder={t('Music production, group B')} />
-          </label>
-          <label className="cls-field">{t('Your name, as students see it')}
-            <input value={teacher} onChange={e => setTeacher(e.target.value)} maxLength={40} required placeholder={t('Ms Rivera')} />
-          </label>
-          {err && <p className="cls-err" role="alert">{err(t)}</p>}
-          <button className="btn btn-signal" disabled={busy || !name.trim() || !teacher.trim()}>{t(busy ? 'Creating…' : 'Create class')}</button>
-          <p className="cls-small">{t('Are you a student?')} <a href="#/join">{t('Join a class')}</a></p>
-        </form>
+        {children}
       </div>
+      <Privacy />
     </div>
+  )
+}
+
+function SignIn() {
+  const t = useT(), acct = useAccount()
+  const [email, setEmail] = useState('')
+  const [sent, setSent] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<ErrText | null>(null)
+  const linkErr = acct.link && acct.link !== 'busy' && acct.link !== 'ask' ? acct.link : null
+  const run = async (f: () => Promise<void>, invalid: (t: Tr) => string) => {
+    setBusy(true); setErr(null)
+    try { await f() } catch (x) { setErr(() => errOf(x, invalid)) }
+    setBusy(false)
+  }
+  const send = (e: FormEvent) => { e.preventDefault(); run(async () => { await sendSignInLink(email); setSent(email.trim()) }, t => t('Check your e-mail address.')) }
+  const finish = (e: FormEvent) => { e.preventDefault(); run(() => finishSignInLink(email), t => t('Check your e-mail address.')) }
+  const error = (err || linkErr) && <p className="cls-err" role="alert">{err ? err(t) : classErrorText(new ClassError(linkErr!), t, t('Check your e-mail address.'))}</p>
+
+  if (acct.link === 'busy' || (!acct.ready && !acct.link)) {
+    return <div className="cls-card cls-form"><h2>{t('Sign in')}</h2><p className="cls-small" role="status">{acct.link === 'busy' ? t('Signing you in…') : t('Connecting…')}</p></div>
+  }
+  if (acct.link === 'ask') return (
+    <form className="cls-card cls-form" onSubmit={finish}>
+      <h2>{t('Confirm your e-mail')}</h2>
+      <p className="cls-small">{t('This link was opened in another browser than the one that asked for it. Type the e-mail address you used.')}</p>
+      <label className="cls-field">{t('Your e-mail')}
+        <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" autoFocus />
+      </label>
+      {error}
+      <button className="btn btn-signal" disabled={busy || !email.trim()}>{t('Sign in')}</button>
+    </form>
+  )
+  if (sent) return (
+    <div className="cls-card cls-form" role="status">
+      <h2>{t('Check your inbox')}</h2>
+      <p>{fill(t('We sent a sign-in link to {email}. Open it in this browser to continue.'), { email: sent })}</p>
+      <p className="cls-small">{t('No e-mail after a few minutes? Look in your spam folder.')}</p>
+      <button className="link-btn" onClick={() => { setSent(''); setErr(null) }}>{t('Use another e-mail address')}</button>
+    </div>
+  )
+  return (
+    <div className="cls-card cls-form">
+      <h2>{t('Sign in to teach')}</h2>
+      <p className="cls-small">{t('Your classes stay with your account, so you find them again on any computer.')}</p>
+      <button className="btn btn-ink cls-google" disabled={busy} onClick={() => run(signInWithGoogle, t => t('Sign-in did not work. Try again.'))}>{t('Sign in with Google')}</button>
+      <div className="cls-or" aria-hidden><span>{t('or')}</span></div>
+      <form className="cls-form" onSubmit={send}>
+        <label className="cls-field">{t('Your e-mail')}
+          <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" placeholder={t('name@school.org')} />
+          <small>{t('We e-mail you a link that signs you in. No password.')}</small>
+        </label>
+        <button className="btn btn-signal" disabled={busy || !email.trim()}>{t('E-mail me a sign-in link')}</button>
+      </form>
+      {error}
+      <p className="cls-small">{t('Are you a student?')} <a href="#/join">{t('Join a class')}</a></p>
+    </div>
+  )
+}
+
+/** Who is signed in, with the way out. */
+function AccountLine({ email, children }: { email: string | null; children?: ReactNode }) {
+  const t = useT()
+  return (
+    <p className="cls-account">
+      <span>{t('Signed in as')} <b>{email ?? '?'}</b></span>
+      {children}
+      <button className="link-btn" onClick={() => signOutTeacher().catch(() => {})}>{t('Sign out')}</button>
+    </p>
+  )
+}
+
+/** Signed in, no class open: the teacher's classes and a form for a new one. */
+function Classes({ user }: { user: Account }) {
+  const t = useT(), { lang } = useProgress()
+  const classes = useClasses()
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' })
+  return (
+    <div className="page-pad cls-page">
+      <header className="section-head">
+        <span className="tag">{t('FOR TEACHERS')}</span>
+        <h1>{t('Your classes.')}</h1>
+        <AccountLine email={user.email} />
+      </header>
+      <div className="cls-split">
+        <section className="cls-list" aria-label={t('Your classes.')}>
+          {classes === null ? <p className="cls-small" role="status">{t('Loading your classes…')}</p>
+            : classes.length === 0 ? <p className="cls-lede">{t('No classes yet. Create your first class.')}</p>
+            : (
+              <table className="manual-table">
+                <tbody>{classes.map(c => (
+                  <tr key={c.id}>
+                    <th><span className="cls-list-code">{c.code.slice(0, 4)} {c.code.slice(4)}</span></th>
+                    <td><b className="cls-list-name">{c.name}</b><span className="cls-small">{c.created ? fill(t('Created {date}'), { date: date.format(c.created) }) : ''}</span></td>
+                    <td className="cls-list-open"><button className="btn btn-ink" onClick={() => openClass(c)}>{t('Open')}</button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            )}
+        </section>
+        <CreateClass name={user.name ?? ''} />
+      </div>
+      <Privacy />
+    </div>
+  )
+}
+
+function CreateClass({ name: suggested }: { name: string }) {
+  const t = useT()
+  const [name, setName] = useState('')
+  const [teacher, setTeacher] = useState(suggested)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<ErrText | null>(null)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setErr(null)
+    try { await createClass(name, teacher) } catch (x) { setErr(() => errOf(x, t => t('Check the class name and your name.'))); setBusy(false) }
+  }
+  return (
+    <form className="cls-card cls-form" onSubmit={submit}>
+      <h2>{t('Create a class')}</h2>
+      <label className="cls-field">{t('Class name')}
+        <input value={name} onChange={e => setName(e.target.value)} maxLength={60} required placeholder={t('Music production, group B')} />
+      </label>
+      <label className="cls-field">{t('Your name, as students see it')}
+        <input value={teacher} onChange={e => setTeacher(e.target.value)} maxLength={40} required placeholder={t('Ms Rivera')} />
+      </label>
+      {err && <p className="cls-err" role="alert">{err(t)}</p>}
+      <button className="btn btn-signal" disabled={busy || !name.trim() || !teacher.trim()}>{t(busy ? 'Creating…' : 'Create class')}</button>
+    </form>
   )
 }
 
@@ -115,7 +253,7 @@ export function LeaveButton({ session }: { session: Session }) {
   const [err, setErr] = useState<ErrText | null>(null)
   const leave = () => {
     if (!confirm(fill(t('Leave {name}? Your teacher no longer sees your progress. Your progress in this browser stays.'), { name: session.className }))) return
-    leaveClass().catch(x => setErr(() => (t: Tr) => classErrorText(x, t, t('You could not leave the class. Try again.'))))
+    leaveClass().catch(x => setErr(() => errOf(x, t => t('You could not leave the class. Try again.'))))
   }
   return (
     <>
@@ -147,12 +285,12 @@ const minutes = (ms: number) => Math.max(0, Math.floor(ms / 60_000))
 function Dashboard({ session }: { session: Session }) {
   const t = useT()
   const { lang } = useProgress()
-  const cls = useClass()
-  const [now, setNow] = useState(Date.now)
+  const cls = useClass(), acct = useAccount()
+  const [now, setNow] = useState(serverNow)
   const [copied, setCopied] = useState(false)
   const [err, setErr] = useState<ErrText | null>(null)
   // Timers and the "needs help" flag move without server events.
-  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(i) }, [])
+  useEffect(() => { const i = setInterval(() => setNow(serverNow()), 15_000); return () => clearInterval(i) }, [])
   useEffect(() => { if (!copied) return; const i = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(i) }, [copied])
 
   const rows = (Array.isArray(cls.roster) ? cls.roster : []).map(s => toRow(s, now)).filter(r => r !== null)
@@ -166,12 +304,12 @@ function Dashboard({ session }: { session: Session }) {
   const remove = (r: Row) => {
     if (!confirm(fill(t('Remove {name} from the class? Their progress in this class is deleted.'), { name: r.name }))) return
     setErr(null)
-    removeStudent(r.id).catch(x => setErr(() => (t: Tr) => classErrorText(x, t, t('This student could not be removed.'))))
+    removeStudent(r.id).catch(x => setErr(() => errOf(x, t => t('This student could not be removed.'))))
   }
   const del = () => {
     if (!confirm(fill(t('Delete {name}? This deletes the class and the data of every student in it. This cannot be undone.'), { name: session.className }))) return
     setErr(null)
-    leaveClass().catch(x => setErr(() => (t: Tr) => classErrorText(x, t, t('The class could not be deleted.'))))
+    leaveClass().catch(x => setErr(() => errOf(x, t => t('The class could not be deleted.'))))
   }
 
   const seen = (ms: number) => {
@@ -189,8 +327,13 @@ function Dashboard({ session }: { session: Session }) {
     return m < 1 ? t('< 1 min') : fill(t('{n} min'), { n: m })
   }
 
+  const lock = () => { setErr(null); lockClass(!cls.locked).catch(x => setErr(() => errOf(x, t => t('The class could not be opened or closed. Try again.')))) }
+
   return (
     <div className="page-pad cls-page">
+      <AccountLine email={acct.user?.email ?? null}>
+        <button className="link-btn" onClick={forgetClass}>{t('All your classes')}</button>
+      </AccountLine>
       <header className="cls-head">
         <div className="cls-head-main">
           <span className="tag">{t('YOUR CLASS')}</span>
@@ -199,15 +342,15 @@ function Dashboard({ session }: { session: Session }) {
             <span className={`cls-led ${cls.connected ? 'on' : ''}`} aria-hidden />
             {t(cls.connected ? 'Connected' : 'Connecting…')}
             <span className="cls-sep">·</span>
-            {fill(t('Teacher: {name}'), { name: session.teacher || session.name })}
+            {fill(t('Teacher: {name}'), { name: session.teacher })}
             <span className="cls-sep">·</span>
             {t(cls.locked ? 'Closed to new students' : 'Open to new students')}
-            <button className="link-btn" onClick={() => lockClass(!cls.locked).catch(() => {})}>{t(cls.locked ? 'Open the class' : 'Close the class')}</button>
+            <button className="link-btn" onClick={lock}>{t(cls.locked ? 'Open the class' : 'Close the class')}</button>
           </p>
         </div>
         <div className="cls-codebox">
           <span className="cls-label">{t('JOIN CODE')}</span>
-          <b className="cls-code" aria-label={session.code.split('').join(' ')}>{session.code}</b>
+          <b className="cls-code" aria-label={session.code.split('').join(' ')}>{session.code.slice(0, 4)}<span className="cls-code-gap" />{session.code.slice(4)}</b>
           <div className="cls-codebox-actions">
             <button className="btn cls-copy" onClick={copy} aria-live="polite">{t(copied ? 'Copied' : 'Copy join link')}</button>
             <a className="btn btn-signal" href="#/teach/present">{t('Present my simulator')} →</a>
@@ -230,7 +373,7 @@ function Dashboard({ session }: { session: Session }) {
           <ol>
             <li>{fill(t('Students open {site} on a laptop or desktop.'), { site: location.host })}</li>
             <li>{t('They click “Join a class” at the bottom of the page.')}</li>
-            <li>{t('They type this code and a first name or nickname:')} <b className="cls-code-inline">{session.code}</b></li>
+            <li>{t('They type this code and a first name or nickname:')} <b className="cls-code-inline">{session.code.slice(0, 4)} {session.code.slice(4)}</b></li>
           </ol>
           <p className="cls-small">{t('Or send them the join link. Students appear here as soon as they join.')}</p>
         </section>
@@ -275,7 +418,7 @@ function Dashboard({ session }: { session: Session }) {
         </div>
       )}
 
-      <p className="cls-small cls-privacy">{t('Privacy: for each student the class stores a display name, lesson progress and the time of the last activity. No email, no account. A watched simulator is shown live and is not recorded. A class with no activity for 180 days is deleted.')}</p>
+      <Privacy />
 
       <section className="cls-danger">
         <div>

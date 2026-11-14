@@ -17,9 +17,25 @@
 .cls-field input { font: 600 18px var(--body); letter-spacing: normal; text-transform: none; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; width: 100%; min-width: 0; }
 .cls-field input::placeholder { color: var(--ink-3); font-weight: 400; }
 .cls-field small { font: 400 13px/1.4 var(--body); text-transform: none; letter-spacing: normal; color: var(--ink-2); }
-.cls-field .cls-code-input { font: 700 32px/1 var(--mono); letter-spacing: .3em; text-transform: uppercase; padding: 14px 16px; max-width: 280px; }
+.cls-field .cls-code-input { font: 700 32px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; padding: 14px 16px; max-width: 320px; }
 .cls-field .cls-code-input::placeholder { color: var(--paper-3); font-weight: 700; }
 .cls-form .btn:disabled, .cls-row-actions .btn[aria-disabled='true'] { opacity: .4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+/* Sign-in card, account line, class list */
+.cls-google { justify-self: stretch !important; justify-content: center; }
+.cls-or { display: flex; align-items: center; gap: 12px; font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3); }
+.cls-or::before, .cls-or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.cls-account { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin: 0 0 20px; font: 500 13px/1.4 var(--mono); color: var(--ink-2); }
+.cls-account b { color: var(--ink); overflow-wrap: anywhere; }
+.cls-account .link-btn { font: inherit; }
+.section-head .cls-account { margin: 16px 0 0; font: 500 13px/1.4 var(--mono); color: var(--ink-2); max-width: none; }
+.cls-list .manual-table th { width: 120px; vertical-align: middle; }
+.cls-list .manual-table td { vertical-align: middle; }
+.cls-list-code { font: 700 14px/1 var(--mono); letter-spacing: .12em; color: var(--ink); white-space: nowrap; }
+.cls-list-name { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.cls-list-open { text-align: right; width: 1%; padding-right: 0 !important; }
+.cls-list-open .btn { padding: 8px 16px; font-size: 14px; }
+.cls-code-gap { display: inline-block; width: .5em; }
 
 /* Teacher pitch */
 .cls-split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 48px; align-items: start; }
@@ -34,7 +50,7 @@
 .cls-led.on { background: var(--led); box-shadow: 0 0 8px var(--led); }
 .cls-codebox { display: grid; gap: 10px; background: var(--ink); color: var(--paper); padding: 18px 20px; border-radius: 14px; }
 .cls-label { font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--dev-dim); }
-.cls-code { font: 700 52px/1 var(--mono); letter-spacing: .28em; margin-right: -.28em; color: var(--led); background: #0f1a12; padding: 14px 18px; border-radius: 8px; box-shadow: inset 0 2px 6px #000a; text-shadow: 0 0 10px #3ee58f88; text-align: center; }
+.cls-code { font: 700 44px/1 var(--mono); letter-spacing: .16em; text-indent: .16em; color: var(--led); background: #0f1a12; padding: 14px 18px; border-radius: 8px; box-shadow: inset 0 2px 6px #000a; text-shadow: 0 0 10px #3ee58f88; text-align: center; }
 .cls-codebox-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .cls-codebox-actions .btn { padding: 10px 16px; font-size: 14px; }
 .cls-copy { border-color: var(--paper); color: var(--paper); min-width: 9.5em; justify-content: center; }
@@ -78,7 +94,7 @@ tr.off .cls-name { color: var(--ink-2); }
 .cls-empty ol { margin: 16px 0; padding-left: 22px; display: grid; gap: 8px; font-size: 17px; }
 .cls-code-inline { font: 700 18px/1 var(--mono); letter-spacing: .2em; background: var(--ink); color: var(--led); padding: 4px 8px; border-radius: 4px; }
 
-.cls-privacy { margin-top: 20px; }
+.cls-privacy { margin-top: 20px; max-width: 64em; }
 .cls-danger { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 64px; padding: 20px 22px; border: 2px dashed var(--signal); border-radius: var(--r); }
 .cls-danger h2 { font-size: 22px; }
 .cls-danger p { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; max-width: 40em; }
@@ -109,7 +125,7 @@ tr.off .cls-name { color: var(--ink-2); }
   .class-chip-name { max-width: 100px; }
 }
 @media (max-width: 640px) {
-  .cls-code { font-size: 36px; }
+  .cls-code { font-size: 30px; }
   .cls-split .manual-table th { width: 110px; }
   .class-chip { display: none; }
 }

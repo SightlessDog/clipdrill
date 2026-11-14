@@ -1,5 +1,9 @@
 import { StrictMode, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
+// Fonts are served from our own origin: no request to Google Fonts (GDPR).
+import '@fontsource-variable/bricolage-grotesque/opsz.css'
+import '@fontsource-variable/instrument-sans'
+import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './pages/classroom.css'
 import { Landing } from './pages/Landing.tsx'

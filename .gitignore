@@ -3,3 +3,8 @@ dist
 .env
 e2e-shots
 server/data
+.firebase/
+*-debug.log
+functions/lib
+functions/node_modules
+scripts/e2e/shots

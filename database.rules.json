@@ -1,0 +1,198 @@
+// Clipdrill classroom: Realtime Database security rules. Tests: firebase/rules.test.ts (npm run test:rules).
+//
+// RTDB semantics to keep in mind while reading:
+// - A .read/.write that is true on a node grants everything below it. It cannot be revoked deeper down.
+// - .validate does not run on deletes, so every .write rule decides deletes itself.
+// - A .write rule covers only its own path and below: deleting a whole sub-tree (presence/{uid}, acts/{uid}, a
+//   class) needs a rule at that level.
+// - `root`/`data` are the state BEFORE the write; `newData` is the state AFTER the whole (multi-path) update.
+//   There is no `newRoot`: `newData.parent()...` walks up to it.
+// - Rules are not filters: nothing above a per-user node grants .read, so lists cannot be read.
+//
+// Repeated expressions (the rule language has no functions):
+//   teacher account   auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true
+//   owner of $classId auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid
+//   member of $classId auth != null && root.child('classes').child($classId).child('members').child(auth.uid).exists()
+{
+  "rules": {
+    "codes": {
+      "$code": {
+        ".read": "auth != null",
+        // Create: teacher account, never overwrite, and the class it points to is owned by the writer after this write
+        // (the class and the code are created in one multi-path update). Delete: owner of the class it points to.
+        ".write": "auth != null && ((!data.exists() && newData.exists() && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true && newData.parent().parent().child('classes').child(newData.val()).child('meta/owner').val() == auth.uid) || (data.exists() && !newData.exists() && root.child('classes').child(data.val()).child('meta/owner').val() == auth.uid))",
+        // The class must name this code as its own: one code per class, and no code can point at a class that
+        // was created with another code.
+        ".validate": "newData.isString() && newData.val().matches(/^[-_0-9A-Za-z]{20}$/) && $code.matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/) && newData.parent().parent().child('classes').child(newData.val()).child('meta/code').val() == $code"
+      }
+    },
+
+    "teachers": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren()",
+        "classes": {
+          ".validate": "newData.hasChildren()",
+          // Index of the teacher's own classes: only classes that this uid owns after the write.
+          "$classId": { ".validate": "newData.val() == true && newData.parent().parent().parent().parent().child('classes').child($classId).child('meta/owner').val() == $uid" }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "classes": {
+      "$classId": {
+        // The owner reads the whole class. Nothing else is granted at this level.
+        ".read": "auth != null && data.child('meta/owner').val() == auth.uid",
+        // The owner deletes the whole class, and must remove its code and its index entry in the same update,
+        // so that no code is left pointing at a deleted class.
+        ".write": "auth != null && data.child('meta/owner').val() == auth.uid && !newData.exists() && !newData.parent().parent().child('codes').child(data.child('meta/code').val()).exists() && !newData.parent().parent().child('teachers').child(auth.uid).child('classes').child($classId).exists()",
+        ".validate": "newData.hasChild('meta')",
+
+        "meta": {
+          ".read": "auth != null",
+          // Create: teacher account, as itself. Update: the owner. Delete: only with the whole class (above).
+          ".write": "auth != null && (data.exists() ? (data.child('owner').val() == auth.uid && newData.exists()) : (auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true && newData.child('owner').val() == auth.uid))",
+          // Create: class id is a push id, server time, and codes/{code} points at this class after the write.
+          // Update: owner, code and created never change.
+          ".validate": "newData.hasChildren(['name', 'teacher', 'owner', 'code', 'created']) && (data.exists() ? (newData.child('owner').val() == data.child('owner').val() && newData.child('code').val() == data.child('code').val() && newData.child('created').val() == data.child('created').val()) : ($classId.matches(/^[-_0-9A-Za-z]{20}$/) && newData.child('created').val() == now && newData.parent().parent().parent().child('codes').child(newData.child('code').val()).val() == $classId))",
+          // Names: single line, with at least one character that is not a space, tab or no-break space. The rules
+          // engine rejects \s and \S, and reads \t in a regex as 't', so the class holds a literal tab (JSON \t).
+          // Clients should still trim.
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60 && newData.val().matches(/[^ \t\u00a0]/) && !newData.val().contains('\\n') && !newData.val().contains('\\r')" },
+          "teacher": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && newData.val().matches(/[^ \t\u00a0]/) && !newData.val().contains('\\n') && !newData.val().contains('\\r')" },
+          "owner": { ".validate": "newData.isString()" },
+          "code": { ".validate": "newData.isString() && newData.val().matches(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/)" },
+          "created": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        },
+
+        "locked": {
+          ".read": "auth != null && root.child('classes').child($classId).child('members').child(auth.uid).exists()",
+          ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid",
+          ".validate": "newData.val() == true"
+        },
+
+        "present": {
+          ".read": "auth != null && root.child('classes').child($classId).child('members').child(auth.uid).exists()",
+          ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid",
+          ".validate": "newData.val() == true"
+        },
+
+        // Last time the owner opened the dashboard (server time). Counts as activity for the 180-day retention.
+        // Read by the owner through the class-level .read.
+        "seen": {
+          ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid",
+          ".validate": "newData.isNumber() && newData.val() <= now && newData.val() >= now - 600000"
+        },
+
+        "banned": {
+          "$uid": {
+            ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid",
+            ".validate": "newData.val() == true"
+          }
+        },
+
+        "members": {
+          "$uid": {
+            ".read": "auth != null && auth.uid == $uid",
+            // Join: as itself, once, into an existing class that is not locked and has not banned this uid.
+            // No updates. Delete: the member (leave) or the owner (remove).
+            ".write": "auth != null && (newData.exists() ? (auth.uid == $uid && !data.exists() && root.child('classes').child($classId).child('meta').exists() && !root.child('classes').child($classId).child('locked').exists() && !root.child('classes').child($classId).child('banned').child(auth.uid).exists()) : (auth.uid == $uid || root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
+            ".validate": "newData.hasChildren(['name', 'joined'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && newData.val().matches(/[^ \t\u00a0]/) && !newData.val().contains('\\n') && !newData.val().contains('\\r')" },
+            "joined": { ".validate": "newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "progress": {
+          "$uid": {
+            ".read": "auth != null && auth.uid == $uid",
+            // Written by that uid while a member after this write (so join + first progress can be one update).
+            // Deleted by that uid (leave) or the owner (remove).
+            ".write": "auth != null && (newData.exists() ? (auth.uid == $uid && newData.parent().parent().child('members').child(auth.uid).exists()) : (auth.uid == $uid || root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
+            ".validate": "newData.hasChildren(['done', 'xp', 'step', 'stepSince', 'lastSeen'])",
+            // Comma-separated lesson ids, as in src/lessons.ts (lowercase, digits, '-').
+            "done": { ".validate": "newData.isString() && newData.val().length <= 2000 && newData.val().matches(/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/)" },
+            "xp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 == 0" },
+            "lesson": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+            "step": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50 && newData.val() % 1 == 0" },
+            // Times: in the last 10 minutes and not in the future. Clients write ServerValue.TIMESTAMP, which is `now`.
+            "stepSince": { ".validate": "newData.isNumber() && (newData.val() == data.val() || (newData.val() <= now && newData.val() >= now - 600000))" },
+            "lastSeen": { ".validate": "newData.isNumber() && newData.val() <= now && newData.val() >= now - 600000" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "presence": {
+          "$uid": {
+            // Written by that uid while a member (after this write) or the owner. Removed by that uid (onDisconnect,
+            // leave) at any time, and by the owner (remove a student).
+            ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || newData.parent().parent().child('members').child(auth.uid).exists() || root.child('classes').child($classId).child('meta/owner').val() == auth.uid)) || (!newData.exists() && root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
+            ".validate": "newData.hasChildren()",
+            "$conn": { ".validate": "newData.val() == true" }
+          }
+        },
+
+        "watch": {
+          "$studentUid": {
+            ".read": "auth != null && auth.uid == $studentUid",
+            ".write": "auth != null && root.child('classes').child($classId).child('meta/owner').val() == auth.uid && (!newData.exists() || root.child('classes').child($classId).child('members').child($studentUid).exists())",
+            ".validate": "newData.hasChildren(['control'])",
+            "control": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "live": {
+          "$uid": {
+            // A member reads only the owner's node. The owner reads everything through the class-level .read.
+            ".read": "auth != null && $uid == root.child('classes').child($classId).child('meta/owner').val() && root.child('classes').child($classId).child('members').child(auth.uid).exists()",
+            // Publish only while someone may look: the owner while presenting (present may be set in the same
+            // update), a member while watched. Deleting is always allowed to that uid, and to the owner (cleanup
+            // after removing a student).
+            ".write": "auth != null && ((auth.uid == $uid && (!newData.exists() || ($uid == root.child('classes').child($classId).child('meta/owner').val() ? newData.parent().parent().child('present').val() == true : (root.child('classes').child($classId).child('members').child($uid).exists() && root.child('classes').child($classId).child('watch').child($uid).exists())))) || (!newData.exists() && root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
+            ".validate": "newData.hasChildren()",
+            "state": {
+              ".validate": "newData.hasChildren(['step', 'json'])",
+              "lesson": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+              "step": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 50 && newData.val() % 1 == 0" },
+              "json": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200000" },
+              "$other": { ".validate": false }
+            },
+            "cursor": {
+              ".validate": "newData.hasChildren(['x', 'y'])",
+              "x": { ".validate": "newData.isNumber()" },
+              "y": { ".validate": "newData.isNumber()" },
+              "t": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+              "d": { ".validate": "newData.isBoolean()" },
+              "$other": { ".validate": false }
+            },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "acts": {
+          "$studentUid": {
+            ".read": "auth != null && auth.uid == $studentUid",
+            // Delete the whole queue: the student or the owner. (A write rule only covers its own path and below.)
+            ".write": "auth != null && !newData.exists() && (auth.uid == $studentUid || root.child('classes').child($classId).child('meta/owner').val() == auth.uid)",
+            "$pushId": {
+              // Create: the owner, while in control of that student. No updates. Delete: the student or the owner.
+              ".write": "auth != null && (newData.exists() ? (!data.exists() && root.child('classes').child($classId).child('meta/owner').val() == auth.uid && root.child('classes').child($classId).child('watch').child($studentUid).child('control').val() == true) : (auth.uid == $studentUid || root.child('classes').child($classId).child('meta/owner').val() == auth.uid))",
+              ".validate": "newData.hasChildren(['json'])",
+              "json": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4000" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+
+        "$other": { ".validate": false }
+      }
+    },
+
+    "$other": { ".validate": false }
+  }
+}
