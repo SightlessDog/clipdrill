@@ -94,7 +94,7 @@ tr.off .cls-name { color: var(--ink-2); }
 .cls-empty ol { margin: 16px 0; padding-left: 22px; display: grid; gap: 8px; font-size: 17px; }
 .cls-code-inline { font: 700 18px/1 var(--mono); letter-spacing: .2em; background: var(--ink); color: var(--led); padding: 4px 8px; border-radius: 4px; }
 
-.cls-privacy { margin-top: 20px; max-width: 64em; }
+.cls-privacy { display: grid; gap: 8px; margin-top: 20px; max-width: 64em; }
 .cls-danger { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 64px; padding: 20px 22px; border: 2px dashed var(--signal); border-radius: var(--r); }
 .cls-danger h2 { font-size: 22px; }
 .cls-danger p { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; max-width: 40em; }
@@ -129,3 +129,6 @@ tr.off .cls-name { color: var(--ink-2); }
   .cls-split .manual-table th { width: 110px; }
   .class-chip { display: none; }
 }
+.cls-join-privacy { display: grid; gap: 6px; padding: 12px 14px; border-left: 4px solid var(--line); background: var(--paper-2); }
+.cls-privacy p, .cls-join-privacy p { margin: 0; }
+.emulator-mark { position: fixed; left: 8px; bottom: 8px; z-index: 1000; padding: 4px 8px; background: #c00; color: #fff; font: 700 12px/1 var(--mono); letter-spacing: .08em; border-radius: 4px; pointer-events: none; }

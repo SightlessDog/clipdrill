@@ -21,6 +21,7 @@ export function useBroadcast(on: boolean, stage: RefObject<HTMLElement | null>, 
   latest.current = { lesson, step, state: shown }
   const send = useCallback(() => publish({ ...latest.current, cursor: cur.current }), [])
   useEffect(() => { if (on) send() }, [on, lesson, step, shown, send])
+  useEffect(() => () => publish(null), []) // this simulator is gone: no tab publishes it, none applies the teacher's actions to it
   useEffect(() => {
     const box = stage.current
     if (!on || !box) return
@@ -70,8 +71,8 @@ const noop: Dispatch = () => {}
 /** `id`: a student id (teacher looks over their shoulder) or 'teacher' (a student follows the presentation). */
 export function Watch({ id }: { id: string }) {
   const session = useSession(), cls = useClass(), t = useT()
-  const [live, setLive] = useState<Live | null>(null)
-  const frame = useRef(0) // counts snapshots, so the error boundary tries again on the next one
+  const [frame, setFrame] = useState<Live | 'hidden' | null>(null)
+  const seq = useRef(0) // counts snapshots, so the error boundary tries again on the next one
   const [control, setControl] = useState(false)
   const relay: Dispatch = useCallback((a, via) => sendActions(id, [{ ...a, via } as never]), [id])
   const stage = useRef<HTMLElement>(null)
@@ -80,19 +81,25 @@ export function Watch({ id }: { id: string }) {
   const entry = cls.roster.find(s => s.id === id)
   const showing = toTeacher ? cls.presenting : !!entry?.lesson && entry.online
   const active = allowed && cls.connected && (toTeacher || showing)
+  const on = active && showing
 
   useEffect(() => { if (active) watch(id, control) }, [active, id, control])
   useEffect(() => () => watch(null), [id])
   // The snapshot comes from another browser: rebuild it into a safe state before anything draws or plays it.
   // A pointer move brings the same state object again: rebuild only a new one.
   const safe = useRef<{ raw: unknown; state: DawState | null }>({ raw: null, state: null })
-  useEffect(() => onLive(l => {
-    if (l?.from !== id) return
-    if (l.state !== safe.current.raw) { safe.current = { raw: l.state, state: sanitize(l.state) }; frame.current++ }
-    const state = safe.current.state
-    if (state) setLive({ ...l, state, step: Math.max(0, Math.round(Number(l.step)) || 0) })
-  }), [id])
-  useEffect(() => { if (!active || !showing) setLive(null) }, [active, showing])
+  // Subscribing again after a reconnect replays the last frame: the database sends nothing for data that did not change.
+  useEffect(() => {
+    if (!on) return setFrame(null)
+    return onLive((from, l) => {
+      if (from !== id) return
+      if (!l || l === 'hidden') return setFrame(l)
+      if (l.state !== safe.current.raw) { safe.current = { raw: l.state, state: sanitize(l.state) }; seq.current++ }
+      const state = safe.current.state
+      if (state) setFrame({ ...l, state, step: Math.max(0, Math.round(Number(l.step)) || 0) })
+    })
+  }, [id, on])
+  const live = frame === 'hidden' ? null : frame
   // Control ends when the student goes offline, not when they move on to the next lesson.
   useEffect(() => { if (!entry?.online) setControl(false) }, [entry?.online])
 
@@ -123,14 +130,15 @@ export function Watch({ id }: { id: string }) {
       </header>
       {!live ? (
         <div className="live-wait">
-          <h1>{toTeacher ? t(cls.presenting ? 'Connecting to your teacher…' : 'Your teacher is not presenting now.')
+          <h1>{frame === 'hidden' ? fill(t('{name} is in another tab now.'), { name })
+            : toTeacher ? t(cls.presenting ? 'Connecting to your teacher…' : 'Your teacher is not presenting now.')
             : !entry ? t('This student is not in the class.')
             : fill(t(!entry.online ? '{name} is offline.' : !entry.lesson ? '{name} is not in a lesson now.' : 'Connecting to {name}…'), { name: entry.name })}</h1>
           <p>{t('This page updates by itself.')}</p>
         </div>
       ) : (
         <section className={`stage live-stage ${control ? 'control' : 'view-only'}`} ref={stage}>
-          <Safe seq={frame.current} fallback={<p className="live-wait">{t('This view could not be shown. Waiting for the next update.')}</p>}>
+          <Safe seq={seq.current} fallback={<p className="live-wait">{t('This view could not be shown. Waiting for the next update.')}</p>}>
             <Daw state={live.state} dispatch={control ? relay : noop} />
             {!toTeacher && step && <Guide state={live.state} step={step} container={stage} />}
           </Safe>

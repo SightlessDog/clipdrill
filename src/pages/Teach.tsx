@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './classroom.css'
 import {
-  CONFIGURED, ClassError, createClass, finishSignInLink, forgetClass, leaveClass, lockClass, openClass, removeStudent, sendSignInLink,
+  CONFIGURED, ClassError, createClass, deleteAccount, finishSignInLink, forgetClass, leaveClass, lockClass, openClass, removeStudent, sendSignInLink,
   serverNow, signInWithGoogle, signOutTeacher, useAccount, useClass, useClasses, useSession, type Account, type Session, type Student,
 } from '../classroom.ts'
 import { LESSONS, lessonById } from '../lessons.ts'
@@ -28,6 +28,7 @@ export function classErrorText(e: unknown, t: Tr, invalid: string) {
     : r === 'unverified' ? t('Your e-mail address is not verified. Sign in with an e-mail link.')
     : r === 'config' ? t('The classroom is not set up on this site yet.')
     : r === 'auth' ? t('Sign-in did not work. Try again.')
+    : r === 'recent' ? t('Your classes are deleted. To delete your account too, sign out, sign in again and click “Delete my account” once more.')
     : r === 'invalid' ? invalid
     : t('No connection to the class server. Check your internet connection and try again.')
 }
@@ -36,6 +37,7 @@ const errOf = (x: unknown, invalid: (t: Tr) => string): ErrText => (t: Tr) => cl
 export function Teach() {
   const session = useSession(), { lost } = useClass(), acct = useAccount()
   if (!CONFIGURED) return <NotConfigured />
+  if (acct.failed && !acct.ready) return <LoadFailed />
   if (session && lost) return <Lost session={session} />
   if (session?.role === 'teacher') return <Dashboard session={session} />
   if (session) return <StudentHere session={session} />
@@ -49,6 +51,18 @@ export function NotConfigured() {
     <div className="page-pad cls-page cls-narrow">
       <span className="tag">{t('CLASS')}</span>
       <p className="cls-lede">{t('The classroom is not set up on this site yet.')}</p>
+    </div>
+  )
+}
+
+/** The Firebase part did not load: say so instead of "Connecting…" for ever. A reload fetches it again. */
+export function LoadFailed() {
+  const t = useT()
+  return (
+    <div className="page-pad cls-page cls-narrow">
+      <span className="tag">{t('CLASS')}</span>
+      <p className="cls-lede" role="alert">{t('The classroom could not be loaded. Check your internet connection and try again.')}</p>
+      <div className="cls-actions"><button className="btn btn-ink" onClick={() => location.reload()}>{t('Try again')}</button></div>
     </div>
   )
 }
@@ -68,9 +82,16 @@ export function Lost({ session }: { session: Session }) {
   )
 }
 
+/** What is stored, for the teacher. The student version is on the join page. */
 function Privacy() {
   const t = useT()
-  return <p className="cls-small cls-privacy">{t('Privacy: you sign in with Google or with an e-mail link. Students need no account and no e-mail. For each student the class stores a display name, lesson progress and the time of the last activity. A watched simulator is shown live and is not recorded. A class with no activity for 180 days is deleted.')}</p>
+  return (
+    <div className="cls-small cls-privacy">
+      <p><b>{t('Privacy')}</b> · {t('Teachers sign in with Google or with an e-mail link. Google Firebase Authentication stores your e-mail address.')}</p>
+      <p>{t('Students need no e-mail and no password. When a student joins, a random anonymous identifier is created in their browser. For each student, the class stores the display name, the join time, lessons done and XP (also from before joining), the current lesson and step, the time on that step, the time of the last activity and whether the student is online.')}</p>
+      <p>{t('Watching a simulator is live and is not recorded. When a student leaves, their data in the class and their identifier are deleted. When you remove a student, their data in the class is deleted and the class keeps their identifier on a block list. A class with no activity for 180 days is deleted with all its data.')}</p>
+    </div>
+  )
 }
 
 /** Signed out: what the classroom does, and the sign-in card. */
@@ -82,7 +103,7 @@ function Pitch({ children }: { children: ReactNode }) {
     [t('Over the shoulder'), t('Open the simulator of any student and see their screen and pointer as they work.')],
     [t('Take control'), t('Click and type in the simulator of a student to show them the move.')],
     [t('Present'), t('Play your own simulator to the whole class. Students follow it on their screens.')],
-    [t('No student accounts'), t('Students need no account and no email. The class keeps only a display name and lesson progress.')],
+    [t('No e-mail for students'), t('Students need no e-mail and no password. They join with the code and a first name or nickname.')],
   ]
   return (
     <div className="page-pad cls-page">
@@ -124,7 +145,7 @@ function SignIn() {
   if (acct.link === 'ask') return (
     <form className="cls-card cls-form" onSubmit={finish}>
       <h2>{t('Confirm your e-mail')}</h2>
-      <p className="cls-small">{t('This link was opened in another browser than the one that asked for it. Type the e-mail address you used.')}</p>
+      <p className="cls-small">{t('Type the e-mail address that you asked the sign-in link for.')}</p>
       <label className="cls-field">{t('Your e-mail')}
         <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" autoFocus />
       </label>
@@ -202,7 +223,29 @@ function Classes({ user }: { user: Account }) {
         <CreateClass name={user.name ?? ''} />
       </div>
       <Privacy />
+      <DeleteAccount />
     </div>
+  )
+}
+
+function DeleteAccount() {
+  const t = useT()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<ErrText | null>(null)
+  const del = async () => {
+    if (!confirm(t('Delete your account? This deletes all your classes, the data of every student in them and your sign-in account. This cannot be undone.'))) return
+    setBusy(true); setErr(null)
+    try { await deleteAccount() } catch (x) { setErr(() => errOf(x, t => t('Your account could not be deleted. Try again.'))); setBusy(false) }
+  }
+  return (
+    <section className="cls-danger">
+      <div>
+        <h2>{t('Delete my account')}</h2>
+        <p>{t('This deletes all your classes, the data of every student in them and your sign-in account.')}</p>
+        {err && <p className="cls-err" role="alert">{err(t)}</p>}
+      </div>
+      <button className="btn cls-btn-danger" disabled={busy} onClick={del}>{t('Delete my account')}</button>
+    </section>
   )
 }
 
@@ -266,18 +309,12 @@ export function LeaveButton({ session }: { session: Session }) {
 // ---- teacher dashboard ----
 
 interface Row { id: string; name: string; online: boolean; done: number; xp: number; lesson?: ReturnType<typeof lessonById>; step: number; since: number; lastSeen: number; help: boolean }
-const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0)
 
-/** Roster entries come from other people's browsers: keep only what can be shown, in range. */
-function toRow(s: Student, now: number): Row | null {
-  if (!s || typeof s.id !== 'string' || !s.id) return null
-  const done = Array.isArray(s.done) ? LESSONS.filter(l => s.done.includes(l.id)).length : 0
-  const lesson = typeof s.lesson === 'string' ? lessonById(s.lesson) : undefined
-  const step = Math.max(0, Math.floor(num(s.step)))
-  const since = num(s.stepSince)
-  const online = s.online === true
-  const help = online && !!lesson && step < lesson.steps.length && since > 0 && now - since > HELP_AFTER
-  return { id: s.id, name: typeof s.name === 'string' ? s.name : '', online, done, xp: Math.max(0, Math.round(num(s.xp))), lesson, step, since, lastSeen: num(s.lastSeen), help }
+/** A roster entry (already checked in src/firebase.ts), with what the dashboard shows. */
+function toRow(s: Student, now: number): Row {
+  const lesson = s.lesson ? lessonById(s.lesson) : undefined
+  const help = s.online && !!lesson && s.step < lesson.steps.length && s.stepSince > 0 && now - s.stepSince > HELP_AFTER
+  return { ...s, done: LESSONS.filter(l => s.done.includes(l.id)).length, lesson, since: s.stepSince, help }
 }
 
 const minutes = (ms: number) => Math.max(0, Math.floor(ms / 60_000))
@@ -293,7 +330,7 @@ function Dashboard({ session }: { session: Session }) {
   useEffect(() => { const i = setInterval(() => setNow(serverNow()), 15_000); return () => clearInterval(i) }, [])
   useEffect(() => { if (!copied) return; const i = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(i) }, [copied])
 
-  const rows = (Array.isArray(cls.roster) ? cls.roster : []).map(s => toRow(s, now)).filter(r => r !== null)
+  const rows = cls.roster.map(s => toRow(s, now))
     .sort((a, b) => +b.help - +a.help || +b.online - +a.online || a.name.localeCompare(b.name))
   const link = `${location.origin}${location.pathname}#/join/${session.code}`
   const copy = () => (navigator.clipboard?.writeText(link) ?? Promise.reject()).then(() => setCopied(true), () => prompt(t('Copy this join link:'), link))
@@ -302,7 +339,7 @@ function Dashboard({ session }: { session: Session }) {
   const helpN = rows.filter(r => r.help).length
 
   const remove = (r: Row) => {
-    if (!confirm(fill(t('Remove {name} from the class? Their progress in this class is deleted.'), { name: r.name }))) return
+    if (!confirm(fill(t('Remove {name} from the class? Their progress in this class is deleted. They can join again from another browser. To keep them out, close the class to new students first.'), { name: r.name }))) return
     setErr(null)
     removeStudent(r.id).catch(x => setErr(() => errOf(x, t => t('This student could not be removed.'))))
   }

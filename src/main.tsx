@@ -19,7 +19,7 @@ import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
 import { useT } from './i18n/useT.ts'
 import { update } from './progress.ts'
-import { useClass, useSession } from './classroom.ts'
+import { EMULATOR, useClass, useSession } from './classroom.ts'
 
 const useHash = () =>
   useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
@@ -113,6 +113,7 @@ function App() {
       <Nav path={path} />
       <main className={isLesson ? 'main-lesson' : ''}>{page}</main>
       {!isLesson && <Footer />}
+      {EMULATOR && <div className="emulator-mark" role="note">EMULATOR</div>}
     </>
   )
 }

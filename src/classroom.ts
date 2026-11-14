@@ -15,11 +15,13 @@ export interface Live { from: string; lesson: string | null; step: number; state
 export interface ClassStatus { connected: boolean; roster: Student[]; watched: boolean; control: boolean; presenting: boolean; /** The teacher closed the class to new students. */ locked: boolean; /** This class, or this member, no longer exists. */ lost: boolean }
 export interface Account { uid: string; email: string | null; anonymous: boolean; verified: boolean; name: string | null }
 /** `link`: state of an e-mail sign-in link opened in this browser ('busy', 'ask' for the e-mail, or a ClassError reason). */
-export interface AuthState { ready: boolean; user: Account | null; link: string | null }
+export interface AuthState { ready: boolean; user: Account | null; link: string | null; /** The Firebase part did not load (offline, blocked). */ failed: boolean }
 export interface ClassInfo { id: string; name: string; code: string; teacher: string; created: number }
 
-/** Firebase config is set (production), or this is the dev server, which talks to the local emulators. */
-export const CONFIGURED = !!import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.DEV
+/** Any build against the local emulators (demo project), for tests only. The pages show an "EMULATOR" marker. */
+export const EMULATOR = import.meta.env.VITE_FIREBASE_EMULATOR === '1'
+/** Firebase config is set (production), or this is the dev server or an emulator build, which talk to the local emulators. */
+export const CONFIGURED = !!import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.DEV || EMULATOR
 
 const KEY = 'clipdrill:class:v2'
 const IDLE: ClassStatus = { connected: false, roster: [], watched: false, control: false, presenting: false, locked: false, lost: false }
@@ -34,14 +36,16 @@ try { localStorage.removeItem('clipdrill:class:v1') } catch { /* prototype sessi
 
 let session = stored()
 let status = IDLE
-let auth: AuthState = { ready: false, user: null, link: null }
+let auth: AuthState = { ready: false, user: null, link: null, failed: false }
 let classes: ClassInfo[] | null = null
 let offset = 0
 const subs = new Set<() => void>()
 const sessionSubs = new Set<() => void>()
-const liveSubs = new Set<(l: Live) => void>()
+/** A frame, 'hidden' (the other person's tab is in the background) or null (nothing to show). */
+export type LiveFrame = Live | 'hidden' | null
+const liveSubs = new Set<(from: string, l: LiveFrame) => void>()
 const actSubs = new Set<(a: unknown[]) => void>()
-const lastLive = new Map<string, Live>() // a view that opens later starts from the last frame, not from the next change
+const lastLive = new Map<string, Live | 'hidden'>() // a view that opens later starts from the last frame, not from the next change
 const emit = () => subs.forEach(f => f())
 const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 
@@ -50,9 +54,9 @@ export const useClass = () => useSyncExternalStore(sub, () => status)
 export const useAccount = () => useSyncExternalStore(sub, () => auth)
 /** The signed-in teacher's classes, newest first. null until loaded. */
 export const useClasses = () => useSyncExternalStore(sub, () => classes)
-export function onLive(f: (l: Live) => void) {
+export function onLive(f: (from: string, l: LiveFrame) => void) {
   liveSubs.add(f)
-  lastLive.forEach(l => f(l))
+  lastLive.forEach((l, from) => f(from, l))
   return () => void liveSubs.delete(f)
 }
 export const onAct = (f: (a: unknown[]) => void) => (actSubs.add(f), () => void actSubs.delete(f))
@@ -69,8 +73,7 @@ export const store = {
   setClasses(c: ClassInfo[] | null) { classes = c; emit() },
   setOffset(ms: number) { offset = ms },
   onSession: (f: () => void) => (sessionSubs.add(f), () => void sessionSubs.delete(f)),
-  live: (l: Live) => { lastLive.set(l.from, l); liveSubs.forEach(f => f(l)) },
-  dropLive: (from: string) => lastLive.delete(from),
+  live(from: string, l: LiveFrame) { if (l) lastLive.set(from, l); else lastLive.delete(from); liveSubs.forEach(f => f(from, l)) },
   acts: (a: unknown[]) => actSubs.forEach(f => f(a)),
 }
 
@@ -86,7 +89,7 @@ addEventListener('storage', e => { if (e.key === KEY) { session = stored(); stat
 
 /**
  * Failures the pages translate: 'not-found' | 'closed' | 'invalid' | 'network' | 'rate' | 'teacher' | 'popup' | 'link'
- * | 'unverified' | 'config' | 'auth'.
+ * | 'unverified' | 'config' | 'auth' | 'recent' (account deletion wants a fresh sign-in).
  */
 export class ClassError extends Error {}
 
@@ -95,9 +98,15 @@ let net: Promise<Net> | null = null
 /** Load the Firebase part. Safe to call often. */
 export function start(): Promise<Net> {
   if (!CONFIGURED) return Promise.reject(new ClassError('config'))
-  return (net ??= import('./firebase.ts').catch(() => { net = null; throw new ClassError('network') }))
+  return (net ??= import('./firebase.ts').catch(() => {
+    net = null
+    if (!auth.ready) { auth = { ...auth, failed: true }; emit() }
+    throw new ClassError('network')
+  }))
 }
-const later = (f: (m: Net) => void) => { if (CONFIGURED) start().then(f, () => {}) }
+// Background calls never load Firebase by themselves: a solo learner's lesson page calls publish() and must not
+// download the SDK or contact Google. They run when Firebase is loaded already, or this page has a reason to load it.
+const later = (f: (m: Net) => void) => { if (net || (CONFIGURED && wanted())) start().then(f, () => {}) }
 
 // An e-mail sign-in link opens the site root with ?mode=signIn&oobCode=…: show the teacher page while it completes.
 const q = new URLSearchParams(location.search)
@@ -118,15 +127,24 @@ export const signInWithGoogle = async () => (await start()).signInWithGoogle()
 export const sendSignInLink = async (email: string) => (await start()).sendSignInLink(email)
 export const finishSignInLink = async (email: string) => (await start()).finishSignInLink(email)
 export const signOutTeacher = async () => (await start()).signOutTeacher()
+/** Teacher: delete every class they own, then the account. */
+export const deleteAccount = async () => (await start()).deleteAccount()
 /** Teacher: make one of their classes the active one. */
 export const openClass = (c: ClassInfo) => setSession({ role: 'teacher', uid: auth.user?.uid ?? '', classId: c.id, code: c.code, className: c.name, teacher: c.teacher, name: c.teacher })
-/** Drop the active class from this browser only (a teacher goes back to the class list; a lost class is forgotten). */
-export const forgetClass = () => setSession(null)
+/**
+ * Drop the active class from this browser only: a teacher goes back to the class list; a lost class is forgotten, and a
+ * student's anonymous identity goes with it.
+ */
+export function forgetClass() {
+  const student = session?.role === 'student'
+  setSession(null)
+  if (student) later(m => m.dropAnonymous())
+}
 
 // ---- background: never throw, fail quietly ----
 export const watch = (id: string | null, control = false) => later(m => m.watch(id, control))
 export const present = (on: boolean) => later(m => m.present(on))
 /** Publish this simulator to whoever watches. Skipped in a hidden tab: a forgotten second tab must not show up. */
-export const publish = (l: Omit<Live, 'from'>) => later(m => m.publish(l))
+export const publish = (l: Omit<Live, 'from'> | null) => later(m => m.publish(l))
 export const sendActions = (id: string, a: Action[]) => later(m => m.sendActions(id, a))
 export const reportProgress = (lesson: string | null, step: number) => { if (session?.role === 'student') later(m => m.reportProgress(lesson, step)) }

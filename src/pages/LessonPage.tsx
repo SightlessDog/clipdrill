@@ -103,7 +103,8 @@ function Player({ id }: { id: string }) {
   useBroadcast(cls.watched, stage, id, stepIdx, state)
   const controlled = useRef(false)
   controlled.current = cls.control
-  useEffect(() => onAct(acts => { if (controlled.current && document.visibilityState === 'visible') for (const a of acts) raw({ remote: a }) }), [])
+  // src/firebase.ts hands actions only to the tab that shows its simulator to the teacher.
+  useEffect(() => onAct(acts => { if (controlled.current) for (const a of acts) raw({ remote: a }) }), [])
   useEffect(() => { reportProgress(id, stepIdx) }, [id, stepIdx, progress.xp, progress.done.length, cls.connected])
   useEffect(() => () => reportProgress(null, 0), [])
 

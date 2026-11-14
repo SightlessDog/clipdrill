@@ -27,14 +27,43 @@ const has = (p, sel, timeout) => until(p, s => !!document.querySelector(s), sel,
 const gone = (p, sel, timeout) => until(p, s => !document.querySelector(s), sel, timeout)
 const text = (p, re, timeout) => until(p, r => new RegExp(r).test(document.body.textContent), re.source, timeout)
 
-async function person(name) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+const admin = { Authorization: 'Bearer owner' }
+const dbGet = async path => (await fetch(`${DB}/${path}.json?ns=${NS}`, { headers: admin })).json()
+/** Every uid in the Auth emulator (its admin API: accounts:query with the owner token). */
+async function authUids() {
+  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/demo-clipdrill/accounts:query`, { method: 'POST', headers: { ...admin, 'Content-Type': 'application/json' }, body: '{}' })
+  return ((await res.json()).userInfo ?? []).map(u => u.localId)
+}
+const sessionOf = p => p.evaluate(() => JSON.parse(localStorage.getItem('clipdrill:class:v2')))
+/**
+ * Headless Chromium keeps every page 'visible' (bringToFront does not change it), so a background tab is emulated:
+ * document.visibilityState is overridden and a visibilitychange event dispatched, as the browser does.
+ */
+const setHidden = (p, hidden) => p.evaluate(h => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') })
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => h })
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+}, hidden)
+const frame = (p, timeout) => has(p, '.live-stage .daw', timeout)
+/** Poll a Node-side condition (database, Auth emulator). */
+async function poll(fn, timeout = 5000) {
+  for (const end = Date.now() + timeout; Date.now() < end; await new Promise(r => setTimeout(r, 200))) if (await fn().catch(() => false)) return true
+  return false
+}
+const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15'
+const waiting = (p, re, timeout) => until(p, r => new RegExp(r).test(document.querySelector('.live-wait')?.textContent ?? ''), re.source, timeout)
+
+async function person(name, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opts })
   await ctx.addInitScript(() => {
     if (!localStorage.getItem('clipdrill:v1')) localStorage.setItem('clipdrill:v1', JSON.stringify({ done: [], xp: 0, plan: null, name: '', guide: true, lang: 'en', voice: false }))
   })
+  return tab(ctx, name)
+}
+async function tab(ctx, name) {
   const p = await ctx.newPage()
   p.on('pageerror', e => { console.log('PAGEERROR', name, String(e).slice(0, 300)); failed++ })
-  p.on('dialog', d => d.accept())
+  p.on('dialog', d => { p.lastDialog = d.message(); d.accept() })
   if (process.env.E2E_DEBUG) p.on('console', m => console.log(`[${name}] ${m.type()}: ${m.text().slice(0, 400)}`))
   return p
 }
@@ -47,7 +76,7 @@ async function shot(p, name) {
 }
 
 /** Teacher sign-in through the UI: ask for the link, read it from the Auth emulator, open it as the e-mail would. */
-async function signIn(p, email, shotName) {
+async function signIn(p, email, shotName, storedEmail) {
   await p.goto(base + '#/teach')
   await p.fill('input[type=email]', email)
   await p.click('button:has-text("E-mail me a sign-in link")')
@@ -58,7 +87,14 @@ async function signIn(p, email, shotName) {
   // Firebase's action handler sends the browser to the continue URL with these parameters added.
   const to = new URL(link.searchParams.get('continueUrl'))
   for (const k of ['apiKey', 'oobCode', 'mode', 'lang']) if (link.searchParams.has(k)) to.searchParams.set(k, link.searchParams.get(k))
+  if (storedEmail) await p.evaluate(e => localStorage.setItem('clipdrill:signin-email', e), storedEmail)
   await p.goto(to.href)
+  if (storedEmail) {
+    if (!await text(p, /Confirm your e-mail/)) return false
+    await shot(p, 'teach-confirm-email')
+    await p.fill('input[type=email]', email)
+    await p.click('form button:has-text("Sign in")')
+  }
   return asked && await has(p, '.cls-account', 10000) && await until(p, e => document.querySelector('.cls-account')?.textContent.includes(e), email)
 }
 async function createClassUI(p, name, teacher) {
@@ -85,10 +121,29 @@ const EMAIL = 'rivera@school.example'
 
 // The steps run in order and share state; a step that throws ends the run as a failure, and cleanup still happens.
 async function run() {
+  // ---- the Firebase part does not load: an error and a retry, not "Connecting…" for ever ----
+  const F = await person('guest, offline')
+  await F.route('**/src/firebase.ts*', r => r.abort())
+  await F.goto(base + '#/teach')
+  ok('Firebase chunk fails: the teacher page says so', await text(F, /could not be loaded/))
+  await shot(F, 'teach-load-failed-en')
+  await F.click('.lang button:has-text("DE")'); await text(F, /Noch mal versuchen/); await shot(F, 'teach-load-failed-de'); await F.click('.lang button:has-text("EN")')
+  await F.goto(base + '#/join')
+  ok('Firebase chunk fails: the join page says so', await text(F, /could not be loaded/))
+  await F.unroute('**/src/firebase.ts*')
+  await F.click('button:has-text("Try again")')
+  ok('retry loads the classroom', await has(F, '.cls-code-input'))
+  await F.context().close()
+
   // ---- signed out: the teacher page, in two languages; Google opens its sign-in window ----
-  const G = await person('guest')
+  // As Safari, where Firebase's popup resolver used to load an iframe and apis.google.com at page load.
+  const G = await person('guest', { userAgent: SAFARI })
+  const early = []
+  G.on('request', q => early.push(q.url()))
   await G.goto(base + '#/teach')
   ok('signed out: sign-in card', await has(G, 'button.cls-google'))
+  await G.waitForTimeout(1500)
+  ok('no Google request before the Google button', early.length > 0 && !early.some(u => /google|gstatic|firebaseapp\.com|\/auth\/iframe/.test(u)))
   await shot(G, 'teach-signed-out-en')
   await G.click('.lang button:has-text("DE")')
   ok('teacher page in German', await text(G, /Mit Google anmelden/))
@@ -104,8 +159,21 @@ async function run() {
   ok('teacher signs in with the e-mail link', await signIn(T, EMAIL, 'teach-check-inbox'))
   ok('sign-in link is removed from the address bar', await T.evaluate(() => location.search === '' && location.hash === '#/teach'))
   ok('a new teacher has no classes', await text(T, /No classes yet/))
+  const W = await person('teacher, wrong stored address')
+  ok('wrong stored e-mail address: the link asks for the address and signs in', await signIn(W, EMAIL, null, 'wrong@school.example'))
+  await W.context().close()
   const code = await createClassUI(T, 'Music 9b', 'Ms Rivera')
   ok('class created through the UI, 8-character code', /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/.test(code))
+
+  // ---- a mistyped code leaves no anonymous user behind ----
+  const before = await authUids()
+  const M = await person('Mistyped')
+  await joinUI(M, 'ZZZZ2222', 'Max')
+  ok('mistyped code: the student is told so', await until(M, () => /No class has this code/.test(document.querySelector('.cls-err')?.textContent ?? '')))
+  await M.click('.lang button:has-text("DE")'); await text(M, /Was deine Lehrkraft sieht/); await shot(M, 'join-de'); await M.click('.lang button:has-text("EN")')
+  const after = await authUids()
+  ok('mistyped code leaves no anonymous user behind', before.length > 0 && after.length === before.length && after.every(u => before.includes(u)))
+  await M.context().close()
 
   // ---- student joins with the code from the dashboard ----
   const S = await person('Sam')
@@ -162,6 +230,91 @@ async function run() {
   await T.goto(base + '#/teach')
   ok('chip goes when the teacher stops watching', await gone(S, '.watched-chip'))
 
+  // ---- two tabs of one student: presence holds while one tab is open, also when both took the same slot ----
+  const sam1 = await sessionOf(S), C = sam1.classId
+  const slotS = await S.evaluate(() => sessionStorage.getItem('clipdrill:presence-slot'))
+  ok('presence: one slot c0..c9 per tab', /^c[0-9]$/.test(slotS) && (await dbGet(`classes/${C}/presence/${sam1.uid}`))?.[slotS] === true)
+  const S2 = await tab(S.context(), 'Sam, second tab')
+  await S2.addInitScript(sl => sessionStorage.setItem('clipdrill:presence-slot', sl), slotS)
+  await S2.goto(base + '#/learn'); await S2.waitForSelector('.class-chip')
+  // The chip shows before Firebase connects: wait until this tab is connected and has registered its slot.
+  ok('second tab connects', await poll(() => S2.evaluate(async () => (await import('/src/classroom.ts')).store.status().connected), 15000))
+  await S2.waitForTimeout(1000)
+  const s2slot = await S2.evaluate(() => sessionStorage.getItem('clipdrill:presence-slot'))
+  await S2.close()
+  const slotGone = await poll(async () => !(await dbGet(`classes/${C}/presence/${sam1.uid}`))?.[slotS], 5000)
+  if (!slotGone) console.log(`     (slots: first tab ${slotS}, second tab ${s2slot}; presence now ${JSON.stringify(await dbGet(`classes/${C}/presence/${sam1.uid}`))})`)
+  ok('second tab with the same slot closes: the slot goes', slotGone)
+  const back = Date.now()
+  const slotBack = await poll(async () => (await dbGet(`classes/${C}/presence/${sam1.uid}`))?.[slotS] === true, 15000)
+  if (!slotBack) {
+    const late = await poll(async () => (await dbGet(`classes/${C}/presence/${sam1.uid}`))?.[slotS] === true, 70000)
+    console.log(`     (slot back: ${late ? `after ${Math.round((Date.now() - back) / 1000)} s` : 'not within 85 s'}; student tab ${await S.evaluate(() => document.visibilityState + (document.hasFocus() ? ', focused' : ', not focused'))})`)
+  }
+  ok('the open tab sets its slot again (re-assert)', slotBack)
+  ok('the dashboard shows the student online', await until(T, () => [...document.querySelectorAll('.cls-table tr')].some(r => /Sam/.test(r.textContent) && !r.classList.contains('off'))))
+
+  // ---- a hidden student tab while the teacher has control: actions are never applied late ----
+  await T.goto(base + sam)
+  ok('teacher watches again', await frame(T, 15000))
+  await T.click('.live-control')
+  await has(S, '.watched-chip.control')
+  await setHidden(S, true)
+  ok('student tab in the background: the teacher is told so', await waiting(T, /Sam is in another tab now/))
+  await shot(T, 'watch-hidden')
+  await T.click('.lang button:has-text("DE")'); await waiting(T, /anderen Tab/); await shot(T, 'watch-hidden-de'); await T.click('.lang button:has-text("EN")')
+  const S3 = await tab(S.context(), 'Sam, lesson in a second tab')
+  await S3.goto(base + '#/lesson/transport'); await S3.waitForSelector('.daw')
+  ok('the tab in front shows its simulator to the teacher', await frame(T))
+  await T.click('.live-stage [data-t="metronome"]')
+  ok('teacher action runs in the tab in front', await has(S3, '[data-t="metronome"].on'))
+  await S.waitForTimeout(800)
+  ok('the hidden tab does not apply it', await S.locator('[data-t="metronome"].on').count() === 0)
+  ok('every action is removed from the queue', await poll(async () => (await dbGet(`classes/${C}/acts/${sam1.uid}`)) === null))
+  await setHidden(S3, true)
+  await setHidden(S, false)
+  await S.waitForTimeout(800)
+  ok('hidden tab back in front: the action is not applied late', await S.locator('[data-t="metronome"].on').count() === 0)
+  ok('teacher sees that tab again', await until(T, () => !!document.querySelector('.live-stage .daw') && !document.querySelector('.live-stage [data-t="metronome"].on')))
+  await S3.close()
+  await S.reload(); await S.waitForSelector('.daw')
+  await S.waitForTimeout(1000)
+  ok('reload replays no old action', await S.locator('[data-t="metronome"].on').count() === 0)
+  ok('after the reload the teacher sees the simulator', await frame(T, 15000))
+  // A reload reuses the slot; the old page's onDisconnect can remove it after the new page set it. The re-assert brings it back.
+  ok('after the reload the student is online (at the latest after the re-assert)', await poll(async () => !!(await dbGet(`classes/${C}/presence/${sam1.uid}`)), 15000) && await frame(T, 15000))
+  if (await T.getAttribute('.live-control', 'aria-pressed') === 'true') await T.click('.live-control')
+  ok('control handed back again', await has(S, '.watched-chip:not(.control)'))
+
+  // ---- frozen frame: the live state goes, or a second teacher tab on the same student closes ----
+  await fetch(`${DB}/classes/${C}/live/${sam1.uid}/state.json?ns=${NS}`, { method: 'DELETE', headers: admin })
+  ok('live state removed: the frame goes, the view waits', await waiting(T, /Connecting to Sam/, 3000))
+  ok('the student tab publishes again (re-assert)', await frame(T, 15000))
+  const T4 = await tab(T.context(), 'teacher, second tab')
+  await T4.goto(base + sam)
+  ok('second teacher tab watches the same student', await frame(T4))
+  await T4.close()
+  ok('second teacher tab closed: its onDisconnect removes the watch', await poll(async () => (await dbGet(`classes/${C}/watch/${sam1.uid}`)) === null, 5000))
+  ok('the open teacher tab sets the watch again and sees the simulator', await poll(async () => !!(await dbGet(`classes/${C}/watch/${sam1.uid}`)), 5000) && await frame(T, 10000) && await has(S, '.watched-chip'))
+
+  // ---- network drops: presence, watch and the view come back without a reload ----
+  await S.context().setOffline(true)
+  let t0 = Date.now()
+  ok('student offline: the server removes the presence', await poll(async () => !(await dbGet(`classes/${C}/presence/${sam1.uid}`)), 90000))
+  console.log(`     (server noticed the student drop after ${Math.round((Date.now() - t0) / 1000)} s)`)
+  ok('student offline: the teacher sees it', await waiting(T, /Sam is offline/, 10000))
+  await S.context().setOffline(false)
+  ok('student back online: presence, watch notice and teacher view come back', await poll(async () => !!(await dbGet(`classes/${C}/presence/${sam1.uid}`)), 30000) && await frame(T, 15000) && await has(S, '.watched-chip'))
+  await T.context().setOffline(true)
+  ok('teacher offline: the view waits', await has(T, '.live-wait', 10000))
+  t0 = Date.now()
+  ok('teacher offline: the server ends the watch', await poll(async () => (await dbGet(`classes/${C}/watch/${sam1.uid}`)) === null, 90000) && await gone(S, '.watched-chip'))
+  console.log(`     (server noticed the teacher drop after ${Math.round((Date.now() - t0) / 1000)} s)`)
+  await T.context().setOffline(false)
+  ok('teacher back online: watch and view come back', await has(S, '.watched-chip', 30000) && await frame(T, 15000))
+  await T.goto(base + '#/teach')
+  ok('chip goes when the teacher stops watching (after the drops)', await gone(S, '.watched-chip'))
+
   // ---- present ----
   await S.goto(base + '#/class/live')
   ok('student sees "not presenting"', await until(S, () => /not presenting/.test(document.querySelector('.live-wait')?.textContent ?? '')))
@@ -180,6 +333,11 @@ async function run() {
   ok('late viewer gets the stored state at once', await has(S, '.live-stage .daw') && await until(S, () => (document.querySelector('.live-step')?.textContent ?? '').length > 3))
   await T.reload(); await T.waitForSelector('.daw')
   ok('presentation survives a teacher reload', await has(S, '.live-stage .daw'))
+  await T.context().setOffline(true)
+  ok('teacher offline while presenting: the bar says so', await text(T, /Reconnecting to/, 10000))
+  ok('teacher offline while presenting: the server ends it', await poll(async () => (await dbGet(`classes/${C}/present`)) === null, 90000) && await until(S, () => /not presenting/.test(document.querySelector('.live-wait')?.textContent ?? '')))
+  await T.context().setOffline(false)
+  ok('teacher back online: the presentation comes back', await has(S, '.live-stage .daw', 30000))
   await T.goto(base + '#/teach')
   ok('presentation ends when the teacher leaves', await until(S, () => /not presenting/.test(document.querySelector('.live-wait')?.textContent ?? '')))
 
@@ -192,6 +350,18 @@ async function run() {
   await L.context().close()
   await T.click('button:has-text("Open the class")')
   ok('dashboard shows the class as open', await text(T, /Open to new students/))
+
+  // ---- leave class: the class data and the anonymous user go ----
+  const K = await person('Kim')
+  await joinUI(K, code, 'Kim')
+  await until(K, () => location.hash === '#/learn')
+  const kim = await sessionOf(K)
+  ok('a student who joins gets an anonymous user', (await authUids()).includes(kim.uid))
+  await K.goto(base + '#/join')
+  await K.click('button:has-text("Leave class")')
+  ok('leave class: the student is out of the class', await poll(async () => (await dbGet(`classes/${C}/members/${kim.uid}`)) === null))
+  ok('leave class deletes the anonymous user', await poll(async () => !(await authUids()).includes(kim.uid)))
+  await K.context().close()
 
   // ---- a hostile name and a hostile snapshot ----
   // A line-separator character in a name must not break the roster, and a crafted snapshot (negative tempo while
@@ -252,14 +422,26 @@ async function run() {
 
   // ---- removal ----
   await T.locator('.cls-table tr', { hasText: 'Sam' }).locator('button:has-text("Remove")').click()
+  ok('remove dialog says how to keep the student out', /close the class to new students/.test(T.lastDialog ?? ''))
   await S.goto(base + '#/join')
   ok('removed student is told so', await text(S, /no longer in this class/))
+  // What the ban guarantees: this browser, while it keeps its identifier, cannot join again (rules refuse the uid).
+  ok('removed: the same browser identity cannot join again', await S.evaluate(async c => {
+    const m = await import('/src/classroom.ts')
+    try { await m.joinClass(c, 'Sam again'); return 'joined' } catch (e) { return e.message }
+  }, code) === 'closed')
   await S.click('.cls-actions .btn')
   ok('removed student can drop the class from the browser', await until(S, () => !localStorage.getItem('clipdrill:class:v2')))
+  ok('dropping the class deletes the anonymous user', await poll(async () => !(await authUids()).includes(sam1.uid)))
   await S.goto(base + '#/lesson/backbeat')
   ok('paywall is back after leaving the class', await has(S, '.locked'))
+  // A fresh identifier (here, or a private window) is a new student: only a closed class keeps it out.
+  await T.click('button:has-text("Close the class")')
+  await text(T, /Closed to new students/)
   await joinUI(S, code, 'Sam again')
-  ok('removed student cannot join again', await until(S, () => /removed you/.test(document.querySelector('.cls-err')?.textContent ?? '')))
+  ok('a closed class refuses the removed student with a fresh identifier', await until(S, () => /closed to new students/.test(document.querySelector('.cls-err')?.textContent ?? '')))
+  await T.click('button:has-text("Open the class")')
+  await text(T, /Open to new students/)
 
   // ---- delete a class through the UI ----
   await T.click('button:has-text("All your classes")')
@@ -275,6 +457,21 @@ async function run() {
   const del = await fetch(`${DB}/.json?ns=${NS}`, { method: 'PATCH', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify({ [`classes/${classId}`]: null, [`codes/${code}`]: null }) })
   ok('admin deletes the class', del.ok)
   ok('deleted class: teacher is told so', await text(T, /does not know this class/))
+
+  // ---- the teacher deletes the account: classes, index, codes and the Auth user go ----
+  await T.click('.cls-actions .btn')
+  await has(T, '.cls-list')
+  const code3 = await createClassUI(T, 'Music 11c', 'Ms Rivera')
+  const { classId: c3, uid: tUid } = await sessionOf(T)
+  await T.click('button:has-text("All your classes")')
+  await has(T, '.cls-danger')
+  await shot(T, 'class-list-en')
+  await T.click('.lang button:has-text("DE")'); await text(T, /Mein Konto löschen/); await shot(T, 'class-list-de'); await T.click('.lang button:has-text("EN")')
+  await T.click('.cls-danger button:has-text("Delete my account")')
+  ok('account deletion: back to the sign-in card', await has(T, 'button.cls-google', 10000))
+  ok('account deletion removes the classes', await poll(async () => (await dbGet(`classes/${c3}`)) === null && (await dbGet(`codes/${code3}`)) === null && (await dbGet(`teachers/${tUid}`)) === null))
+  ok('account deletion removes the account', !(await authUids()).includes(tUid))
+  ok('account deletion clears this browser', await T.evaluate(() => !localStorage.getItem('clipdrill:class:v2') && !localStorage.getItem('clipdrill:signin-email')))
 }
 await run().catch(e => { console.log('FAIL run aborted:', String(e).split('\n')[0]); failed++ })
 

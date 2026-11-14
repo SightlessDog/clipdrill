@@ -8,6 +8,9 @@ let failed = 0
 const ok = (name, cond) => { console.log(cond ? 'ok  ' : 'FAIL', name); if (!cond) failed++ }
 p.on('pageerror', e => { console.log('PAGEERROR', String(e).slice(0, 300)); failed++ })
 const base = 'http://localhost:5199/'
+// A learner without a class must never load the Firebase SDK or contact its servers.
+const firebaseRequests = []
+p.on('request', r => { if (/firebase|googleapis|:9000|:9099/.test(r.url())) firebaseRequests.push(r.url()) })
 const until = (fn, arg) => p.waitForFunction(fn, arg, { timeout: 8000 }).then(() => true, () => false)
 const clips = () => p.locator('.track >> nth=0').locator('.slot.clip').count()
 await p.goto(base); await p.evaluate(() => localStorage.setItem('clipdrill:v1', JSON.stringify({ done: [], xp: 0, plan: 'lifetime', name: '', guide: true, lang: 'en', voice: false })))
@@ -38,6 +41,9 @@ ok('no XP for a shown step', await p.evaluate(() => JSON.parse(localStorage.getI
 await p.click('.task .link-btn'); await p.click('.task .link-btn')
 ok('second step completes the same way', await until(() => document.querySelectorAll('.tape-steps li.done').length === 2))
 ok('simulator takes clicks again after the solution', await until(() => !document.querySelector('.stage.demo')))
+await p.goto(base + '#/learn'); await p.waitForTimeout(500)
+ok('a solo learner loads nothing from Firebase', firebaseRequests.length === 0)
+if (firebaseRequests.length) console.log('     ', firebaseRequests.slice(0, 3))
 if (process.argv[2]) await p.screenshot({ path: process.argv[2] + '/stuck.png' })
 await browser.close()
 console.log(failed ? `${failed} FAILED` : 'stuck ok'); process.exit(failed ? 1 : 0)
