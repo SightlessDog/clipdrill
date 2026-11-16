@@ -32,3 +32,5 @@ export function level(xp: number) {
   const i = Math.min(LEVELS.length - 1, Math.floor(xp / 150))
   return { n: i + 1, title: LEVELS[i], into: xp % 150, span: 150 }
 }
+
+export const getProgress = () => current

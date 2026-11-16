@@ -87,6 +87,14 @@ export function PricingPage() {
         <p>{fill(t('Modules 01 and 02 are free with no sign-up: {n} lessons, {d} drills. Pro unlocks the rest.'), { n: FREE.length, d: FREE.reduce((n, l) => n + l.steps.length, 0) })}</p>
       </header>
       <PricingCards />
+      <div className="cls-strip">
+        <span className="tag">{t('CLASSROOM BETA')}</span>
+        <div>
+          <h2>{t('For teachers')}</h2>
+          <p>{t('Classroom mode is free to try during the beta, and class members get every lesson. Per-seat pricing for classes comes later.')}</p>
+        </div>
+        <a className="btn btn-ink" href="#/teach">{t('Create a class')} →</a>
+      </div>
       <Faq />
     </div>
   )

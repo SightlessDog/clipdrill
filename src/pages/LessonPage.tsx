@@ -1,13 +1,16 @@
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Daw } from '../daw/Daw.tsx'
 import { audition } from '../daw/audio.ts'
-import { initialState, reduce, type DawState, type Dispatch } from '../daw/model.ts'
+import { initialState, reduce, reduceRemote, type Action, type DawState, type Dispatch } from '../daw/model.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
+import { SOLUTIONS } from '../lessons/solutions.ts'
 import { update, useProgress } from '../progress.ts'
 import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
 import { useT } from '../i18n/useT.ts'
 import { hasVoice, speak, stopSpeaking, voiceCount } from '../vo.ts'
+import { onAct, reportProgress, useClass, useSession } from '../classroom.ts'
+import { useBroadcast } from './Live.tsx'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const KEY_LABEL: Record<string, string> = isMac ? { Cmd: '⌘', Shift: '⇧' } : { Cmd: 'Ctrl' }
@@ -30,8 +33,10 @@ export function LessonPage({ id }: { id: string }) {
   const lesson = lessonById(id)
   const progress = useProgress()
   const t = useT()
+  const session = useSession(), { lost } = useClass()
+  const inClass = !!session && !lost // ponytail: class members get every lesson; tie this to a paid teacher plan when billing exists
   if (!lesson) return <div className="page-pad"><h1>{t('Lesson not found')}</h1><a href="#/learn">{t('Back to the course')}</a></div>
-  const locked = !lesson.module.free && !progress.plan
+  const locked = !lesson.module.free && !progress.plan && !inClass
   return locked ? <Locked title={t(lesson.title)} module={t(lesson.module.title)} /> : <Player id={id} />
 }
 
@@ -58,7 +63,8 @@ function Player({ id }: { id: string }) {
   // Captured once: finishing the lesson must not flip this mid-session.
   const [alreadyDone] = useState(() => progress.done.includes(id))
 
-  const [state, raw] = useReducer(reduce, undefined, () => lesson.setup?.() ?? initialState())
+  // `remote`: an action the teacher sent while in control. It comes over the network, so it goes through the guarded reducer.
+  const [state, raw] = useReducer((s: DawState, a: (Action & { via?: string }) | { remote: unknown }) => ('remote' in a ? reduceRemote(s, a.remote) : reduce(s, a)), undefined, () => lesson.setup?.() ?? initialState())
   const dispatch: Dispatch = useCallback((a, via) => raw({ ...a, via }), [])
   const [stepIdx, setStepIdx] = useState(0)
   const [hint, setHint] = useState(false)
@@ -68,6 +74,13 @@ function Player({ id }: { id: string }) {
   const paid = useRef(-1) // highest step index already paid this visit; Replay/Reset must not pay again
   const [bonus, setBonus] = useState(false)
   const [wrong, setWrong] = useState(false)
+  // "Show me the solution": the simulator performs the step's moves itself, for no XP.
+  const [demo, setDemo] = useState(false)
+  const shown = useRef(false)
+  const demoTimer = useRef(0)
+  const latest = useRef(state)
+  latest.current = state
+  useEffect(() => () => clearInterval(demoTimer.current), [])
 
   // Reference playback for "hear the target" and A/B questions.
   const stopAudition = useRef<(() => void) | null>(null)
@@ -85,6 +98,16 @@ function Player({ id }: { id: string }) {
   useEffect(() => () => { stopAudition.current?.(); clearTimeout(auditionTimer.current) }, [])
   const finished = stepIdx >= lesson.steps.length
 
+  // Classroom: the teacher sees where this learner is, can look at this simulator, and can take control of it.
+  const cls = useClass()
+  useBroadcast(cls.watched, stage, id, stepIdx, state)
+  const controlled = useRef(false)
+  controlled.current = cls.control
+  // src/firebase.ts hands actions only to the tab that shows its simulator to the teacher.
+  useEffect(() => onAct(acts => { if (controlled.current) for (const a of acts) raw({ remote: a }) }), [])
+  useEffect(() => { reportProgress(id, stepIdx) }, [id, stepIdx, progress.xp, progress.done.length, cls.connected])
+  useEffect(() => () => reportProgress(null, 0), [])
+
   useEffect(() => {
     if (finished) return
     const step = lesson.steps[stepIdx]
@@ -92,7 +115,8 @@ function Player({ id }: { id: string }) {
     logStart.current = state.log.length
     const fresh = !alreadyDone && stepIdx > paid.current
     paid.current = Math.max(paid.current, stepIdx)
-    const xp = fresh ? (hint ? XP_PER_STEP / 2 : XP_PER_STEP) : 0
+    const xp = fresh && !shown.current ? (hint ? XP_PER_STEP / 2 : XP_PER_STEP) : 0
+    shown.current = false; clearInterval(demoTimer.current); setDemo(false)
     const last = stepIdx === lesson.steps.length - 1
     if (last && fresh) setBonus(true)
     update(p => ({
@@ -118,7 +142,28 @@ function Player({ id }: { id: string }) {
 
   useEffect(() => { if (flash === null) return; const t = setTimeout(() => setFlash(null), 1400); return () => clearTimeout(t) }, [flash])
 
+  const showSolution = () => {
+    const moves = SOLUTIONS[id]
+    if (!moves?.[stepIdx] || demo) return
+    stopAudition.current?.(); setSounding(null)
+    // Start from the state the course expects at this step (the learner's own set may have drifted from it),
+    // then do the moves one at a time so each one can be seen.
+    let s = lesson.setup?.() ?? initialState()
+    for (const m of moves.slice(0, stepIdx).flat()) s = reduce(s, typeof m === 'function' ? m(s) : m)
+    dispatch({ type: 'load', state: s })
+    latest.current = s
+    logStart.current = s.log.length
+    shown.current = true; setDemo(true); setHint(true)
+    const todo = [...moves[stepIdx]]
+    demoTimer.current = window.setInterval(() => {
+      const m = todo.shift()
+      if (!m) { clearInterval(demoTimer.current); return setDemo(false) }
+      raw(typeof m === 'function' ? m(latest.current) : m)
+    }, 450)
+  }
+
   const restart = () => {
+    clearInterval(demoTimer.current); setDemo(false); shown.current = false
     dispatch({ type: 'load', state: lesson.setup?.() ?? initialState() })
     logStart.current = 0
     setStepIdx(0); setHint(false); setBonus(false); setWrong(false)
@@ -208,7 +253,11 @@ function Player({ id }: { id: string }) {
               </p>
             )}
             {hint
-              ? <p className="task-hint">{t(step.hint)}</p>
+              ? <>
+                <p className="task-hint">{t(step.hint)}</p>
+                {demo ? <p className="task-progress" role="status">{t('Showing the solution…')}</p>
+                  : <button className="link-btn" onClick={showSolution}>{t('Still stuck? Show me the solution')} {alreadyDone ? '' : t('(no XP)')}</button>}
+              </>
               : <button className="link-btn" onClick={() => setHint(true)}>{t('Show hint')} {alreadyDone ? '' : t('(half XP)')}</button>}
           </div>
         )}
@@ -249,7 +298,8 @@ function Player({ id }: { id: string }) {
           <span>{t('Mouse or keyboard both work.')} <kbd>?</kbd> {t('lists shortcuts')} · <kbd>Esc</kbd> {t('steps out')}</span>
         </div>
       </aside>
-      <section className="stage" ref={stage}>
+      <section className={`stage ${demo ? 'demo' : ''}`} ref={stage}>
+        {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
         <Daw state={state} dispatch={dispatch} />
         {progress.guide && !finished && <Guide state={state} step={step} container={stage} />}
         <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>

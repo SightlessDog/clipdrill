@@ -91,7 +91,13 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'm') return kbd({ type: 'createClip' })
       // Cmd+D duplicates whatever is selected: the loop brace (Duplicate Loop) or the clip.
-      if (mod && e.key.toLowerCase() === 'd') return kbd({ type: st.loopSel ? 'dupLoop' : 'duplicateClip' })
+      if (mod && e.key.toLowerCase() === 'd') {
+        // Live: Cmd+D acts on what has focus. Loop brace selected: Duplicate Loop. Session grid: duplicate the clip.
+        // In the note editor without the brace it must never copy the Session clip, so it does nothing.
+        if (st.loopSel) return kbd({ type: 'dupLoop' })
+        if (zone === 'session') return kbd({ type: 'duplicateClip' })
+        return e.preventDefault()
+      }
       if (!mod && e.key.toLowerCase() === 'b') return kbd({ type: 'toggleDraw' })
       // With notes selected: type a velocity (0-127) and press Enter, as in Live.
       if (st.selNotes.length && !mod && /^\d$/.test(e.key)) { e.preventDefault(); typed.current = (typed.current + e.key).slice(-3); return }

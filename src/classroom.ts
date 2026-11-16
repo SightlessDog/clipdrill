@@ -1,0 +1,150 @@
+// Classroom state for the pages. No Firebase import here: the SDK lives in src/firebase.ts and loads only when this
+// browser is in a class, or the person opens #/teach or #/join. Marketing pages and solo lessons never download it.
+import { useSyncExternalStore } from 'react'
+import type { Action, DawState } from './daw/model.ts'
+
+/**
+ * The active class in this browser. A cache for the first paint: the database is the truth.
+ * Identity is the Firebase user (`uid`): a student is an anonymous user, a teacher a signed-in one.
+ */
+export interface Session { role: 'teacher' | 'student'; uid: string; classId: string; code: string; className: string; teacher: string; name: string }
+export interface Student { id: string; name: string; online: boolean; done: string[]; xp: number; lesson: string | null; step: number; stepSince: number; lastSeen: number }
+/** Pointer position as fractions of the control `t` it is over (or of the whole simulator), so it lands right at any window size. `d`: button down. */
+export interface Cursor { x: number; y: number; t?: string; d?: boolean }
+export interface Live { from: string; lesson: string | null; step: number; state: DawState; cursor: Cursor | null }
+export interface ClassStatus { connected: boolean; roster: Student[]; watched: boolean; control: boolean; presenting: boolean; /** The teacher closed the class to new students. */ locked: boolean; /** This class, or this member, no longer exists. */ lost: boolean }
+export interface Account { uid: string; email: string | null; anonymous: boolean; verified: boolean; name: string | null }
+/** `link`: state of an e-mail sign-in link opened in this browser ('busy', 'ask' for the e-mail, or a ClassError reason). */
+export interface AuthState { ready: boolean; user: Account | null; link: string | null; /** The Firebase part did not load (offline, blocked). */ failed: boolean }
+export interface ClassInfo { id: string; name: string; code: string; teacher: string; created: number }
+
+/** Any build against the local emulators (demo project), for tests only. The pages show an "EMULATOR" marker. */
+export const EMULATOR = import.meta.env.VITE_FIREBASE_EMULATOR === '1'
+/** Firebase config is set (production), or this is the dev server or an emulator build, which talk to the local emulators. */
+export const CONFIGURED = !!import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.DEV || EMULATOR
+
+const KEY = 'clipdrill:class:v2'
+const IDLE: ClassStatus = { connected: false, roster: [], watched: false, control: false, presenting: false, locked: false, lost: false }
+
+function stored(): Session | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    return s && typeof s.uid === 'string' && typeof s.classId === 'string' ? s : null
+  } catch { return null }
+}
+try { localStorage.removeItem('clipdrill:class:v1') } catch { /* prototype sessions point at a server that is gone */ }
+
+let session = stored()
+let status = IDLE
+let auth: AuthState = { ready: false, user: null, link: null, failed: false }
+let classes: ClassInfo[] | null = null
+let offset = 0
+const subs = new Set<() => void>()
+const sessionSubs = new Set<() => void>()
+/** A frame, 'hidden' (the other person's tab is in the background) or null (nothing to show). */
+export type LiveFrame = Live | 'hidden' | null
+const liveSubs = new Set<(from: string, l: LiveFrame) => void>()
+const actSubs = new Set<(a: unknown[]) => void>()
+const lastLive = new Map<string, Live | 'hidden'>() // a view that opens later starts from the last frame, not from the next change
+const emit = () => subs.forEach(f => f())
+const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f))
+
+export const useSession = () => useSyncExternalStore(sub, () => session)
+export const useClass = () => useSyncExternalStore(sub, () => status)
+export const useAccount = () => useSyncExternalStore(sub, () => auth)
+/** The signed-in teacher's classes, newest first. null until loaded. */
+export const useClasses = () => useSyncExternalStore(sub, () => classes)
+export function onLive(f: (from: string, l: LiveFrame) => void) {
+  liveSubs.add(f)
+  lastLive.forEach((l, from) => f(from, l))
+  return () => void liveSubs.delete(f)
+}
+export const onAct = (f: (a: unknown[]) => void) => (actSubs.add(f), () => void actSubs.delete(f))
+/** Server time, from the local clock corrected by the database's offset. */
+export const serverNow = () => Date.now() + offset
+
+// ---- for src/firebase.ts only ----
+export const store = {
+  session: () => session,
+  status: () => status,
+  setStatus(p: Partial<ClassStatus>) { status = { ...status, ...p }; emit() },
+  resetStatus(p: Partial<ClassStatus> = {}) { status = { ...IDLE, ...p }; emit() },
+  setAuth(p: Partial<AuthState>) { auth = { ...auth, ...p }; emit() },
+  setClasses(c: ClassInfo[] | null) { classes = c; emit() },
+  setOffset(ms: number) { offset = ms },
+  onSession: (f: () => void) => (sessionSubs.add(f), () => void sessionSubs.delete(f)),
+  live(from: string, l: LiveFrame) { if (l) lastLive.set(from, l); else lastLive.delete(from); liveSubs.forEach(f => f(from, l)) },
+  acts: (a: unknown[]) => actSubs.forEach(f => f(a)),
+}
+
+export function setSession(s: Session | null) {
+  session = s
+  try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY) } catch { /* private mode: keep in memory */ }
+  status = IDLE
+  emit()
+  sessionSubs.forEach(f => f())
+}
+// Another tab joined, left or switched class.
+addEventListener('storage', e => { if (e.key === KEY) { session = stored(); status = IDLE; emit(); sessionSubs.forEach(f => f()); if (session) start().catch(() => {}) } })
+
+/**
+ * Failures the pages translate: 'not-found' | 'closed' | 'invalid' | 'network' | 'rate' | 'teacher' | 'popup' | 'link'
+ * | 'unverified' | 'config' | 'auth' | 'recent' (account deletion wants a fresh sign-in).
+ */
+export class ClassError extends Error {}
+
+type Net = typeof import('./firebase.ts')
+let net: Promise<Net> | null = null
+/** Load the Firebase part. Safe to call often. */
+export function start(): Promise<Net> {
+  if (!CONFIGURED) return Promise.reject(new ClassError('config'))
+  return (net ??= import('./firebase.ts').catch(() => {
+    net = null
+    if (!auth.ready) { auth = { ...auth, failed: true }; emit() }
+    throw new ClassError('network')
+  }))
+}
+// Background calls never load Firebase by themselves: a solo learner's lesson page calls publish() and must not
+// download the SDK or contact Google. They run when Firebase is loaded already, or this page has a reason to load it.
+const later = (f: (m: Net) => void) => { if (net || (CONFIGURED && wanted())) start().then(f, () => {}) }
+
+// An e-mail sign-in link opens the site root with ?mode=signIn&oobCode=…: show the teacher page while it completes.
+const q = new URLSearchParams(location.search)
+const emailLink = q.get('mode') === 'signIn' && q.has('oobCode')
+if (emailLink) history.replaceState(null, '', location.search + '#/teach')
+const wanted = () => !!session || emailLink || /^#\/(teach|join|class)(\/|$)/.test(location.hash)
+if (CONFIGURED && wanted()) start().catch(() => {})
+addEventListener('hashchange', () => { if (CONFIGURED && wanted()) start().catch(() => {}) })
+
+// ---- actions where a person waits for the answer: they reject with a ClassError ----
+export const createClass = async (name: string, teacher: string) => (await start()).createClass(name, teacher)
+export const joinClass = async (code: string, name: string) => (await start()).joinClass(code, name)
+/** Student: leave the class. Teacher: delete the class and every student's data in it. */
+export const leaveClass = async () => (await start()).leaveClass()
+export const lockClass = async (on: boolean) => (await start()).lockClass(on)
+export const removeStudent = async (id: string) => (await start()).removeStudent(id)
+export const signInWithGoogle = async () => (await start()).signInWithGoogle()
+export const sendSignInLink = async (email: string) => (await start()).sendSignInLink(email)
+export const finishSignInLink = async (email: string) => (await start()).finishSignInLink(email)
+export const signOutTeacher = async () => (await start()).signOutTeacher()
+/** Teacher: delete every class they own, then the account. */
+export const deleteAccount = async () => (await start()).deleteAccount()
+/** Teacher: make one of their classes the active one. */
+export const openClass = (c: ClassInfo) => setSession({ role: 'teacher', uid: auth.user?.uid ?? '', classId: c.id, code: c.code, className: c.name, teacher: c.teacher, name: c.teacher })
+/**
+ * Drop the active class from this browser only: a teacher goes back to the class list; a lost class is forgotten, and a
+ * student's anonymous identity goes with it.
+ */
+export function forgetClass() {
+  const student = session?.role === 'student'
+  setSession(null)
+  if (student) later(m => m.dropAnonymous())
+}
+
+// ---- background: never throw, fail quietly ----
+export const watch = (id: string | null, control = false) => later(m => m.watch(id, control))
+export const present = (on: boolean) => later(m => m.present(on))
+/** Publish this simulator to whoever watches. Skipped in a hidden tab: a forgotten second tab must not show up. */
+export const publish = (l: Omit<Live, 'from'> | null) => later(m => m.publish(l))
+export const sendActions = (id: string, a: Action[]) => later(m => m.sendActions(id, a))
+export const reportProgress = (lesson: string | null, step: number) => { if (session?.role === 'student') later(m => m.reportProgress(lesson, step)) }

@@ -1,6 +1,6 @@
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, steps, sameSteps } from './daw/model.ts'
 import {
-  BASS, BASS_B, BEAT, BEAT_B, KEYS, clip, clipAt, device, every, hasChord, inClip, missing, onTrack, rig, shifted, used,
+  BASS, BASS_B, BEAT, BEAT_B, KEYS, clip, clipAt, work, device, every, hasChord, inClip, missing, onTrack, rig, shifted, used,
   type Module,
 } from './lessons/kit.ts'
 import { EAR } from './lessons/ear.ts'
@@ -61,8 +61,8 @@ const CORE: Module[] = [
           { why: "In Live a double-click adds a single note. Draw Mode lets you place notes with single clicks, which is much faster for drums.",
             text: 'Press [[B]] to switch on Draw Mode.', hint: 'Draw Mode is the pencil button in the control bar. With it on, one click adds a note.',
             check: s => s.draw, at: () => [['draw-mode', 'Or press B']] },
-          { why: "A kick on every beat is called four on the floor. It gives dancers a steady pulse to follow.", text: 'Draw a kick on every beat: steps 1, 5, 9 and 13 of the Kick row.', hint: 'In Draw Mode, click a cell to add a note and click a note to delete it. Bold columns mark the beats.', check: s => sameSteps(steps(clipAt(s, 0, 0), KICK), [0, 4, 8, 12]), at: s => missing(s, 0, 0, KICK, [0, 4, 8, 12]) },
-          { why: "Beats 2 and 4 are the backbeat. The kick says where the bar is, the clap says where to move.", text: 'Add claps on beats 2 and 4 (steps 5 and 13).', hint: 'Kick on every beat plus clap on 2 and 4 is the base of most house and pop.', check: s => sameSteps(steps(clipAt(s, 0, 0), CLAP), [4, 12]), at: s => missing(s, 0, 0, CLAP, [4, 12]) },
+          { why: "A kick on every beat is called four on the floor. It gives dancers a steady pulse to follow.", text: 'Draw a kick on every beat: steps 1, 5, 9 and 13 of the Kick row.', hint: 'In Draw Mode, click a cell to add a note and click a note to delete it. Bold columns mark the beats.', check: s => sameSteps(steps(work(s, 0, 0), KICK), [0, 4, 8, 12]), at: s => missing(s, 0, 0, KICK, [0, 4, 8, 12]) },
+          { why: "Beats 2 and 4 are the backbeat. The kick says where the bar is, the clap says where to move.", text: 'Add claps on beats 2 and 4 (steps 5 and 13).', hint: 'Kick on every beat plus clap on 2 and 4 is the base of most house and pop.', check: s => sameSteps(steps(work(s, 0, 0), CLAP), [4, 12]), at: s => missing(s, 0, 0, CLAP, [4, 12]) },
           { text: 'Launch the clip and listen.', hint: 'Use the ▶ on the clip in the grid.', check: s => s.playingSlot[0] === 0 && s.playing, at: () => [['launch-0-0', 'Click ▶']] },
         ],
       },
@@ -85,22 +85,22 @@ const CORE: Module[] = [
         id: 'backbeat', inLive: ["In a Drum Rack clip, add snares on beats 2 and 4.", "Add closed hats on every 8th note and one open hat before the bar ends."], title: 'The backbeat', blurb: 'Snares, hats, open hats.',
         setup: rig([[0, 0, clip('Beat', every(KICK, [0, 4, 8, 12]))]], { sel: { t: 0, s: 0 } }),
         steps: [
-          { why: "Kick on 1 and 3, snare on 2 and 4: your ear hears this as a complete rhythm even with nothing else playing.", text: 'Add snares on beats 2 and 4 (steps 5 and 13).', hint: 'The backbeat. Almost every genre uses it.', check: s => sameSteps(steps(clipAt(s, 0, 0), SNARE), [4, 12]), at: s => missing(s, 0, 0, SNARE, [4, 12]) },
-          { why: "Hats fill the space between kick and snare. They set how fast the track feels, even when the tempo stays the same.", text: 'Add closed hats on every 8th note: steps 1, 3, 5, 7, 9, 11, 13, 15.', hint: 'Every second column.', check: s => sameSteps(steps(clipAt(s, 0, 0), HAT), [0, 2, 4, 6, 8, 10, 12, 14]), at: s => missing(s, 0, 0, HAT, [0, 2, 4, 6, 8, 10, 12, 14]) },
-          { why: "An open hat just before the bar ends pulls the ear into the next bar.", text: 'Replace the closed hat on step 15 with an open hat.', hint: 'Double-click the closed hat on step 15 to delete it, then double-click the same step in the Open Hat row. Open hats ring longer.', check: s => steps(clipAt(s, 0, 0), OPEN_HAT).includes(14) && !steps(clipAt(s, 0, 0), HAT).includes(14),
-            at: s => steps(clipAt(s, 0, 0), HAT).includes(14) ? inClip(s, 0, 0, [['cell-42-14', s.draw ? 'Click to delete' : 'Double-click to delete']]) : missing(s, 0, 0, OPEN_HAT, [14]) },
+          { why: "Kick on 1 and 3, snare on 2 and 4: your ear hears this as a complete rhythm even with nothing else playing.", text: 'Add snares on beats 2 and 4 (steps 5 and 13).', hint: 'The backbeat. Almost every genre uses it.', check: s => sameSteps(steps(work(s, 0, 0), SNARE), [4, 12]), at: s => missing(s, 0, 0, SNARE, [4, 12]) },
+          { why: "Hats fill the space between kick and snare. They set how fast the track feels, even when the tempo stays the same.", text: 'Add closed hats on every 8th note: steps 1, 3, 5, 7, 9, 11, 13, 15.', hint: 'Every second column.', check: s => sameSteps(steps(work(s, 0, 0), HAT), [0, 2, 4, 6, 8, 10, 12, 14]), at: s => missing(s, 0, 0, HAT, [0, 2, 4, 6, 8, 10, 12, 14]) },
+          { why: "An open hat just before the bar ends pulls the ear into the next bar.", text: 'Replace the closed hat on step 15 with an open hat.', hint: 'Double-click the closed hat on step 15 to delete it, then double-click the same step in the Open Hat row. Open hats ring longer.', check: s => steps(work(s, 0, 0), OPEN_HAT).includes(14) && !steps(work(s, 0, 0), HAT).includes(14),
+            at: s => steps(work(s, 0, 0), HAT).includes(14) ? inClip(s, 0, 0, [['cell-42-14', s.draw ? 'Click to delete' : 'Double-click to delete']]) : missing(s, 0, 0, OPEN_HAT, [14]) },
         ],
       },
       {
         id: 'velocity', inLive: ["Open the Velocity lane under the note editor.", "Select a note and drag its velocity marker down.", "Lower every second hat and listen to the groove change."], title: 'Ghost notes', blurb: 'Velocity gives a beat its feel.',
         setup: rig([[0, 0, clip('Beat', [...every(KICK, [0, 4, 8, 12]), ...every(SNARE, [4, 12]), ...every(HAT, [0, 2, 4, 6, 8, 10, 12, 14])])]], { sel: { t: 0, s: 0 } }),
         steps: [
-          { text: 'Add a snare on step 8.', hint: 'Just before beat 3.', check: s => steps(clipAt(s, 0, 0), SNARE).includes(7), at: s => missing(s, 0, 0, SNARE, [7]) },
-          { why: "A quiet extra snare is a ghost note. You feel it more than you hear it, and it makes a programmed beat sound played.", text: 'With that note selected, lower its velocity below 50. Drag its marker in the Velocity Editor down, or type 40 and press [[Enter]].', hint: 'A new note is selected automatically. The Velocity Editor under the grid shows one marker per note. [[Cmd+↓]] also lowers the selected note.', check: s => !!clipAt(s, 0, 0)?.notes.some(x => x.pitch === SNARE && x.step === 7 && x.vel < 50),
+          { text: 'Add a snare on step 8.', hint: 'Just before beat 3.', check: s => steps(work(s, 0, 0), SNARE).includes(7), at: s => missing(s, 0, 0, SNARE, [7]) },
+          { why: "A quiet extra snare is a ghost note. You feel it more than you hear it, and it makes a programmed beat sound played.", text: 'With that note selected, lower its velocity below 50. Drag its marker in the Velocity Editor down, or type 40 and press [[Enter]].', hint: 'A new note is selected automatically. The Velocity Editor under the grid shows one marker per note. [[Cmd+↓]] also lowers the selected note.', check: s => !!work(s, 0, 0)?.notes.some(x => x.pitch === SNARE && x.step === 7 && x.vel < 50),
             at: s => inClip(s, 0, 0, [[`vel-${SNARE}-7`, 'Drag down']]) },
-          { why: "A drummer never hits every hat equally hard. Loud and soft in turn is what makes a loop groove.", text: 'Set the hats on steps 3, 7, 11 and 15 to velocity below 80.', hint: 'Select a hat, then lower it. Softer off-beats give the loop movement.', check: s => [2, 6, 10, 14].every(st => clipAt(s, 0, 0)?.notes.some(x => x.pitch === HAT && x.step === st && x.vel < 80)),
+          { why: "A drummer never hits every hat equally hard. Loud and soft in turn is what makes a loop groove.", text: 'Set the hats on steps 3, 7, 11 and 15 to velocity below 80.', hint: 'Select a hat, then lower it. Softer off-beats give the loop movement.', check: s => [2, 6, 10, 14].every(st => work(s, 0, 0)?.notes.some(x => x.pitch === HAT && x.step === st && x.vel < 80)),
             at: s => {
-              const c = clipAt(s, 0, 0)
+              const c = work(s, 0, 0)
               const next = [2, 6, 10, 14].find(st => !c?.notes.some(x => x.pitch === HAT && x.step === st && x.vel < 80))
               if (next === undefined) return []
               const i = c?.notes.findIndex(x => x.pitch === HAT && x.step === next) ?? -1
@@ -114,8 +114,8 @@ const CORE: Module[] = [
         steps: [
           { why: "Duplicate Loop doubles the clip and copies the notes, so bar 2 starts as an exact copy of bar 1. You keep the groove and only change the ending.",
             text: 'Click the loop brace above the notes to select it, then press [[Cmd+D]] to duplicate the loop.', hint: 'The loop brace is the bar that spans the clip, just above the beat ruler. The Edit menu in Live has the same command: Duplicate Loop.',
-            check: s => clipAt(s, 0, 0)?.bars === 2 && sameSteps(steps(clipAt(s, 0, 0), KICK).filter(x => x >= 16 && x < 30), [16, 20, 24, 28]), at: s => inClip(s, 0, 0, [['loop-brace', s.loopSel ? 'Then press ⌘D' : 'Click']]) },
-          { why: "A fill breaks the pattern for a moment, so the return to beat 1 feels like an arrival.", text: 'Bar 2 is now a copy of bar 1. Change only its ending: add kicks on steps 31 and 32.', hint: 'Bar 2 starts at step 17. Steps 31 and 32 are the last two cells of the Kick row. Leave the rest of bar 2 as it is.', check: s => [30, 31].every(st => steps(clipAt(s, 0, 0), KICK).includes(st)), at: s => missing(s, 0, 0, KICK, [30, 31]) },
+            check: s => work(s, 0, 0)?.bars === 2 && sameSteps(steps(work(s, 0, 0), KICK).filter(x => x >= 16 && x < 30), [16, 20, 24, 28]), at: s => inClip(s, 0, 0, [['loop-brace', s.loopSel ? 'Then press ⌘D' : 'Click']]) },
+          { why: "A fill breaks the pattern for a moment, so the return to beat 1 feels like an arrival.", text: 'Bar 2 is now a copy of bar 1. Change only its ending: add kicks on steps 31 and 32.', hint: 'Bar 2 starts at step 17. Steps 31 and 32 are the last two cells of the Kick row. Leave the rest of bar 2 as it is.', check: s => [30, 31].every(st => steps(work(s, 0, 0), KICK).includes(st)), at: s => missing(s, 0, 0, KICK, [30, 31]) },
           { text: 'Launch it and listen to the turnaround.', hint: 'The fill pushes the loop back to the top.', check: s => s.playingSlot[0] === 0 && s.playing, at: () => [['launch-0-0', 'Click ▶']] },
         ],
       },
@@ -128,8 +128,8 @@ const CORE: Module[] = [
         id: 'bassline', inLive: ["Load a bass sound from Sounds > Bass onto a new MIDI track.", "Draw root notes first, then add one or two other notes from the scale.", "Launch the scene to hear it with your drums."], title: 'A bassline', blurb: 'Piano roll basics.',
         setup: rig([[0, 0, BEAT], [1, 0, clip('Bass', [])]], { sel: { t: 1, s: 0 } }),
         steps: [
-          { why: "C is the root note here, the note the track is built on. A bass that keeps returning to the root sounds stable.", text: 'Draw C1 on steps 1 and 9.', hint: 'Rows are pitches. Find C1 on the keys at the left. Scroll up or down for other octaves.', check: s => sameSteps(steps(clipAt(s, 1, 0), 36), [0, 8]), at: s => missing(s, 1, 0, 36, [0, 8]) },
-          { why: "G is the fifth of C and A# belongs to C minor. Notes from the scale sound right over the root; other notes sound like mistakes.", text: 'Add G1 on step 7 and A#1 on step 13.', hint: 'G1 is 7 rows above C1. A#1 is 10 rows above.', check: s => steps(clipAt(s, 1, 0), 43).includes(6) && steps(clipAt(s, 1, 0), 46).includes(12), at: s => [...missing(s, 1, 0, 43, [6]), ...missing(s, 1, 0, 46, [12])] },
+          { why: "C is the root note here, the note the track is built on. A bass that keeps returning to the root sounds stable.", text: 'Draw C1 on steps 1 and 9.', hint: 'Rows are pitches. Find C1 on the keys at the left. Scroll up or down for other octaves.', check: s => sameSteps(steps(work(s, 1, 0), 36), [0, 8]), at: s => missing(s, 1, 0, 36, [0, 8]) },
+          { why: "G is the fifth of C and A# belongs to C minor. Notes from the scale sound right over the root; other notes sound like mistakes.", text: 'Add G1 on step 7 and A#1 on step 13.', hint: 'G1 is 7 rows above C1. A#1 is 10 rows above.', check: s => steps(work(s, 1, 0), 43).includes(6) && steps(work(s, 1, 0), 46).includes(12), at: s => [...missing(s, 1, 0, 43, [6]), ...missing(s, 1, 0, 46, [12])] },
           { text: 'Launch Scene 1 to hear drums and bass together.', hint: 'Scene buttons are in the Master column.', check: s => s.playingSlot[0] === 0 && s.playingSlot[1] === 0, at: () => [['scene-0', 'Click']] },
         ],
       },
@@ -137,18 +137,18 @@ const CORE: Module[] = [
         id: 'transpose', inLive: ["Click in the note editor and press Cmd+A to select all notes.", "Press Shift+Up or Shift+Down to move them by an octave.", "Press Up or Down to move them by one semitone."], title: 'Transpose', blurb: 'Select notes, move them by key.',
         setup: rig([[1, 0, BASS]], { sel: { t: 1, s: 0 } }),
         steps: [
-          { text: 'Click any note in the editor, then press [[Cmd+A]] to select every note.', hint: 'Selected notes get a white outline. Arrow keys act on the selection.', check: s => { const c = clipAt(s, 1, 0); return !!c && c.notes.length > 0 && s.selNotes.length === c.notes.length }, at: s => inClip(s, 1, 0, [['cell-36-0', 'Click, then ⌘A']]) },
-          { why: "An octave up is the same note, higher. The bassline keeps its shape but sits in a different place in the mix.", text: 'Move the selection up one octave with [[Shift+↑]].', hint: 'Shift plus arrow moves notes by 12 semitones.', check: s => shifted(clipAt(s, 1, 0), 12), at: s => inClip(s, 1, 0, ['roll']) },
-          { text: 'Bring it back down with [[Shift+↓]].', hint: 'Same idea, other direction.', check: s => shifted(clipAt(s, 1, 0), 0), at: s => inClip(s, 1, 0, ['roll']) },
-          { why: "Moving every note by the same amount changes the key but keeps the melody. This is how you fit a loop to a singer or another sample.", text: 'Now move it up a fifth: press [[↑]] seven times.', hint: 'Plain arrows move by one semitone. A fifth is seven semitones.', check: s => shifted(clipAt(s, 1, 0), 7), at: s => inClip(s, 1, 0, ['roll']) },
+          { text: 'Click any note in the editor, then press [[Cmd+A]] to select every note.', hint: 'Selected notes get a white outline. Arrow keys act on the selection.', check: s => { const c = work(s, 1, 0); return !!c && c.notes.length > 0 && s.selNotes.length === c.notes.length }, at: s => inClip(s, 1, 0, [['cell-36-0', 'Click, then ⌘A']]) },
+          { why: "An octave up is the same note, higher. The bassline keeps its shape but sits in a different place in the mix.", text: 'Move the selection up one octave with [[Shift+↑]].', hint: 'Shift plus arrow moves notes by 12 semitones.', check: s => shifted(work(s, 1, 0), 12), at: s => inClip(s, 1, 0, ['roll']) },
+          { text: 'Bring it back down with [[Shift+↓]].', hint: 'Same idea, other direction.', check: s => shifted(work(s, 1, 0), 0), at: s => inClip(s, 1, 0, ['roll']) },
+          { why: "Moving every note by the same amount changes the key but keeps the melody. This is how you fit a loop to a singer or another sample.", text: 'Now move it up a fifth: press [[↑]] seven times.', hint: 'Plain arrows move by one semitone. A fifth is seven semitones.', check: s => shifted(work(s, 1, 0), 7), at: s => inClip(s, 1, 0, ['roll']) },
         ],
       },
       {
         id: 'chords', inLive: ["Load a piano or pad sound on a new MIDI track.", "Draw three notes on the same position: root, 3 semitones up, 7 semitones up.", "Build a second chord the same way on another root."], title: 'Chords', blurb: 'Stack notes, build harmony.',
         steps: [
           { text: 'Create a MIDI clip in slot 1 of the Keys track.', hint: 'Double-click the empty slot, or select it and press Cmd+Shift+M.', check: s => !!clipAt(s, 2, 0), at: () => [['slot-2-0', 'Double-click']] },
-          { why: "A minor chord is root, minor third (3 semitones up) and fifth (7 up). The minor third gives it the dark colour.", text: 'Draw a C minor chord on step 1: C3, D#3 and G3.', hint: 'Three notes in the same column play together.', check: s => hasChord(clipAt(s, 2, 0), 0, [60, 63, 67]), at: s => [60, 63, 67].flatMap(p => missing(s, 2, 0, p, [0])) },
-          { why: "F is the fourth note of C minor. Moving from the chord on the root to the chord on the fourth is one of the most used changes in music.", text: 'Draw an F minor chord on step 9: F3, G#3 and C4.', hint: 'Cm to Fm is a i–iv move. Moody and very common.', check: s => hasChord(clipAt(s, 2, 0), 8, [65, 68, 72]), at: s => [65, 68, 72].flatMap(p => missing(s, 2, 0, p, [8])) },
+          { why: "A minor chord is root, minor third (3 semitones up) and fifth (7 up). The minor third gives it the dark colour.", text: 'Draw a C minor chord on step 1: C3, D#3 and G3.', hint: 'Three notes in the same column play together.', check: s => hasChord(work(s, 2, 0), 0, [60, 63, 67]), at: s => [60, 63, 67].flatMap(p => missing(s, 2, 0, p, [0])) },
+          { why: "F is the fourth note of C minor. Moving from the chord on the root to the chord on the fourth is one of the most used changes in music.", text: 'Draw an F minor chord on step 9: F3, G#3 and C4.', hint: 'Cm to Fm is a i–iv move. Moody and very common.', check: s => hasChord(work(s, 2, 0), 8, [65, 68, 72]), at: s => [65, 68, 72].flatMap(p => missing(s, 2, 0, p, [8])) },
         ],
       },
     ],

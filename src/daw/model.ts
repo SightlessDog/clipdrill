@@ -80,6 +80,7 @@ export type Action =
   | { type: 'select'; t: number; s: number }
   | { type: 'createClip'; t?: number; s?: number }
   | { type: 'deleteClip' } | { type: 'duplicateClip' }
+  | { type: 'moveClip'; t: number; from: number; to: number }
   | { type: 'launch'; t: number; s: number } | { type: 'stopTrack'; t: number }
   | { type: 'scene'; s: number } | { type: 'stopAll' }
   | { type: 'toggleNote'; pitch: number; step: number }
@@ -142,6 +143,14 @@ function apply(s: DawState, a: Action): DawState {
       if (!sel || !s.tracks[sel.t].clips[sel.s]) return s
       const next = withTrack(s, sel.t, tr => ({ ...tr, clips: tr.clips.map((c, i) => (i === sel.s ? null : c)) }))
       return { ...next, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === sel.t && p === sel.s ? null : p)) }
+    }
+    case 'moveClip': {
+      // Live: clips move around the Session grid by drag and drop. ponytail: same track and empty target only;
+      // the manual does not say what a drop on a filled slot does, so we refuse it instead of guessing.
+      const tr = s.tracks[a.t], c = tr?.clips[a.from]
+      if (!c || a.from === a.to || a.to < 0 || a.to >= SCENES || tr.clips[a.to]) return s
+      const next = withTrack(s, a.t, x => ({ ...x, clips: x.clips.map((y, i) => (i === a.to ? c : i === a.from ? null : y)) }))
+      return { ...next, sel: { t: a.t, s: a.to }, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === a.t && p === a.from ? a.to : p)) }
     }
     case 'duplicateClip': {
       // Live copies the clip into the slot below; we use the next free slot below.
@@ -235,12 +244,13 @@ function apply(s: DawState, a: Action): DawState {
       return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, p: { ...d.p, [a.key]: a.value } } : d)) }))
     case 'answer': return { ...s }
     case 'load': return a.state
+    default: return s // an action type this build does not know (a teacher on a newer build)
   }
 }
 
 const CONTINUOUS = new Set(['tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'clipName', 'volume', 'pan', 'param'])
 // Selecting anything else deselects the loop brace.
-const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip'])
+const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
 
 export function reduce(s: DawState, a: Action & { via?: string }): DawState {
   let next = apply(s, a)
@@ -258,3 +268,88 @@ export const steps = (c: Clip | null, pitch: number) =>
   (c?.notes ?? []).filter(n => n.pitch === pitch).map(n => n.step).sort((a, b) => a - b)
 
 export const sameSteps = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i])
+
+// ---- data from other people's browsers (classroom) ----
+const PARAM_RANGE: Record<DeviceType, Record<string, [number, number]>> = {
+  'Auto Filter': { freq: [20, 20000], res: [0, 1] },
+  Compressor: { threshold: [-60, 0], ratio: [1, 20] },
+  Reverb: { decay: [0.2, 10], mix: [0, 1] },
+}
+const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def)
+const int = (v: unknown, lo: number, hi: number, def: number) => Math.round(num(v, lo, hi, def))
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
+
+/**
+ * Rebuild a state that came over the network into one that is safe to draw and to play: fixed tracks,
+ * every number in the range the controls allow, nothing unknown kept. Returns null when it is not a state at all.
+ * A valid state comes back unchanged in value (the test checks this for every lesson).
+ */
+export function sanitize(x: unknown, log: string[] = []): DawState | null {
+  const s = obj(x)
+  if (!Array.isArray(s.tracks)) return null
+  const tracks = initialState().tracks.map((base, i): Track => {
+    const t = obj((s.tracks as unknown[])[i])
+    const clips = base.clips.map((_, j): Clip | null => {
+      const raw = (Array.isArray(t.clips) ? t.clips : [])[j]
+      if (!raw || typeof raw !== 'object') return null
+      const c = obj(raw), bars = [1, 2, 4].includes(c.bars as number) ? (c.bars as number) : 1, total = bars * STEPS_PER_BAR
+      const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, 1024).map(obj).map(n => {
+        const step = int(n.step, 0, total - 1, 0)
+        return { pitch: int(n.pitch, 0, 127, 60), step, len: int(n.len, 1, total - step, 1), vel: int(n.vel, 1, 127, 100) }
+      })
+      return { name: String(c.name ?? '').slice(0, 60), bars, notes }
+    })
+    const devices = (Array.isArray(t.devices) ? t.devices : []).slice(0, 8).map(obj).filter(d => Object.hasOwn(PARAM_RANGE, d.type as string)).map((d, k): Device => {
+      const type = d.type as DeviceType, p = obj(d.p)
+      return { id: int(d.id, 0, 1e9, k), type, on: d.on !== false, p: Object.fromEntries(Object.entries(PARAM_RANGE[type]).map(([key, [lo, hi]]) => [key, num(p[key], lo, hi, DEVICE_DEFAULTS[type][key])])) }
+    })
+    // Name, kind and colour never change in the course: take ours, not theirs.
+    return { ...base, clips, devices, volume: num(t.volume, -60, 6, 0), pan: int(t.pan, -50, 50, 0), mute: t.mute === true, solo: t.solo === true }
+  })
+  const rawSel = s.sel && typeof s.sel === 'object' ? obj(s.sel) : null
+  const sel = rawSel && { t: int(rawSel.t, 0, tracks.length - 1, 0), s: int(rawSel.s, 0, SCENES - 1, 0) }
+  const count = sel ? tracks[sel.t].clips[sel.s]?.notes.length ?? 0 : 0
+  return {
+    view: s.view === 'arrangement' ? 'arrangement' : 'session', detail: s.detail === 'devices' ? 'devices' : 'clip',
+    playing: s.playing === true, tempo: num(s.tempo, 20, 999, 120), metronome: s.metronome === true, tracks,
+    playingSlot: tracks.map((_, i) => { const v = (Array.isArray(s.playingSlot) ? s.playingSlot : [])[i]; return typeof v === 'number' ? int(v, 0, SCENES - 1, 0) : null }),
+    sel, selNotes: (Array.isArray(s.selNotes) ? s.selNotes : []).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < count).slice(0, 1024),
+    draw: s.draw === true, loopSel: s.loopSel === true, log,
+  }
+}
+
+/** Apply an action that came over the network (the teacher has control). A bad one changes nothing. */
+export function reduceRemote(s: DawState, a: unknown): DawState {
+  const act = obj(a)
+  if (typeof act.type !== 'string' || act.type === 'load' || act.type === 'answer') return s
+  try {
+    const next = reduce(s, act as never)
+    return next === s ? s : sanitize(next, next.log) ?? s
+  } catch { return s }
+}
+
+/** Same key: the later action makes the earlier one redundant (absolute values set during a drag). */
+function sameTarget(a: Action): string | null {
+  switch (a.type) {
+    case 'tempo': case 'velocity': case 'selectNotes': case 'clipName': return a.type
+    case 'volume': case 'pan': return `${a.type}:${a.t}`
+    case 'param': return `param:${a.t}:${a.id}:${a.key}`
+    default: return null
+  }
+}
+/**
+ * Shorten a queue of actions for the network without changing the result: in a run of the same continuous action,
+ * keep only the last absolute value, and add up same-direction velocity nudges. Order is kept and no other action
+ * is dropped. `moveNotes` stays as it is: a refused move in the middle of a drag makes the sum differ.
+ */
+export function coalesce<T extends Action>(list: T[]): T[] {
+  const out: T[] = []
+  for (const a of list) {
+    const prev = out[out.length - 1]
+    const key = sameTarget(a)
+    if (prev && key && sameTarget(prev) === key) out[out.length - 1] = a
+    else if (prev?.type === 'velocityBy' && a.type === 'velocityBy' && Math.sign(prev.delta) === Math.sign(a.delta)) out[out.length - 1] = { ...a, delta: prev.delta + a.delta }
+    else out.push(a)
+  }
+  return out
+}

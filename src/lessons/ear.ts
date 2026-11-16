@@ -1,5 +1,5 @@
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, reduce, type DawState, type DeviceType, type Track } from '../daw/model.ts'
-import { BASS, BEAT, KEYS, answered, clip, clipAt, every, hits, hitsDone, hitsText, inScale, n, rig, type Module, type Move } from './kit.ts'
+import { BASS, BEAT, KEYS, answered, clip, work, every, hits, hitsDone, hitsText, inScale, n, rig, type Module, type Move } from './kit.ts'
 
 // ---- local helpers ----
 /** A state with one device on track t, its params set. Device ids come from a counter, so read the id back. */
@@ -19,7 +19,7 @@ const mixed = (make: () => DawState, patch: Partial<Track>[]) => () => {
 // ---- lesson 1: rebuild a beat ----
 const EAR_KICK = [0, 7, 10], EAR_SNARE = [4, 12], EAR_HAT = [0, 2, 4, 6, 8, 10, 12], EAR_OPEN = [14]
 const TARGET_BEAT = rig([[0, 0, clip('Target', [...every(KICK, EAR_KICK), ...every(SNARE, EAR_SNARE), ...every(HAT, EAR_HAT), ...every(OPEN_HAT, EAR_OPEN)])]])
-const drums = (s: DawState) => clipAt(s, 0, 0)
+const drums = (s: DawState) => work(s, 0, 0)
 
 // ---- lesson 3: fix the mix ----
 const MIX = rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]])
@@ -31,7 +31,7 @@ const keysOk = (s: DawState) => Math.abs(s.tracks[2].pan) <= 10
 const LINE = [n(36, 0, 2), n(36, 6, 2), n(39, 8, 2), n(43, 12, 2)]
 const LINE_B = [...LINE.slice(0, 3), n(46, 12, 2)]
 const bassTarget = (notes: typeof LINE) => rig([[0, 0, BEAT], [1, 0, clip('Target', notes)]])
-const bass = (s: DawState) => clipAt(s, 1, 0)?.notes ?? []
+const bass = (s: DawState) => work(s, 1, 0)?.notes ?? []
 const RHYTHM = [0, 6, 8, 12]
 const rhythmOf = (s: DawState) => [...new Set(bass(s).map(x => x.step))]
 const lineScore = (s: DawState, want: typeof LINE) => {

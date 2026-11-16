@@ -1,6 +1,6 @@
 // Module "Music basics": the minimum theory a beginner producer needs, taught by ear and by doing.
 import { CLAP, HAT, KICK, noteName, steps, type Action, type Clip } from '../daw/model.ts'
-import { BEAT, KEYS, answered, clip, clipAt, every, hasChord, inClip, inScale, missing, n, rig, type Module, type Move } from './kit.ts'
+import { BEAT, KEYS, answered, clip, work, every, hasChord, inClip, inScale, missing, n, rig, type Module, type Move } from './kit.ts'
 
 // ---- local helpers ----
 const chord = (pitches: number[], step: number, len: number) => pitches.map(p => n(p, step, len))
@@ -115,16 +115,16 @@ export const THEORY: Module[] = [
             text: 'Build C major on step 1: C3, E3 and G3.',
             hint: 'Three notes in the same column play together. E3 is 4 rows above C3. G3 is 7 rows above.',
             why: 'A major chord is a root plus the notes 4 and 7 semitones above it. Count the rows from C3: E3 is +4, G3 is +7.',
-            check: s => hasChord(clipAt(s, 2, 0), 0, [60, 64, 67]),
+            check: s => hasChord(work(s, 2, 0), 0, [60, 64, 67]),
             at: s => [60, 64, 67].flatMap(p => missing(s, 2, 0, p, [0])),
           },
           {
             text: 'Make it minor. Click E3 to select it, then press [[↓]] once to move it to D#3.',
             hint: 'A single click selects a note. It does not delete it. The arrow moves the selected note one semitone.',
             why: 'The middle note is the third. One semitone down, the gap from the root shrinks from 4 to 3 and bright turns dark. Root and fifth stay. The simulator writes E flat as D#.',
-            check: s => hasChord(clipAt(s, 2, 0), 0, [60, 63, 67]) && !pitchesAt(clipAt(s, 2, 0), 0).includes(64),
+            check: s => hasChord(work(s, 2, 0), 0, [60, 63, 67]) && !pitchesAt(work(s, 2, 0), 0).includes(64),
             at: s => {
-              const i = clipAt(s, 2, 0)?.notes.findIndex(x => x.pitch === 64 && x.step === 0) ?? -1
+              const i = work(s, 2, 0)?.notes.findIndex(x => x.pitch === 64 && x.step === 0) ?? -1
               return inClip(s, 2, 0, i >= 0 && s.selNotes.includes(i) ? [['roll', 'Press ↓']] : [['cell-64-0', 'Click to select']])
             },
           },
@@ -132,9 +132,9 @@ export const THEORY: Module[] = [
             text: 'Now build any minor chord on step 9. Pick a root from C3 to F3 and add the notes 3 and 7 semitones above it.',
             hint: 'Example: F3, G#3 and C4 make F minor. Count rows up from your root: +3, then +7.',
             why: 'You learned a formula, not three note names. Root, +3, +7 builds a minor chord on any key, and root, +4, +7 builds a major one.',
-            check: s => quality(pitchesAt(clipAt(s, 2, 0), 8)) === 'minor',
+            check: s => quality(pitchesAt(work(s, 2, 0), 8)) === 'minor',
             progress: s => {
-              const ps = pitchesAt(clipAt(s, 2, 0), 8)
+              const ps = pitchesAt(work(s, 2, 0), 8)
               if (!ps.length) return 'Step 9 is empty. Start with a root note.'
               const q = quality(ps)
               if (q === 'minor') return `${names(ps)}: ${letter(ps[0])} minor.`
@@ -163,15 +163,15 @@ export const THEORY: Module[] = [
             text: 'Draw the C minor scale, one note every 2 steps: C3, D3, D#3, F3, G3, G#3, A#3, C4 on steps 1, 3, 5 and so on to 15.',
             hint: 'The notes climb like stairs from the bottom left to the top right.',
             why: 'Count the gaps as you draw: 2, 1, 2, 2, 1, 2, 2 semitones. That pattern makes a scale minor. Start it on any root and you get that root\'s minor scale.',
-            check: s => C_MINOR.every((p, i) => steps(clipAt(s, 2, 0), p).includes(i * 2)),
+            check: s => C_MINOR.every((p, i) => steps(work(s, 2, 0), p).includes(i * 2)),
             at: s => C_MINOR.flatMap((p, i) => missing(s, 2, 0, p, [i * 2])),
           },
           {
             text: 'Open the Melody clip in slot 2. Write a melody of at least 6 notes, one at a time, using only C minor notes. Start and end on a C.',
             hint: 'Use the notes from your scale clip. Moves to the next scale note sound smooth. Jumps sound bolder. Repeated notes are fine.',
             why: 'Inside the scale, no note sounds out of key, so you can try ideas freely. Starting and ending on C, the root, makes the melody sound finished, because the ear hears the root as home.',
-            check: s => done(melodyProblems(clipAt(s, 2, 1))),
-            progress: s => report(melodyProblems(clipAt(s, 2, 1))),
+            check: s => done(melodyProblems(work(s, 2, 1))),
+            progress: s => report(melodyProblems(work(s, 2, 1))),
             at: s => inClip(s, 2, 1, []),
           },
           {
@@ -195,7 +195,7 @@ export const THEORY: Module[] = [
             text: 'The chords play C minor, then F minor. Draw their roots in the bass: C1 on step 1 and F1 on step 9.',
             hint: 'Find C1 on the keys at the left. F1 is 5 rows above it.',
             why: 'The root is the note a chord is named after. When the bass plays the root, the chord sounds solid and the listener hears clearly which chord it is.',
-            check: s => steps(clipAt(s, 1, 0), 36).includes(0) && steps(clipAt(s, 1, 0), 41).includes(8),
+            check: s => steps(work(s, 1, 0), 36).includes(0) && steps(work(s, 1, 0), 41).includes(8),
             at: s => [...missing(s, 1, 0, 36, [0]), ...missing(s, 1, 0, 41, [8])],
           },
           {
@@ -209,8 +209,8 @@ export const THEORY: Module[] = [
             text: 'Rewrite the bassline so it stays out of the kick\'s way. At least 4 notes, all in C minor, none on a kick step (1, 5, 9, 13). The first note in steps 1 to 8 is a C. The first note from step 9 on is an F.',
             hint: 'Double-click a note to delete it. Steps 3, 7, 11 and 15 sit exactly between the kicks.',
             why: 'With a kick on every beat, house and techno put the bass between the kicks. Both parts stay clear and the roots still follow the chords. In styles with fewer kicks, the bass often hits with the kick, and a sidechain compressor makes room.',
-            check: s => done(bassProblems(clipAt(s, 1, 0))),
-            progress: s => report(bassProblems(clipAt(s, 1, 0))),
+            check: s => done(bassProblems(work(s, 1, 0))),
+            progress: s => report(bassProblems(work(s, 1, 0))),
           },
           {
             text: 'Launch Scene 1 to hear drums, bass and chords together.',
@@ -240,22 +240,22 @@ export const THEORY: Module[] = [
             text: 'Move the hats off the beat. Put closed hats on all four "and" steps (3, 7, 11, 15) and leave no hat on a beat.',
             hint: 'Double-click a hat to delete it. Count "1 and 2 and": the "and" is halfway between two beats.',
             why: 'Hats on the "and" fill the gaps between kicks. The pattern now alternates kick, hat, kick, hat, and the beat starts to move.',
-            check: s => done(hatProblems(clipAt(s, 0, 0))),
-            progress: s => report(hatProblems(clipAt(s, 0, 0))),
+            check: s => done(hatProblems(work(s, 0, 0))),
+            progress: s => report(hatProblems(work(s, 0, 0))),
           },
           {
             text: 'Add one or two kicks off the beat. Keep the four kicks on the beat.',
             hint: 'Try step 11 or step 15. Listen to how each one changes the feel.',
             why: 'Syncopation puts an accent where the listener does not expect it. The four steady kicks hold the pulse, so one surprise kick adds bounce without losing the beat.',
-            check: s => done(kickProblems(clipAt(s, 0, 0))),
-            progress: s => report(kickProblems(clipAt(s, 0, 0))),
+            check: s => done(kickProblems(work(s, 0, 0))),
+            progress: s => report(kickProblems(work(s, 0, 0))),
           },
           {
             text: 'Add at least 2 hats on even steps (2, 4, 6 and so on) and set each one below velocity 70. Keep the hats on 3, 7, 11 and 15 at 90 or more.',
             hint: 'A new note is selected right after you draw it. Lower it in the Velocity Editor, or type a value and press Enter, before you draw the next one.',
             why: 'Each beat has a strength order: the beat, then the "and", then the 16th steps in between. Soft hats on the weakest steps add motion without crowding the beat. Drummers call them ghost notes.',
-            check: s => done(ghostProblems(clipAt(s, 0, 0))),
-            progress: s => report(ghostProblems(clipAt(s, 0, 0))),
+            check: s => done(ghostProblems(work(s, 0, 0))),
+            progress: s => report(ghostProblems(work(s, 0, 0))),
           },
         ],
       },

@@ -20,9 +20,9 @@
   --dev-text: #ebe6da;
   --dev-dim: #8d867a;
 
-  --display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
-  --body: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --body: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, Menlo, monospace;
   --r: 10px;
   color-scheme: light;
 }
@@ -719,3 +719,8 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
   .daw ::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 0; }
   .daw ::-webkit-scrollbar-thumb:hover { background: #7a7a7a; }
 }
+
+.slot.empty.drop-ok { background: #5d6770; outline: 1px solid var(--tc); outline-offset: -1px; }
+/* While the solution plays, the simulator does not take the learner's clicks. */
+.stage.demo .daw { pointer-events: none; }
+.task-hint + .link-btn, .task-hint + .task-progress { margin-top: 12px; display: block; }
