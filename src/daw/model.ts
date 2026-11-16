@@ -3,7 +3,7 @@
 export type Kind = 'drums' | 'bass' | 'keys'
 export interface Note { pitch: number; step: number; len: number; vel: number }
 export interface Clip { name: string; bars: number; notes: Note[] }
-export type DeviceType = 'Auto Filter' | 'Compressor' | 'Reverb'
+export type DeviceType = 'Auto Filter' | 'Compressor' | 'Delay' | 'EQ Eight' | 'Reverb'
 export interface Device { id: number; type: DeviceType; on: boolean; p: Record<string, number> }
 export interface Track {
   name: string; kind: Kind; color: string
@@ -57,6 +57,10 @@ export function pitchRows(kind: Kind): { pitch: number; name: string }[] {
 export const DEVICE_DEFAULTS: Record<DeviceType, Record<string, number>> = {
   'Auto Filter': { freq: 20000, res: 0.2 },
   Compressor: { threshold: -12, ratio: 2 },
+  // Delay in Sync mode: the time is a number of sixteenth notes (manual, Delay: "tempo-synced beat divisions").
+  Delay: { time: 4, feedback: 0.5, mix: 0.5 },
+  // ponytail: two of EQ Eight's eight filters, a 12 dB low cut and one peak. Add bands when a lesson needs them.
+  'EQ Eight': { lowcut: 20, freq: 1000, gain: 0 },
   Reverb: { decay: 2, mix: 0.3 },
 }
 
@@ -288,6 +292,8 @@ export const sameSteps = (a: number[], b: number[]) => a.length === b.length && 
 const PARAM_RANGE: Record<DeviceType, Record<string, [number, number]>> = {
   'Auto Filter': { freq: [20, 20000], res: [0, 1] },
   Compressor: { threshold: [-60, 0], ratio: [1, 20] },
+  Delay: { time: [1, 8], feedback: [0, 0.95], mix: [0, 1] },
+  'EQ Eight': { lowcut: [20, 2000], freq: [50, 15000], gain: [-15, 15] },
   Reverb: { decay: [0.2, 10], mix: [0, 1] },
 }
 const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def)

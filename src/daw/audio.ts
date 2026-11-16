@@ -95,7 +95,7 @@ function impulse(c: AudioContext, seconds: number) {
   return b
 }
 
-interface DeviceNodes { in: AudioNode; out: AudioNode; update(d: Device): void }
+interface DeviceNodes { in: AudioNode; out: AudioNode; update(d: Device, tempo: number): void }
 
 function buildDevice(c: AudioContext, d: Device): DeviceNodes {
   if (d.type === 'Auto Filter') {
@@ -106,6 +106,25 @@ function buildDevice(c: AudioContext, d: Device): DeviceNodes {
   if (d.type === 'Compressor') {
     const k = c.createDynamicsCompressor()
     return { in: k, out: k, update: d => { k.threshold.value = d.p.threshold; k.ratio.value = d.p.ratio } }
+  }
+  if (d.type === 'EQ Eight') {
+    const cut = c.createBiquadFilter(), peak = c.createBiquadFilter()
+    cut.type = 'highpass'; peak.type = 'peaking'; peak.Q.value = 1.2
+    cut.connect(peak)
+    return { in: cut, out: peak, update: d => { cut.frequency.setTargetAtTime(d.p.lowcut, c.currentTime, 0.02); peak.frequency.setTargetAtTime(d.p.freq, c.currentTime, 0.02); peak.gain.setTargetAtTime(d.p.gain, c.currentTime, 0.02) } }
+  }
+  if (d.type === 'Delay') {
+    const input = c.createGain(), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), line = c.createDelay(5), fb = c.createGain()
+    input.connect(dry).connect(out)
+    input.connect(line).connect(wet).connect(out)
+    line.connect(fb).connect(line)
+    return {
+      in: input, out,
+      update: (d, tempo) => {
+        line.delayTime.setTargetAtTime((Math.round(d.p.time) * 60) / tempo / 4, c.currentTime, 0.05)
+        fb.gain.value = d.p.feedback; dry.gain.value = 1 - d.p.mix; wet.gain.value = d.p.mix
+      },
+    }
   }
   const input = c.createGain(), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), conv = c.createConvolver()
   let decay = -1
@@ -167,7 +186,7 @@ export class Engine {
         node.connect(vol)
         st = this.strips[i] = { input, vol, pan, meter, shape, devices }
       }
-      tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j].update(d))
+      tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j].update(d, s.tempo))
       const audible = !tr.mute && (!anySolo || tr.solo)
       st.vol.gain.setTargetAtTime(audible ? 10 ** (tr.volume / 20) : 0, c.currentTime, 0.01)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)

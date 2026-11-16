@@ -19,7 +19,19 @@ const dragEnd = async (row, from, to) => {
   await p.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 6 }); await p.mouse.up(); await W()
 }
 
+const knob = async (label, k, times) => { await p.locator(`[role=slider][aria-label="${label}"]`).focus(); await repeat(k, times) }
+const fx = async name => { await p.dblclick(`.browser li:has-text("${name}")`); await W() }
+
 const L = {
+  eq: async () => {
+    await fx('EQ Eight'); await click('[data-t="scene-0"]'); await knob('Low Cut', 'Shift+ArrowUp', 6)
+    await knob('Gain', 'Shift+ArrowUp', 3); await knob('Freq', 'Shift+ArrowUp', 2); await p.screenshot({ path: `${OUT}/eq.png` })
+    await knob('Gain', 'Shift+ArrowDown', 4)
+  },
+  delay: async () => {
+    await fx('Delay'); await click('[data-t="scene-0"]'); await knob('Delay Time', 'Shift+ArrowDown', 1)
+    await knob('Feedback', 'Shift+ArrowUp', 2); await p.screenshot({ path: `${OUT}/delay.png` }); await knob('Dry/Wet', 'Shift+ArrowDown', 3)
+  },
   'note-length': async () => {
     await click('button[aria-label="Launch Chords"]')
     await click('button[aria-label^="C3 step 1"]'); await key('Meta+a'); await repeat('Shift+ArrowRight', 6)

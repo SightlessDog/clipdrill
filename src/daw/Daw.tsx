@@ -9,6 +9,8 @@ const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Eff
 const EFFECTS: { type: DeviceType; desc: string }[] = [
   { type: 'Auto Filter', desc: 'Sweepable low-pass filter' },
   { type: 'Compressor', desc: 'Controls dynamics' },
+  { type: 'Delay', desc: 'Echoes in time with the song' },
+  { type: 'EQ Eight', desc: 'Cuts or boosts frequency ranges' },
   { type: 'Reverb', desc: 'Adds room and space' },
 ]
 
