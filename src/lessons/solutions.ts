@@ -3,6 +3,7 @@
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, type Action, type DawState } from '../daw/model.ts'
 import { EAR_SOLUTIONS } from './ear.ts'
 import { THEORY_SOLUTIONS } from './theory.ts'
+import { MORE_SOLUTIONS } from './more.ts'
 import type { Move } from './kit.ts'
 
 type A = Action & { via?: 'kbd' | 'mouse' }
@@ -38,4 +39,4 @@ const CORE: Record<string, Move[][]> = {
     [{ type: 'createClip', t: 2, s: 0 }, ...draw(60, [0]), ...draw(63, [0]), ...draw(67, [0])], [{ type: 'addDevice', t: 2, device: 'Reverb' }, { type: 'scene', s: 0 }]],
 }
 
-export const SOLUTIONS: Record<string, Move[][]> = { ...CORE, ...THEORY_SOLUTIONS, ...EAR_SOLUTIONS }
+export const SOLUTIONS: Record<string, Move[][]> = { ...CORE, ...THEORY_SOLUTIONS, ...EAR_SOLUTIONS, ...MORE_SOLUTIONS }

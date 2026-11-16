@@ -556,6 +556,11 @@ kbd {
 .cell.on.end { border-radius: 0 4px 4px 0; }
 .cell.on.start.end { border-radius: 4px; }
 .cell.picked { filter: brightness(1.5) saturate(.6); }
+/* Note edges: dragging one changes the note's length (5px, as EDGE in ClipEditor.tsx). */
+.roll:not(.drawing) .cell.on.start, .roll:not(.drawing) .cell.on.end { position: relative; }
+.roll:not(.drawing) .cell.on.start::before, .roll:not(.drawing) .cell.on.end::after { content: ''; position: absolute; top: 0; bottom: 0; width: 5px; cursor: ew-resize; }
+.roll:not(.drawing) .cell.on.start::before { left: 0; }
+.roll:not(.drawing) .cell.on.end::after { right: 0; }
 .marquee { position: absolute; z-index: 2; pointer-events: none; border: 1px dashed var(--on); border-radius: 3px; background: #f2ecdf14; }
 /* Loop brace */
 .loop-brace { position: sticky; top: 0; z-index: 4; height: 10px; background: #1d1b19 !important; cursor: pointer; }

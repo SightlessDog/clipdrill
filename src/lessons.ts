@@ -5,6 +5,7 @@ import {
 } from './lessons/kit.ts'
 import { EAR } from './lessons/ear.ts'
 import { THEORY } from './lessons/theory.ts'
+import { MORE } from './lessons/more.ts'
 import { INTROS, OUTROS } from './lessons/intros.ts'
 
 export type { Lesson, Module, Step, Target } from './lessons/kit.ts'
@@ -243,13 +244,13 @@ const PLAN: [title: string, free: boolean, ids: string[]][] = [
   ['First sounds', true, ['launch', 'transport', 'first-clip']],
   ['Clips', true, ['draw', 'duplicate', 'views']],
   ['Beats', false, ['backbeat', 'velocity', 'length', 'th-groove', 'ear-beat']],
-  ['Bass & Harmony', false, ['bassline', 'transpose', 'th-major-minor', 'chords']],
+  ['Bass & Harmony', false, ['bassline', 'transpose', 'th-major-minor', 'chords', 'note-length']],
   ['Music basics', false, ['th-scales', 'th-bass-kick', 'ear-bass']],
   ['Mixing', false, ['mute-solo', 'volume', 'pan', 'ear-mix']],
   ['Effects', false, ['filter', 'reverb', 'compressor', 'ear-ab']],
   ['Capstone', false, ['capstone']],
 ]
-const WRITTEN = [...CORE, ...THEORY, ...EAR].flatMap(m => m.lessons)
+const WRITTEN = [...[...CORE, ...THEORY, ...EAR].flatMap(m => m.lessons), ...MORE]
 const unplaced = WRITTEN.filter(l => PLAN.filter(p => p[2].includes(l.id)).length !== 1).map(l => l.id)
 if (unplaced.length) throw new Error(`lessons not placed exactly once in PLAN: ${unplaced}`)
 

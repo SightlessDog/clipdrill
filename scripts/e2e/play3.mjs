@@ -1,0 +1,39 @@
+// Real-UI playthrough of the lessons in src/lessons/more.ts. Needs the dev server on port 5199.
+// Run: node play3.mjs ../../e2e-shots
+import { chromium } from 'playwright-core'
+const OUT = process.argv[2]
+const browser = await chromium.launch({ executablePath: process.env.HOME + '/Library/Caches/ms-playwright/chromium_headless_shell-1200/chrome-headless-shell-mac-arm64/chrome-headless-shell' })
+const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+p.setDefaultTimeout(4000); p.on('pageerror', e => console.log('PAGEERROR', String(e).slice(0, 300)))
+const base = 'http://localhost:5199/'
+await p.goto(base); await p.evaluate(() => localStorage.setItem('clipdrill:v1', JSON.stringify({ done: [], xp: 0, plan: 'lifetime', name: '', voice: false })))
+const W = (ms = 120) => p.waitForTimeout(ms)
+const key = async k => { await p.keyboard.press(k); await W() }
+const click = async sel => { await p.click(sel); await W() }
+const repeat = async (k, n) => { for (let i = 0; i < n; i++) await key(k) }
+const box = (row, step) => p.locator(`button[aria-label^="${row} step ${step}"]`).first().boundingBox()
+/** Drag the right edge of the note that ends on `from` to the end of step `to`. */
+const dragEnd = async (row, from, to) => {
+  const a = await box(row, from), b = await box(row, to)
+  await p.mouse.move(a.x + a.width - 2, a.y + a.height / 2); await p.mouse.down()
+  await p.mouse.move(b.x + b.width - 2, b.y + b.height / 2, { steps: 6 }); await p.mouse.up(); await W()
+}
+
+const L = {
+  'note-length': async () => {
+    await click('button[aria-label="Launch Chords"]')
+    await click('button[aria-label^="C3 step 1"]'); await key('Meta+a'); await repeat('Shift+ArrowRight', 6)
+    await click('[aria-label="2 Bass clip Bass"]'); await dragEnd('C1', 2, 3)
+    await dragEnd('A#1', 14, 13)
+  },
+}
+let failed = 0
+for (const [id, run] of Object.entries(L)) {
+  await p.goto(base + '#/lesson/' + id); await p.reload(); await W(400)
+  try { await run(); await W(300) } catch (e) { failed++; console.log(`${id}: THREW ${String(e).split('\n')[0]}`); await p.screenshot({ path: `${OUT}/threw-${id}.png` }); continue }
+  const ok = await p.isVisible('.complete')
+  if (!ok) { failed++; await p.screenshot({ path: `${OUT}/stuck-${id}.png` }) }
+  console.log(`${id}: ${ok ? 'OK' : 'STUCK -> ' + await p.locator('.tape-steps li.now .tape-text').innerText().catch(() => '?')}`)
+}
+await browser.close()
+process.exit(failed ? 1 : 0)

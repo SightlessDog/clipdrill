@@ -90,6 +90,7 @@ export type Action =
   | { type: 'selectNotes'; ids: number[] } | { type: 'moveNotes'; dRow: number; dStep: number }
   | { type: 'toggleDraw' } | { type: 'selectLoop' } | { type: 'velocityBy'; delta: number }
   | { type: 'transpose'; semis: number }
+  | { type: 'resizeNotes'; dStart?: number; dEnd?: number }
   | { type: 'volume'; t: number; db: number } | { type: 'pan'; t: number; pan: number }
   | { type: 'mute'; t: number } | { type: 'solo'; t: number }
   | { type: 'addDevice'; t: number; device: DeviceType }
@@ -212,6 +213,20 @@ function apply(s: DawState, a: Action): DawState {
       })
       return moved.includes(null) ? s : withClip(s, cl => ({ ...cl, notes: moved as Note[] }))
     }
+    case 'resizeNotes': {
+      // Live manual, Editing MIDI, "Changing Note Length": "click on a note's left or right edge and drag it", and
+      // "Shift plus the left or right arrow keys extends or shortens the duration of selected notes, according to the grid".
+      // ponytail: the whole selection must fit (as in moveNotes), and a longer note does not cut a note it now overlaps.
+      const c = selectedClip(s), dS = a.dStart ?? 0, dE = a.dEnd ?? 0
+      if (!c || !s.selNotes.length || (!dS && !dE)) return s
+      const total = c.bars * STEPS_PER_BAR
+      const sized = c.notes.map((n, j) => {
+        if (!s.selNotes.includes(j)) return n
+        const step = n.step + dS, end = n.step + n.len + dE
+        return step < 0 || end > total || end - step < 1 ? null : { ...n, step, len: end - step }
+      })
+      return sized.includes(null) ? s : withClip(s, cl => ({ ...cl, notes: sized as Note[] }))
+    }
     case 'toggleDraw': return { ...s, draw: !s.draw }
     case 'selectLoop': return selectedClip(s) ? { ...s, loopSel: true, selNotes: [] } : s
     case 'velocityBy':
@@ -248,7 +263,7 @@ function apply(s: DawState, a: Action): DawState {
   }
 }
 
-const CONTINUOUS = new Set(['tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'clipName', 'volume', 'pan', 'param'])
+const CONTINUOUS = new Set(['tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param'])
 // Selecting anything else deselects the loop brace.
 const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
 

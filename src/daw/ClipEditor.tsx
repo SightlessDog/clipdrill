@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { STEPS_PER_BAR, homePitch, pitchRows, type DawState, type Dispatch } from './model.ts'
 
+const EDGE = 5 // px at each end of a note that grab its edge; mirrored in .cell.on::before/::after (styles.css)
+
 export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
   state: DawState; dispatch: Dispatch; pos: number
   nameInput: React.RefObject<HTMLInputElement | null>; onPreview: (pitch: number) => void
@@ -38,7 +40,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
     const cell = target.closest<HTMLElement>('.cell')
     const r = cell ? +cell.dataset.r! : -1, c = cell ? +cell.dataset.c! : -1
     const i = cell ? noteIn(r, c) : -1
-    let kind: 'marquee' | 'move' | 'paint' = 'marquee'
+    let kind: 'marquee' | 'move' | 'paint' | 'dStart' | 'dEnd' = 'marquee'
     const base = e.shiftKey ? live.current.sel : []
     if (state.draw) {
       if (!cell) return
@@ -52,7 +54,9 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
       const sel = live.current.sel
       if (e.shiftKey) dispatch({ type: 'selectNotes', ids: sel.includes(i) ? sel.filter(x => x !== i) : [...sel, i] })
       else if (!sel.includes(i)) dispatch({ type: 'selectNotes', ids: [i] })
-      kind = 'move'
+      // Press near a note's left or right edge: dragging changes its length (manual: "Changing Note Length").
+      const note = live.current.clip.notes[i], box = cell!.getBoundingClientRect()
+      kind = c === note.step + note.len - 1 && box.right - e.clientX <= EDGE ? 'dEnd' : c === note.step && e.clientX - box.left <= EDGE ? 'dStart' : 'move'
     }
     const sx = e.clientX, sy = e.clientY
     let lr = r, lc = c
@@ -61,6 +65,8 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
       const cr = clampN(Math.floor(rowF), rows.length - 1), cc = clampN(Math.floor(colF), total - 1)
       if (kind === 'paint') {
         if (cc !== lc && noteIn(r, cc) < 0) { lc = cc; dispatch({ type: 'toggleNote', pitch: rows[r].pitch, step: cc }) }
+      } else if (kind === 'dStart' || kind === 'dEnd') {
+        if (cc !== lc) { dispatch({ type: 'resizeNotes', [kind]: cc - lc }); lc = cc }
       } else if (kind === 'move') {
         if (cr !== lr || cc !== lc) { dispatch({ type: 'moveNotes', dRow: cr - lr, dStep: cc - lc }); lr = cr; lc = cc }
       } else {
@@ -125,7 +131,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
           Velocity <b>{picked.length ? Math.round(picked.reduce((a, n) => a + n.vel, 0) / picked.length) : '–'}</b>{picked.length > 1 && <small> · {picked.length} notes</small>}
         </div>
         <p className="props-tip">
-          {state.draw ? <>Draw Mode: click adds, click on a note deletes</> : <>Double-click: add / delete<br />Drag: select · drag a note: move</>}<br />
+          {state.draw ? <>Draw Mode: click adds, click on a note deletes</> : <>Double-click: add / delete<br />Drag: select · drag a note: move<br />Drag a note edge: length</>}<br />
           <kbd>B</kbd> Draw Mode
           {tr.kind !== 'drums' && <><br /><kbd>↑</kbd><kbd>↓</kbd> move selection · <kbd>⇧</kbd> octave</>}
         </p>
