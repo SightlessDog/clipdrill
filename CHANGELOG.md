@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.4.0](https://github.com/SightlessDog/clipdrill/compare/v0.3.0...v0.4.0) (2026-11-16)
+
+### Features
+
+* **billing:** sell plans with Stripe Checkout, plan stored on the server ([cc1600b](https://github.com/SightlessDog/clipdrill/commit/cc1600b28eb38983ca92c87d35d15ad238a3f390))
+
 ## [0.3.0](https://github.com/SightlessDog/clipdrill/compare/v0.2.0...v0.3.0) (2026-11-16)
 
 ### Features
