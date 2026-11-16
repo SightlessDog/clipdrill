@@ -21,6 +21,9 @@ function fallback(state: DawState, ids: string[]): Target[] {
   if (!state.autoMode && ids.some(id => /^auto-(\d|show|lane)/.test(id))) return [['auto-mode', 'Press A']]
   if (state.detail !== 'clip' && ids.some(id => /^(cell|clip|velocity|roll)/.test(id))) return [['tab-clip', 'Open Clip view']]
   if (state.detail !== 'devices' && ids.some(id => /^(knob|power|sidechain)/.test(id))) return [['tab-devices', 'Open Device view']]
+  // A Browser item that is not on screen: its category is not open.
+  const item = ids.find(id => id.startsWith('browser-'))
+  if (item) return [[item === 'browser-Drum Kit' ? 'cat-Drums' : /^browser-(Bass|Keys)$/.test(item) ? 'cat-Instruments' : 'cat-Audio Effects', 'Click']]
   return []
 }
 

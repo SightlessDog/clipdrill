@@ -33,6 +33,24 @@ for (const lesson of LESSONS) {
   assert.equal(reduce(s0, { type: 'transpose', semis: 12 }), s0, 'transpose without selection must be a no-op')
 }
 
+// Tracks can be added up to the limit and removed again; a sidechain follows its source track.
+{
+  let s = initialState()
+  for (let i = 0; i < 9; i++) s = reduce(s, { type: 'addTrack', kind: 'bass' })
+  assert.equal(s.tracks.length, 8, 'no more than 8 tracks')
+  assert.deepEqual([s.playingSlot.length, s.arr.length, s.over.length, s.auto.length, s.autoShow.length], [8, 8, 8, 8, 8])
+  assert.deepEqual(sanitize(s, s.log), s, 'a set with added tracks survives the network check')
+  s = reduce(s, { type: 'addDevice', t: 1, device: 'Compressor' })
+  const id = s.tracks[1].devices[0].id
+  s = reduce(s, { type: 'param', t: 1, id, key: 'sc', value: 5 })
+  s = reduce(s, { type: 'deleteTrack', t: 3 })
+  assert.equal(s.tracks.length, 7); assert.equal(s.tracks[1].devices[0].p.sc, 4, 'sidechain source moved with its track')
+  assert.equal(s.tracks[3].name, '4 Bass', 'later tracks are renumbered')
+  s = reduce(s, { type: 'deleteTrack', t: 4 })
+  assert.equal(s.tracks[1].devices[0].p.sc, -1, 'sidechain source deleted: no input')
+  assert.equal(reduce(s, { type: 'deleteTrack', t: 0 }), s, "the course's own tracks cannot be deleted")
+}
+
 // Every guide target function runs on the setup state without throwing.
 for (const l of LESSONS) { const s = l.setup?.() ?? initialState(); l.steps.forEach(st => st.at?.(s)) }
 

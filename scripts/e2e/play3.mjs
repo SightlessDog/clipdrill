@@ -26,6 +26,12 @@ const fx = async name => { await p.dblclick(`.browser li:has-text("${name}")`); 
 const env = async (t, bar, k) => { const b = await p.locator(`[data-t="auto-${t}-${bar}-${k}"]`).boundingBox(); await p.mouse.dblclick(b.x + b.width / 2 + (bar === 1 ? 3 : 0), b.y + b.height / 2); await W() }
 
 const L = {
+  'add-track': async () => {
+    await click('[data-t="cat-Instruments"]'); await p.dragAndDrop('[data-t="browser-Keys"]', '[data-t="track-drop"]'); await W()
+    await p.dblclick('[data-t="slot-3-0"]'); await W()
+    for (const [row, step] of [['C4', 1], ['D#4', 5], ['G4', 9], ['F4', 13]]) { await p.dblclick(`button[aria-label^="${row} step ${step}"]`); await W() }
+    await p.screenshot({ path: `${OUT}/add-track.png` }); await click('[data-t="scene-0"]')
+  },
   sidechain: async () => {
     await fx('Compressor'); await p.selectOption('[data-t="sidechain-1"] select', { label: '1 Drums' }); await W(); await click('[data-t="scene-0"]')
     await knob('Threshold', 'Shift+ArrowDown', 4); await p.screenshot({ path: `${OUT}/sidechain.png` }); await knob('Ratio', 'Shift+ArrowUp', 4)

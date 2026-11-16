@@ -239,6 +239,29 @@ export const MORE: Lesson[] = [
       { text: 'Raise the Ratio above 6 for a deeper dip.', hint: 'The ratio sets how far the bass goes down.', check: s => (comp(s)?.ratio ?? 0) > 6, at: s => onTrack(s, 1, [['knob-1-ratio', 'Drag up']]) },
     ],
   },
+  {
+    id: 'add-track', title: 'A fourth track', blurb: 'Add an instrument and give it a part.',
+    inLive: ['Open Instruments in the Browser and drag one into the empty area next to your tracks.', 'Or press Cmd+Shift+T (Ctrl+Shift+T on Windows) for an empty MIDI track and drop an instrument on it.', 'Make a clip on the new track and write a second melody.'],
+    setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]),
+    steps: [
+      {
+        why: 'A song needs more than three parts. Every instrument gets a track of its own, with its own clips, fader and effects.',
+        text: 'In the Browser, click the Instruments category.', hint: 'The categories are the left column of the Browser.',
+        check: (_, log) => used(log, 'mark:cat:Instruments'), at: () => [['cat-Instruments', 'Click']],
+      },
+      {
+        text: 'Drag Keys from the Browser into the empty area to the right of your tracks. A new track appears.', hint: 'A double-click on Keys does the same.',
+        check: s => s.tracks.length > 3 && s.tracks[3].kind === 'keys', at: () => [['browser-Keys', 'Drag to the empty area →']],
+      },
+      {
+        why: 'Two parts on the same instrument work when they sit in different ranges. Write this one higher than the chords.',
+        text: 'Double-click the first slot of the new track to make a clip. Then draw a melody of 4 notes or more.', hint: 'Double-click in the note editor adds a note.',
+        check: s => (s.tracks[3]?.clips[0]?.notes.length ?? 0) >= 4,
+        at: s => (!s.tracks[3] ? [] : !s.tracks[3].clips[0] ? [['slot-3-0', 'Double-click']] : s.sel?.t === 3 && s.sel.s === 0 ? ['roll'] : [['slot-3-0', 'Click to open this clip']]),
+      },
+      { text: 'Launch Scene 1 to hear all four tracks together.', hint: 'Scene buttons are in the Main column.', check: s => s.playing && s.playingSlot.length > 3 && s.playingSlot.every(p => p === 0), at: () => [['scene-0', 'Click']] },
+    ],
+  },
 ]
 
 export const MORE_SOLUTIONS: Record<string, Move[][]> = {
@@ -266,6 +289,11 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
   'auto-filter': [[{ type: 'autoShow', t: 2, id: FREQ }], [point(FREQ, 1, 0.1)], [point(FREQ, 9, 0.9)], PLAY],
   export: [PLAY, [{ type: 'stop' }, { type: 'mark', value: 'export-open' }], [{ type: 'mark', value: 'exported' }]],
   sidechain: [[{ type: 'addDevice', t: 1, device: 'Compressor' }], [param(1, 'sc', 0)], [{ type: 'scene', s: 0 }, param(1, 'threshold', -36)], [param(1, 'ratio', 8)]],
+  'add-track': [
+    [{ type: 'mark', value: 'cat:Instruments' }], [{ type: 'addTrack', kind: 'keys' }],
+    [{ type: 'createClip', t: 3, s: 0 }, ...[[72, 0], [75, 4], [79, 8], [77, 12]].map(([pitch, step]): A => ({ type: 'toggleNote', pitch, step }))],
+    [{ type: 'scene', s: 0 }],
+  ],
   eq: [[{ type: 'addDevice', t: 2, device: 'EQ Eight' }], [{ type: 'scene', s: 0 }, param(2, 'lowcut', 250)], [param(2, 'gain', 9), param(2, 'freq', 3000)], [param(2, 'gain', -4)]],
   delay: [[{ type: 'addDevice', t: 2, device: 'Delay' }], [{ type: 'scene', s: 0 }, param(2, 'time', 3)], [param(2, 'feedback', 0.7)], [param(2, 'mix', 0.25)]],
 }

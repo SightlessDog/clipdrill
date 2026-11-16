@@ -253,6 +253,8 @@ export class Engine {
       levels(s, i, st, this.step, c.currentTime, s.playing)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
     })
+    // Channels of deleted tracks stay silent until a new track takes their place.
+    this.strips.slice(s.tracks.length).forEach(st => st.vol.gain.setTargetAtTime(0, c.currentTime, 0.01))
     if (s.playing) c.resume()
   }
 

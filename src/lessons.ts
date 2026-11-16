@@ -245,7 +245,7 @@ const PLAN: [title: string, free: boolean, ids: string[]][] = [
   ['Clips', true, ['draw', 'duplicate', 'views']],
   ['Beats', false, ['backbeat', 'velocity', 'length', 'th-groove', 'ear-beat']],
   ['Bass & Harmony', false, ['bassline', 'transpose', 'th-major-minor', 'chords', 'note-length']],
-  ['Music basics', false, ['th-scales', 'th-bass-kick', 'ear-bass']],
+  ['Music basics', false, ['th-scales', 'th-bass-kick', 'ear-bass', 'add-track']],
   ['Mixing', false, ['mute-solo', 'volume', 'pan', 'ear-mix']],
   ['Effects', false, ['filter', 'eq', 'reverb', 'delay', 'compressor', 'sidechain', 'ear-ab']],
   ['Arrangement', false, ['arr-record', 'arr-edit', 'auto-fade', 'auto-filter', 'export']],

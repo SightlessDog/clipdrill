@@ -402,8 +402,9 @@ kbd {
 .browser-side { background: var(--well); border-right: 1px solid var(--edge); padding-bottom: 6px; }
 .browser-list { display: flex; flex-direction: column; min-width: 0; }
 .browser-head { display: flex; align-items: center; height: 24px; font: 700 8px/1 var(--num); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding: 0 8px; border-bottom: 1px solid var(--edge); background: var(--surf); }
-.browser-cat { display: flex; align-items: center; height: 22px; padding: 0 8px; white-space: nowrap; }
-.browser-cat.on { color: var(--tx); font-weight: 600; background: var(--slot); box-shadow: inset 3px 0 0 var(--signal); }
+.browser-cat { display: flex; align-items: center; width: 100%; height: 22px; padding: 0 8px !important; white-space: nowrap; text-align: left; }
+button.browser-cat:hover { color: var(--tx); background: var(--slot) !important; }
+.browser-cat.on { color: var(--tx); font-weight: 600; background: var(--slot) !important; box-shadow: inset 3px 0 0 var(--signal); }
 .browser-cat.muted { color: #6b655b; }
 .browser ul { list-style: none; margin: 0; padding: 3px; display: grid; gap: 1px; }
 .browser li { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; border-radius: 5px; white-space: nowrap; cursor: grab; }
@@ -422,6 +423,11 @@ kbd {
 .track-head { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px !important; background: var(--surf) !important; color: var(--tx) !important; font-weight: 600; text-align: left; flex-shrink: 0; border-top: 3px solid var(--tc) !important; border-bottom: 1px solid var(--edge) !important; }
 .track-head:hover { background: var(--slot) !important; }
 .track-head.sel { background: color-mix(in srgb, var(--tc) 26%, var(--surf)) !important; }
+.track-x { position: absolute; right: 3px; top: 6px; z-index: 2; width: 16px; height: 16px; border-radius: 50% !important; color: var(--dim); font-size: 13px; line-height: 1; }
+.track-x:hover { background: var(--ctl) !important; color: #fff; }
+.drop-zone { display: grid; place-items: center; background: var(--bg); }
+.drop-zone p { margin: 0; padding: 0 12px; text-align: center; font-size: 10px; line-height: 1.5; color: #6b655b; }
+.drop-zone.drop p { color: var(--tx); }
 .track-name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-count { font: 700 9px/1 var(--num); background: var(--tc); color: var(--key); padding: 2px 6px; border-radius: 999px; }
 .master .track-head { border-top-color: var(--ctl-hi) !important; color: var(--dim) !important; }

@@ -4,7 +4,7 @@ import { ClipEditor } from './ClipEditor.tsx'
 import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
 import { Arrangement } from './Arrangement.tsx'
-import { SCENES, STEPS_PER_BAR, selectedClip, type Action, type DawState, type DeviceType, type Dispatch } from './model.ts'
+import { INSTRUMENTS, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Action, type DawState, type DeviceType, type Dispatch, type Kind } from './model.ts'
 
 const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
 const EFFECTS: { type: DeviceType; desc: string }[] = [
@@ -71,7 +71,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
   }, [state.rec, state.playing, state.playingSlot, dispatch])
 
   const clip = selectedClip(state)
-  const focusTrack = state.sel?.t ?? 0
+  const focusTrack = Math.min(state.sel?.t ?? 0, state.tracks.length - 1)
 
   useEffect(() => { root.current?.focus({ preventScroll: true }) }, [])
 
@@ -221,7 +221,8 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
     <div className="daw" ref={root} tabIndex={-1}>
       <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} />
       <div className="daw-main">
-        <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name} />
+        <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name}
+          onAdd={kind => dispatch({ type: 'addTrack', kind })} onCat={c => dispatch({ type: 'mark', value: `cat:${c}` })} full={state.tracks.length >= MAX_TRACKS} />
         {state.view === 'session'
           ? <Session state={state} dispatch={dispatch} pos={pos} engine={engine} />
           : <Arrangement state={state} dispatch={dispatch} pos={pos} />}
@@ -301,26 +302,42 @@ function ControlBar({ state, dispatch, pos, onKeys, onExport }: { state: DawStat
   )
 }
 
-function Browser({ onLoad, target }: { onLoad: (t: DeviceType) => void; target: string }) {
+/** Which instruments a Browser category lists. The other categories are shown as in Live, but hold nothing here. */
+const LISTS: Record<string, Kind[]> = { Drums: ['drums'], Instruments: ['bass', 'keys'] }
+
+function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceType) => void; onAdd: (kind: Kind) => void; onCat: (c: string) => void; target: string; full: boolean }) {
+  const [cat, setCat] = useState('Audio Effects')
+  const open = (c: string) => c === 'Audio Effects' || c in LISTS
   return (
     <aside className="browser" aria-label="Browser">
       <div className="browser-side">
         <div className="browser-head">Categories</div>
-        {CATEGORIES.map(c => <div key={c} className={`browser-cat ${c === 'Audio Effects' ? 'on' : 'muted'}`}>{c}</div>)}
+        {CATEGORIES.map(c => open(c)
+          ? <button key={c} className={`browser-cat ${c === cat ? 'on' : ''}`} data-t={`cat-${c}`} aria-pressed={c === cat} onClick={() => { setCat(c); onCat(c) }}>{c}</button>
+          : <div key={c} className="browser-cat muted">{c}</div>)}
       </div>
       <div className="browser-list">
         <div className="browser-head">Name</div>
         <ul>
-          {EFFECTS.map(fx => (
+          {cat === 'Audio Effects' ? EFFECTS.map(fx => (
             <li key={fx.type} data-t={`browser-${fx.type}`} draggable tabIndex={0} title={`${fx.desc}. Drag onto a track, or double-click / Enter to load on ${target}`}
               onDragStart={e => { e.dataTransfer.setData('text/x-device', fx.type); e.dataTransfer.effectAllowed = 'copy' }}
               onDoubleClick={() => onLoad(fx.type)}
               onKeyDown={e => { if (e.key === 'Enter') onLoad(fx.type) }}>
               <DeviceGlyph type={fx.type} />{fx.type}
             </li>
+          )) : INSTRUMENTS.filter(x => LISTS[cat].includes(x.kind)).map(x => (
+            <li key={x.kind} data-t={`browser-${x.name}`} draggable tabIndex={0} title={`${x.desc}. Drag into the empty area next to the tracks, or double-click / Enter: a new track is made for it`}
+              onDragStart={e => { e.dataTransfer.setData('text/x-instrument', x.kind); e.dataTransfer.effectAllowed = 'copy' }}
+              onDoubleClick={() => onAdd(x.kind)}
+              onKeyDown={e => { if (e.key === 'Enter') onAdd(x.kind) }}>
+              <svg className="fx-icon" viewBox="0 0 14 14" aria-hidden><path d="M2 3h10v8H2zM5 3v5M9 3v5" /></svg>{x.name}
+            </li>
           ))}
         </ul>
-        <p className="browser-tip">Drag onto a track, or double-click to load on <b>{target}</b>.</p>
+        <p className="browser-tip">{cat === 'Audio Effects'
+          ? <>Drag onto a track, or double-click to load on <b>{target}</b>.</>
+          : full ? <>The set has {MAX_TRACKS} tracks, the most this simulator holds.</> : <>Drag into the empty area next to the tracks, or double-click: a new track is made.</>}</p>
       </div>
     </aside>
   )

@@ -44,6 +44,16 @@ export interface DawState {
 }
 
 export const SCENES = 8
+export const MAX_TRACKS = 8
+/** The first three tracks are the course's set and stay. More tracks can be added and removed. */
+export const BASE_TRACKS = 3
+export const INSTRUMENTS: { kind: Kind; name: string; desc: string }[] = [
+  { kind: 'drums', name: 'Drum Kit', desc: 'Kick, snare, clap and hats' },
+  { kind: 'bass', name: 'Bass', desc: 'A low synth bass' },
+  { kind: 'keys', name: 'Keys', desc: 'A soft keyboard sound' },
+]
+const TRACK_COLORS = ['#ff7a3d', '#58c4a7', '#8fa8ff', '#f2c14e', '#e58fb8', '#9bd45c', '#5cc8e8', '#c9a2ff']
+const TRACK_LABEL: Record<Kind, string> = { drums: 'Drums', bass: 'Bass', keys: 'Keys' }
 export const STEPS_PER_BAR = 16
 
 export const DRUM_ROWS = [
@@ -126,6 +136,7 @@ export type Action =
   | { type: 'autoPoint'; t: number; id: string; step: number; v: number }
   | { type: 'autoMove'; t: number; id: string; i: number; step: number; v: number }
   | { type: 'autoDelete'; t: number; id: string; i: number }
+  | { type: 'addTrack'; kind: Kind } | { type: 'deleteTrack'; t: number }
   | { type: 'answer'; value: string } // quiz answer: only leaves a log entry
   | { type: 'mark'; value: string } // something the simulator did outside the state (e.g. an export): only leaves a log entry
   | { type: 'load'; state: DawState }
@@ -196,6 +207,29 @@ function apply(s: DawState, a: Action): DawState {
     case 'autoMove': return withAuto(s, a.t, a.id, p => p.map((x, i) => (i === a.i ? { step: a.step, v: a.v } : x)))
     case 'autoDelete': return withAuto(s, a.t, a.id, p => p.filter((_, i) => i !== a.i))
     // Selecting a clip also selects its track, so the Devices panel follows.
+    case 'addTrack': {
+      // Live: dropping an instrument on the empty area next to the tracks makes a new MIDI track with it.
+      const i = s.tracks.length
+      if (i >= MAX_TRACKS || !Object.hasOwn(TRACK_LABEL, a.kind)) return s
+      return {
+        ...s, tracks: [...s.tracks, track(`${i + 1} ${TRACK_LABEL[a.kind]}`, a.kind, TRACK_COLORS[i])], playingSlot: [...s.playingSlot, null],
+        arr: [...s.arr, []], over: [...s.over, false], auto: [...s.auto, {}], autoShow: [...s.autoShow, 'volume'], sel: { t: i, s: s.sel?.s ?? 0 }, selNotes: [], detail: 'clip',
+      }
+    }
+    case 'deleteTrack': {
+      const t = a.t
+      if (!Number.isInteger(t) || t < BASE_TRACKS || t >= s.tracks.length) return s
+      const cut = <T,>(l: T[]) => l.filter((_, i) => i !== t)
+      // A sidechain that listened to the deleted track has no input now; later tracks move one place to the left.
+      const tracks = cut(s.tracks).map((tr, i) => ({
+        ...tr, name: i >= t ? tr.name.replace(/^\d+ /, `${i + 1} `) : tr.name, color: i >= t ? TRACK_COLORS[i] : tr.color,
+        devices: tr.devices.map(d => (d.type !== 'Compressor' || d.p.sc < t ? d : { ...d, p: { ...d.p, sc: Math.round(d.p.sc) === t ? -1 : d.p.sc - 1 } })),
+      }))
+      return {
+        ...s, tracks, playingSlot: cut(s.playingSlot), arr: cut(s.arr), over: cut(s.over), auto: cut(s.auto), autoShow: cut(s.autoShow),
+        sel: s.sel && s.sel.t >= t ? { t: Math.max(0, s.sel.t - 1), s: s.sel.s } : s.sel, selNotes: [], arrSel: null,
+      }
+    }
     case 'arrSelect': return s.arr[a.t]?.[a.i] ? { ...s, arrSel: { t: a.t, i: a.i }, sel: s.sel?.t === a.t ? s.sel : { t: a.t, s: s.sel?.s ?? 0 }, selNotes: s.sel?.t === a.t ? s.selNotes : [] } : s
     case 'arrDelete': {
       const x = s.arrSel
@@ -435,14 +469,18 @@ function cleanClip(raw: unknown): Clip | null {
 export function sanitize(x: unknown, log: string[] = []): DawState | null {
   const s = obj(x)
   if (!Array.isArray(s.tracks)) return null
-  const tracks = initialState().tracks.map((base, i): Track => {
+  const first = initialState().tracks
+  const tracks = Array.from({ length: clamp(s.tracks.length, BASE_TRACKS, MAX_TRACKS) }, (_, i): Track => {
     const t = obj((s.tracks as unknown[])[i])
+    // Added tracks bring their own instrument and name; the colour follows the position.
+    const kind: Kind = Object.hasOwn(TRACK_LABEL, t.kind as string) ? (t.kind as Kind) : 'keys'
+    const base = first[i] ?? track(String(t.name ?? '').slice(0, 24) || `${i + 1} ${TRACK_LABEL[kind]}`, kind, TRACK_COLORS[i])
     const clips = base.clips.map((_, j) => cleanClip((Array.isArray(t.clips) ? t.clips : [])[j]))
     const devices = (Array.isArray(t.devices) ? t.devices : []).slice(0, 8).map(obj).filter(d => Object.hasOwn(PARAM_RANGE, d.type as string)).map((d, k): Device => {
       const type = d.type as DeviceType, p = obj(d.p)
       return { id: int(d.id, 0, 1e9, k), type, on: d.on !== false, p: Object.fromEntries(Object.entries(PARAM_RANGE[type]).map(([key, [lo, hi]]) => [key, num(p[key], lo, hi, DEVICE_DEFAULTS[type][key])])) }
     })
-    // Name, kind and colour never change in the course: take ours, not theirs.
+    // Name, kind and colour of the course's own tracks never change: take ours, not theirs.
     return { ...base, clips, devices, volume: num(t.volume, -60, 6, 0), pan: int(t.pan, -50, 50, 0), mute: t.mute === true, solo: t.solo === true }
   })
   const rawSel = s.sel && typeof s.sel === 'object' ? obj(s.sel) : null

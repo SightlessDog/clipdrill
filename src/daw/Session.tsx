@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Engine } from './audio.ts'
 import { Knob } from './Knob.tsx'
 import { BackToArr } from './Arrangement.tsx'
-import { SCENES, STEPS_PER_BAR, pitchRows, volumeAt, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
+import { BASE_TRACKS, MAX_TRACKS, SCENES, STEPS_PER_BAR, pitchRows, volumeAt, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
 
 const fmtPan = (p: number) => (p === 0 ? 'C' : `${Math.abs(p)}${p < 0 ? 'L' : 'R'}`)
 const fmtDb = (db: number) => (db <= -60 ? '-inf' : `${db > 0 ? '+' : ''}${db.toFixed(1)}`)
@@ -15,8 +15,10 @@ export function dropDevice(e: React.DragEvent, add: (t: DeviceType) => void) {
 
 export function Session({ state, dispatch, pos, engine }: { state: DawState; dispatch: Dispatch; pos: number; engine: Engine | null }) {
   const [dropT, setDropT] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
+  const room = state.tracks.length < MAX_TRACKS
   return (
-    <div className="session" style={{ gridTemplateColumns: `repeat(${state.tracks.length}, minmax(124px, 1fr)) 116px` }}>
+    <div className="session" style={{ gridTemplateColumns: `repeat(${state.tracks.length}, minmax(124px, 1fr)) ${room ? '104px ' : ''}116px` }}>
       {state.tracks.map((tr, t) => (
         <div key={t} className={`track ${dropT === t ? 'drop' : ''} ${state.sel?.t === t ? 'focus' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}
           onDragOver={e => { if (!e.dataTransfer.types.includes('text/x-device')) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropT(t) }}
@@ -27,6 +29,8 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
             <span className="track-name">{tr.name}</span>
             {tr.devices.length > 0 && <span className="fx-count" title={`${tr.devices.length} audio effect(s)`}>{tr.devices.length} fx</span>}
           </button>
+          {/* In Live: select the track's title bar and press Delete. The course's own three tracks stay. */}
+          {t >= BASE_TRACKS && <button className="track-x" data-t={`deltrack-${t}`} aria-label={`Delete track ${tr.name}`} title="Delete this track" onClick={() => dispatch({ type: 'deleteTrack', t })}>×</button>}
           {dropT === t && <div className="drop-hint">Drop to add to {tr.name}</div>}
           <div className="slots">
             {tr.clips.map((c, s) => <Slot key={s} state={state} dispatch={dispatch} t={t} s={s} clip={c} track={tr} pos={pos} />)}
@@ -38,6 +42,15 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
           <Mixer tr={tr} t={t} dispatch={dispatch} engine={engine} auto={!!state.auto[t].volume} db={state.playing && pos >= 0 ? volumeAt(state, t, state.insert + pos) : tr.volume} />
         </div>
       ))}
+      {room && (
+        // Live: "Drop Files and Devices Here". An instrument dropped here gets a new MIDI track.
+        <div className={`track drop-zone ${adding ? 'drop' : ''}`} data-t="track-drop"
+          onDragOver={e => { if (!e.dataTransfer.types.includes('text/x-instrument')) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setAdding(true) }}
+          onDragLeave={() => setAdding(false)}
+          onDrop={e => { setAdding(false); const kind = e.dataTransfer.getData('text/x-instrument') as Kind; if (kind) { e.preventDefault(); dispatch({ type: 'addTrack', kind }) } }}>
+          <p>Drop an instrument here to add a track</p>
+        </div>
+      )}
       <div className="track master">
         <div className="track-head"><span className="track-name">Main</span><BackToArr state={state} dispatch={dispatch} /></div>
         <div className="slots">
@@ -155,7 +168,7 @@ function Meter({ engine, t }: { engine: Engine | null; t: number }) {
     if (!engine) return
     let raf = 0, level = 0
     const loop = () => {
-      const now = t < 0 ? Math.max(engine.level(0), engine.level(1), engine.level(2)) : engine.level(t)
+      const now = t < 0 ? Math.max(...Array.from({ length: MAX_TRACKS }, (_, i) => engine.level(i))) : engine.level(t)
       level = Math.max(now, level * 0.9) // fast attack, smooth release
       if (bar.current) bar.current.style.transform = `scaleY(${Math.min(1, Math.sqrt(level))})`
       raf = requestAnimationFrame(loop)
