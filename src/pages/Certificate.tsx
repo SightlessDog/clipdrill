@@ -3,7 +3,8 @@ import { update, useProgress } from '../progress.ts'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
 
-const CERT = 'Ableton Live Fundamentals (Clipdrill)'
+// The name must not contain a third-party trademark (Ableton's brand guidelines forbid it in product names).
+const CERT = 'Clipdrill Music Production Fundamentals'
 
 export function Certificate() {
   const p = useProgress()
