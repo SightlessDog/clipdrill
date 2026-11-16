@@ -23,6 +23,17 @@ const knob = async (label, k, times) => { await p.locator(`[role=slider][aria-la
 const fx = async name => { await p.dblclick(`.browser li:has-text("${name}")`); await W() }
 
 const L = {
+  'arr-record': async () => {
+    await click('[data-t="arr-rec"]'); await click('[data-t="scene-0"]'); await W(4100); await click('[data-t="scene-1"]'); await W(2200)
+    await key('Space'); await key('Tab'); await p.screenshot({ path: `${OUT}/arr-record.png` }); await click('.arr-corner .back-arr'); await click('[data-t="arr-bar-1"]')
+  },
+  'arr-edit': async () => {
+    await click('[data-t="arr-clip-0-0"]'); await key('Delete'); await click('[data-t="arr-clip-1-0"]'); await key('Delete')
+    await click('[data-t="arr-clip-2-3"]'); await key('Meta+d')
+    const b = await p.locator('[data-t="arr-clip-0-2"]').boundingBox(), bar = (await p.locator('.arr-time').boundingBox()).width / 16
+    await p.mouse.move(b.x + 20, b.y + 20); await p.mouse.down(); await p.mouse.move(b.x + 20 + bar * 2, b.y + 20, { steps: 5 }); await p.mouse.up(); await W()
+    await p.screenshot({ path: `${OUT}/arr-edit.png` }); await click('[data-t="arr-bar-1"]')
+  },
   eq: async () => {
     await fx('EQ Eight'); await click('[data-t="scene-0"]'); await knob('Low Cut', 'Shift+ArrowUp', 6)
     await knob('Gain', 'Shift+ArrowUp', 3); await knob('Freq', 'Shift+ArrowUp', 2); await p.screenshot({ path: `${OUT}/eq.png` })

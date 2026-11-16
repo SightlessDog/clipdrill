@@ -225,11 +225,13 @@ export class Engine {
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.05)
     }
     s.tracks.forEach((tr, i) => {
-      const slot = s.playingSlot[i]
-      const clip = slot === null ? null : tr.clips[slot]
-      const st = this.strips[i]
+      const slot = s.playingSlot[i], st = this.strips[i]
+      // A track plays its Session clip, or, when the Session has not taken it over, the Arrangement at the song position.
+      const at = s.insert + step
+      const arr = slot === null && !s.over[i] ? s.arr[i].find(e => at >= e.start && at < e.start + e.len) : undefined
+      const clip = arr ? arr.clip : slot === null ? null : tr.clips[slot]
       if (!clip || !st) return
-      const pos = step % (clip.bars * STEPS_PER_BAR)
+      const pos = (arr ? at - arr.start : step) % (clip.bars * STEPS_PER_BAR)
       for (const n of clip.notes) {
         if (n.step !== pos) continue
         const amp = n.vel / 127

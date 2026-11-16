@@ -17,6 +17,7 @@ interface Ring { x: number; y: number; w: number; h: number; label?: string }
 /** Which ids to point at when the step's own targets are not on screen (wrong view or panel). */
 function fallback(state: DawState, ids: string[]): Target[] {
   if (state.view !== 'session' && ids.some(id => /^(slot|launch|scene|track|stop|solo|activator|fader|pan)/.test(id))) return [['views', 'Press Tab to go back']]
+  if (state.view === 'session' && ids.some(id => /^arr-(clip|lane|bar)/.test(id))) return [['views', 'Press Tab']]
   if (state.detail !== 'clip' && ids.some(id => /^(cell|clip|velocity|roll)/.test(id))) return [['tab-clip', 'Open Clip view']]
   if (state.detail !== 'devices' && ids.some(id => /^(knob|power)/.test(id))) return [['tab-devices', 'Open Device view']]
   return []

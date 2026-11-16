@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Engine } from './audio.ts'
 import { Knob } from './Knob.tsx'
+import { BackToArr } from './Arrangement.tsx'
 import { SCENES, STEPS_PER_BAR, pitchRows, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
 
 const fmtPan = (p: number) => (p === 0 ? 'C' : `${Math.abs(p)}${p < 0 ? 'L' : 'R'}`)
@@ -38,7 +39,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
         </div>
       ))}
       <div className="track master">
-        <div className="track-head"><span className="track-name">Main</span></div>
+        <div className="track-head"><span className="track-name">Main</span><BackToArr state={state} dispatch={dispatch} /></div>
         <div className="slots">
           {Array.from({ length: SCENES }, (_, s) => {
             const live = state.playing && state.playingSlot.some(p => p === s) && state.playingSlot.every(p => p === s || p === null)

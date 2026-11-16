@@ -3,6 +3,7 @@ import { Engine } from './audio.ts'
 import { ClipEditor } from './ClipEditor.tsx'
 import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
+import { Arrangement } from './Arrangement.tsx'
 import { SCENES, STEPS_PER_BAR, selectedClip, type Action, type DawState, type DeviceType, type Dispatch } from './model.ts'
 
 const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
@@ -50,6 +51,25 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
   const typed = useRef('') // digits typed for "set velocity"
   const live = useRef({ state, sheet })
   live.current = { state, sheet }
+  // Arrangement recording: while Record is on, every stretch of a launched Session clip is written to the timeline.
+  // Stretches start and end on bar lines, which is what Live's default 1 Bar launch quantization gives.
+  const at = useRef(0) // last known song position in steps
+  if (pos >= 0) at.current = state.insert + pos
+  const open = useRef<({ slot: number; start: number } | null)[]>([])
+  useEffect(() => {
+    const bar = (x: number) => Math.round(x / STEPS_PER_BAR) * STEPS_PER_BAR
+    if (state.playing && pos < 0) at.current = state.insert // playback just started
+    state.tracks.forEach((_, t) => {
+      const was = open.current[t], slot = state.rec && state.playing ? state.playingSlot[t] : null
+      if (was && was.slot !== slot) {
+        dispatch({ type: 'arrRecord', t, slot: was.slot, start: was.start, len: Math.max(STEPS_PER_BAR, bar(at.current) - was.start) })
+        open.current[t] = null
+      }
+      if (slot !== null && !open.current[t]) open.current[t] = { slot, start: bar(at.current) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.rec, state.playing, state.playingSlot, dispatch])
+
   const clip = selectedClip(state)
   const focusTrack = state.sel?.t ?? 0
 
@@ -97,6 +117,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
         // Live: Cmd+D acts on what has focus. Loop brace selected: Duplicate Loop. Session grid: duplicate the clip.
         // In the note editor without the brace it must never copy the Session clip, so it does nothing.
         if (st.loopSel) return kbd({ type: 'dupLoop' })
+        if (zone === 'session' && st.view === 'arrangement') return kbd({ type: 'arrDuplicate' })
         if (zone === 'session') return kbd({ type: 'duplicateClip' })
         return e.preventDefault()
       }
@@ -121,7 +142,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
         e.preventDefault()
         if (e.repeat) return
         if (st.selNotes.length) return dispatch({ type: 'deleteNote' }, 'kbd')
-        if (zone === 'session') dispatch({ type: 'deleteClip' }, 'kbd')
+        if (zone === 'session') dispatch({ type: st.view === 'arrangement' ? 'arrDelete' : 'deleteClip' }, 'kbd')
         return
       }
 
@@ -201,7 +222,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
         <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name} />
         {state.view === 'session'
           ? <Session state={state} dispatch={dispatch} pos={pos} engine={engine} />
-          : <Arrangement state={state} />}
+          : <Arrangement state={state} dispatch={dispatch} pos={pos} />}
       </div>
       <div className="detail">
         <div className="detail-tabs" role="tablist">
@@ -228,8 +249,8 @@ function ControlBar({ state, dispatch, pos, onKeys }: { state: DawState; dispatc
   const [draft, setDraft] = useState<string | null>(null)
   const drag = useRef<{ y: number; bpm: number } | null>(null)
   const commit = () => { if (draft !== null && !isNaN(+draft) && draft.trim()) dispatch({ type: 'tempo', bpm: +draft }); setDraft(null) }
-  const p = Math.max(0, pos)
-  const where = state.playing && pos >= 0 ? `${Math.floor(p / STEPS_PER_BAR) + 1}. ${Math.floor((p % STEPS_PER_BAR) / 4) + 1}. ${(p % 4) + 1}` : '1. 1. 1'
+  const p = state.insert + (state.playing ? Math.max(0, pos) : 0)
+  const where = p > 0 ? `${Math.floor(p / STEPS_PER_BAR) + 1}. ${Math.floor((p % STEPS_PER_BAR) / 4) + 1}. ${(p % 4) + 1}` : '1. 1. 1'
   return (
     <div className="ctl">
       <div className="ctl-group">
@@ -263,7 +284,7 @@ function ControlBar({ state, dispatch, pos, onKeys }: { state: DawState; dispatc
         <span className="lcd pos" aria-label="Song position" title="Bar. Beat. Sixteenth"><span className="lcd-label">POS</span><b>{where}</b></span>
         <button className={`ctl-btn play ${state.playing ? 'on' : ''}`} data-t="play" aria-label="Play" title="Play (Space)" onClick={() => { if (!state.playing) dispatch({ type: 'togglePlay' }) }}>▶</button>
         <button className="ctl-btn" data-t="stop" aria-label="Stop" title="Stop (Space)" onClick={() => dispatch({ type: 'stop' })}>■</button>
-        <button className="ctl-btn rec" disabled title="Record (not part of this course yet)">●</button>
+        <button className={`ctl-btn rec ${state.rec ? 'on' : ''}`} data-t="arr-rec" aria-pressed={state.rec} aria-label="Arrangement Record" title="Arrangement Record: writes the clips you launch into the Arrangement" onClick={() => dispatch({ type: 'arrRec' })}>●</button>
       </div>
       <div className="ctl-group views" data-t="views" role="group" aria-label="Main view">
         <button className={state.view === 'session' ? 'on' : ''} aria-pressed={state.view === 'session'} onClick={() => state.view !== 'session' && dispatch({ type: 'toggleView' })}>Session</button>
@@ -300,24 +321,11 @@ function Browser({ onLoad, target }: { onLoad: (t: DeviceType) => void; target: 
   )
 }
 
-function Arrangement({ state }: { state: DawState }) {
-  return (
-    <div className="arrangement">
-      <div className="arr-ruler">{Array.from({ length: 16 }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
-      {state.tracks.map(tr => (
-        <div key={tr.name} className="arr-lane" style={{ '--tc': tr.color } as React.CSSProperties}>
-          <span className="arr-name">{tr.name}</span>
-        </div>
-      ))}
-      <p className="arr-note">Arrangement View is the timeline where finished songs live. Timeline editing comes in a later module. Press <kbd>Tab</kbd> to go back.</p>
-    </div>
-  )
-}
-
 const SHEET: [string, [string, string][]][] = [
   ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Esc', 'Back one level'], ['?', 'This sheet']]],
   ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip']]],
   ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
+  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Double-click', 'Reset to default'], ['Drag', 'Knobs and faders move vertically']]],
 ]
 

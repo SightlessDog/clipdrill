@@ -1,7 +1,7 @@
 // Lessons added after the first course: skills every Live course teaches that the first version left out.
 // The course order is set in PLAN (src/lessons.ts).
-import type { Action, DawState } from '../daw/model.ts'
-import { BASS, BEAT, KEYS, clip, device, inClip, n, onTrack, rig, work, type Lesson, type Move } from './kit.ts'
+import type { Action, ArrClip, Clip, DawState } from '../daw/model.ts'
+import { BASS, BASS_B, BEAT, BEAT_B, KEYS, clip, device, inClip, n, onTrack, rig, work, type Lesson, type Move } from './kit.ts'
 
 type A = Action & { via?: 'kbd' | 'mouse' }
 const k = (a: Action): A => ({ ...a, via: 'kbd' })
@@ -13,6 +13,14 @@ const dev = (s: DawState, t: number) => s.tracks[t].devices[s.tracks[t].devices.
 const param = (t: number, key: string, value: number) => (s: DawState): A => ({ type: 'param', t, id: dev(s, t), key, value })
 const eq = (s: DawState) => device(s, 2, 'EQ Eight')?.p
 const delay = (s: DawState) => device(s, 2, 'Delay')?.p
+
+// ---- Arrangement ----
+const arrHas = (s: DawState, t: number, name: string) => s.arr[t].some(c => c.clip.name === name)
+const arrAt = (s: DawState, t: number, start: number) => s.arr[t].findIndex(c => c.start === start)
+const rec = (t: number, slot: number, start: number): A => ({ type: 'arrRecord', t, slot, start, len: 32 })
+/** Eight bars, two per clip: the first loop twice, then the second loop twice. */
+const lane = (a: Clip, b: Clip): ArrClip[] => [a, a, b, b].map((clip, i) => ({ start: i * 32, len: 32, clip: structuredClone(clip) }))
+const TWO_SCENES: [number, number, Clip][] = [[0, 0, BEAT], [1, 0, BASS], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS]]
 
 const STABS = clip('Chords', [...[60, 63, 67].map(p => n(p, 0, 2)), ...[65, 68, 72].map(p => n(p, 8, 2))])
 
@@ -91,6 +99,53 @@ export const MORE: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'arr-record', title: 'From loops to a song', blurb: 'Record your scenes into the Arrangement.',
+    inLive: ['Build two or three scenes in Session View.', 'Click the Arrangement Record button in the Control Bar and launch the scenes one after the other.', 'Stop, press Tab, click Back to Arrangement and listen to the result.'],
+    setup: rig(TWO_SCENES),
+    steps: [
+      { text: 'Click the Arrangement Record button (●) in the Control Bar. The song starts to run.', hint: 'It is the round button to the right of Stop.', check: s => s.rec && s.playing, at: () => [['arr-rec', 'Click']] },
+      {
+        why: 'In the Session you try ideas. Recording your scene launches turns them into a song with a start and an end.',
+        text: 'Launch Scene 1 and let it play for two bars or more. Then launch Scene 2.', hint: 'Scene 1 is your intro. Scene 2 brings in the chords. If the recording stopped, click the Record button again.',
+        check: s => s.rec && arrHas(s, 0, 'Beat') && s.playingSlot[0] === 1,
+        at: s => (!s.rec ? [['arr-rec', 'Click']] : s.playingSlot[0] === null ? [['scene-0', 'Click']] : [['scene-1', 'After two bars: click']]),
+      },
+      { text: 'Let Scene 2 play for a few bars, then press [[Space]] to stop.', hint: 'Stopping also ends the recording.', check: s => !s.playing && arrHas(s, 0, 'Beat B'), at: () => ['stop'] },
+      {
+        why: 'Session View and Arrangement View show the same tracks. One holds loops, the other holds the song on a timeline.',
+        text: 'Press [[Tab]] to open the Arrangement View and look at your recording.', hint: 'Each launch became a clip on the timeline.', check: s => s.view === 'arrangement', at: () => ['views'],
+      },
+      {
+        why: 'A track plays its Session clip or the Arrangement, never both. After you launch clips, Live waits until you hand the tracks back.',
+        text: 'Click the lit Back to Arrangement button. Then click bar 1 in the ruler to play your song from the start.', hint: 'The button is at the top right, above the track names. It is lit while the Session has control.',
+        check: s => s.playing && s.insert === 0 && !s.over.some(Boolean) && s.view === 'arrangement', at: s => (s.over.some(Boolean) ? [['back-arr', 'Click']] : [['arr-bar-1', 'Click']]),
+      },
+    ],
+  },
+  {
+    id: 'arr-edit', title: 'Shape the song', blurb: 'Delete, duplicate and move clips on the timeline.',
+    inLive: ['In Arrangement View, click a clip and press Delete to remove it.', 'Select a clip and press Cmd+D (Ctrl+D on Windows) to duplicate it.', 'Drag clips to a new position and listen from the start again.'],
+    setup: rig(TWO_SCENES, { view: 'arrangement', arr: [lane(BEAT, BEAT_B), lane(BASS, BASS_B), lane(KEYS, KEYS)] }),
+    steps: [
+      {
+        why: 'An intro gives the listener time to arrive. Start with fewer parts and let the others come in.',
+        text: 'Make an intro. Click the first Beat clip (bars 1 to 2) to select it, then press [[Delete]].', hint: 'A selected clip has a light outline.',
+        check: s => arrAt(s, 0, 0) < 0, at: s => [[`arr-clip-0-${arrAt(s, 0, 0)}`, 'Click, then Delete']],
+      },
+      { text: 'Take the bass out of the intro too. Delete the first Bass clip.', hint: 'Click it, then press Delete.', check: s => arrAt(s, 1, 0) < 0, at: s => [[`arr-clip-1-${arrAt(s, 1, 0)}`, 'Click, then Delete']] },
+      {
+        why: 'Copying a section is the fastest way to make a song longer. After that, you change one detail in the copy.',
+        text: 'Make the song longer. Select the last Chords clip (bars 7 to 8) and press [[Cmd+D]] to duplicate it.', hint: 'The copy lands right after the clip.',
+        check: s => arrAt(s, 2, 128) >= 0, at: s => [[`arr-clip-2-${arrAt(s, 2, 96)}`, 'Click, then ⌘D']],
+      },
+      {
+        text: 'The new chords have no drums. Drag the last Beat B clip two bars to the right, to bar 9.', hint: 'Clips snap to the bar lines.',
+        check: s => arrAt(s, 0, 128) >= 0, at: s => [[`arr-clip-0-${arrAt(s, 0, 96)}`, 'Drag to bar 9 →']],
+      },
+      { text: 'Click bar 1 in the ruler to hear your song from the start.', hint: 'The ruler is the row of bar numbers above the tracks.', check: s => s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']] },
+    ],
+  },
 ]
 
 export const MORE_SOLUTIONS: Record<string, Move[][]> = {
@@ -99,6 +154,20 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
     [{ type: 'selectNote', i: 0 }, k({ type: 'selectAll' }), ...Array<A>(6).fill(k({ type: 'resizeNotes', dEnd: 1 }))],
     [{ type: 'select', t: 1, s: 0 }, pick(1, 36, 0), { type: 'resizeNotes', dEnd: 1 }],
     [pick(1, 46, 12), k({ type: 'resizeNotes', dEnd: -1 })],
+  ],
+  'arr-record': [
+    [{ type: 'arrRec' }],
+    [{ type: 'scene', s: 0 }, rec(0, 0, 0), rec(1, 0, 0), { type: 'scene', s: 1 }],
+    [rec(0, 1, 32), rec(1, 1, 32), rec(2, 1, 32), { type: 'stop' }],
+    [k({ type: 'toggleView' })],
+    [{ type: 'backToArr' }, { type: 'insert', step: 0 }, { type: 'togglePlay' }],
+  ],
+  'arr-edit': [
+    [{ type: 'arrSelect', t: 0, i: 0 }, k({ type: 'arrDelete' })],
+    [{ type: 'arrSelect', t: 1, i: 0 }, k({ type: 'arrDelete' })],
+    [s => ({ type: 'arrSelect', t: 2, i: arrAt(s, 2, 96) }), k({ type: 'arrDuplicate' })],
+    [s => ({ type: 'arrMove', t: 0, i: arrAt(s, 0, 96), start: 128 })],
+    [{ type: 'insert', step: 0 }, { type: 'togglePlay' }],
   ],
   eq: [[{ type: 'addDevice', t: 2, device: 'EQ Eight' }], [{ type: 'scene', s: 0 }, param(2, 'lowcut', 250)], [param(2, 'gain', 9), param(2, 'freq', 3000)], [param(2, 'gain', -4)]],
   delay: [[{ type: 'addDevice', t: 2, device: 'Delay' }], [{ type: 'scene', s: 0 }, param(2, 'time', 3)], [param(2, 'feedback', 0.7)], [param(2, 'mix', 0.25)]],

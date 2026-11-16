@@ -14,6 +14,8 @@ export interface Track {
   devices: Device[]
 }
 export interface Sel { t: number; s: number }
+/** A clip on the Arrangement timeline: a copy of a Session clip, looped over `len` steps from `start`. */
+export interface ArrClip { start: number; len: number; clip: Clip }
 export interface DawState {
   view: 'session' | 'arrangement'
   detail: 'clip' | 'devices'
@@ -26,6 +28,12 @@ export interface DawState {
   selNotes: number[] // indices into the selected clip's notes
   draw: boolean // Draw Mode (B): single clicks add and delete notes
   loopSel: boolean // the clip's loop brace is selected (Cmd+D then duplicates the loop)
+  // Arrangement View (manual: "Arrangement View" and Session View, "Recording Sessions into the Arrangement").
+  arr: ArrClip[][] // per track, sorted by start
+  arrSel: { t: number; i: number } | null
+  insert: number // insert marker in steps: where playback starts
+  rec: boolean // Arrangement Record button
+  over: boolean[] // per track: the Session has taken over from the Arrangement, until Back to Arrangement
   log: string[] // action trail, lets lessons demand a specific technique (e.g. a shortcut)
 }
 
@@ -72,7 +80,8 @@ export function initialState(): DawState {
   return {
     view: 'session', detail: 'clip', playing: false, tempo: 120, metronome: false,
     tracks: [track('1 Drums', 'drums', '#ff7a3d'), track('2 Bass', 'bass', '#58c4a7'), track('3 Keys', 'keys', '#8fa8ff')],
-    playingSlot: [null, null, null], sel: null, selNotes: [], draw: false, loopSel: false, log: [],
+    playingSlot: [null, null, null], sel: null, selNotes: [], draw: false, loopSel: false,
+    arr: [[], [], []], arrSel: null, insert: 0, rec: false, over: [false, false, false], log: [],
   }
 }
 
@@ -101,6 +110,10 @@ export type Action =
   | { type: 'removeDevice'; t: number; id: number }
   | { type: 'toggleDevice'; t: number; id: number }
   | { type: 'param'; t: number; id: number; key: string; value: number }
+  | { type: 'arrRec' } | { type: 'backToArr' } | { type: 'insert'; step: number }
+  | { type: 'arrRecord'; t: number; slot: number; start: number; len: number } // sent by the simulator while recording
+  | { type: 'arrSelect'; t: number; i: number } | { type: 'arrDelete' } | { type: 'arrDuplicate' }
+  | { type: 'arrMove'; t: number; i: number; start: number }
   | { type: 'answer'; value: string } // quiz answer: only leaves a log entry
   | { type: 'load'; state: DawState }
 
@@ -127,10 +140,51 @@ function withClip(s: DawState, fn: (c: Clip) => Clip): DawState {
 
 let deviceIds = 1
 
+const BAR = STEPS_PER_BAR
+/** Put a clip on a track's timeline. ponytail: a clip that starts inside the new range is removed and one that
+ *  reaches into it is cut short; Live would also keep the part after the range. Fine while edits snap to bars. */
+function place(list: ArrClip[], c: ArrClip): ArrClip[] {
+  const end = c.start + c.len
+  return [...list.filter(e => e.start < c.start || e.start >= end).map(e => (e.start < c.start && e.start + e.len > c.start ? { ...e, len: c.start - e.start } : e)), c]
+    .sort((a, b) => a.start - b.start)
+}
+const withArr = (s: DawState, t: number, fn: (list: ArrClip[]) => ArrClip[]): DawState => ({ ...s, arr: s.arr.map((l, i) => (i === t ? fn(l) : l)) })
+
 function apply(s: DawState, a: Action): DawState {
   switch (a.type) {
-    case 'togglePlay': return { ...s, playing: !s.playing }
-    case 'stop': return { ...s, playing: false }
+    // Stopping ends an Arrangement recording ("To finish recording, press the Arrangement Record button again, or stop playback").
+    case 'togglePlay': return { ...s, playing: !s.playing, rec: s.playing ? false : s.rec }
+    // Stop while stopped goes back to the start of the song (Live: double-click Stop).
+    case 'stop': return s.playing ? { ...s, playing: false, rec: false } : s.insert ? { ...s, insert: 0 } : s
+    case 'arrRec': return s.rec ? { ...s, rec: false } : { ...s, rec: true, playing: true }
+    // "Arrangement playback does not resume until you explicitly tell Live to resume by clicking the Back to Arrangement button."
+    case 'backToArr': return s.over.some(Boolean) ? { ...s, over: s.over.map(() => false), playingSlot: s.playingSlot.map(() => null) } : s
+    case 'insert': return { ...s, insert: clamp(Math.round(a.step / BAR) * BAR, 0, 512 * BAR), arrSel: null }
+    case 'arrRecord': {
+      // "Live has copied the clips you launched during recording into the Arrangement."
+      const c = s.tracks[a.t]?.clips[a.slot]
+      if (!c || a.len < 1 || a.start < 0) return s
+      return withArr(s, a.t, l => place(l, { start: a.start, len: a.len, clip: { ...c, notes: c.notes.map(n => ({ ...n })) } }))
+    }
+    case 'arrSelect': return s.arr[a.t]?.[a.i] ? { ...s, arrSel: { t: a.t, i: a.i } } : s
+    case 'arrDelete': {
+      const x = s.arrSel
+      return x ? { ...withArr(s, x.t, l => l.filter((_, i) => i !== x.i)), arrSel: null } : s
+    }
+    case 'arrDuplicate': {
+      // Edit > Duplicate (Cmd+D): the copy goes right after the selected clip.
+      const x = s.arrSel, c = x && s.arr[x.t][x.i]
+      if (!x || !c) return s
+      const copy = { ...c, start: c.start + c.len }, next = withArr(s, x.t, l => place(l, copy))
+      return { ...next, arrSel: { t: x.t, i: next.arr[x.t].indexOf(copy) } }
+    }
+    case 'arrMove': {
+      // "Dragging a clip moves it to another song position". ponytail: same track only, snapped to bars.
+      const c = s.arr[a.t]?.[a.i], start = Math.max(0, Math.round(a.start / BAR) * BAR)
+      if (!c || start === c.start) return s
+      const moved = { ...c, start }, next = withArr(s, a.t, l => place(l.filter(e => e !== c), moved))
+      return { ...next, arrSel: { t: a.t, i: next.arr[a.t].indexOf(moved) } }
+    }
     case 'tempo': return { ...s, tempo: clamp(Math.round(a.bpm * 100) / 100, 20, 999) }
     case 'metronome': return { ...s, metronome: !s.metronome }
     case 'toggleView': return { ...s, view: s.view === 'session' ? 'arrangement' : 'session' }
@@ -169,11 +223,12 @@ function apply(s: DawState, a: Action): DawState {
     }
     case 'launch':
       if (!s.tracks[a.t].clips[a.s]) return s
-      return { ...s, playing: true, playingSlot: s.playingSlot.map((p, i) => (i === a.t ? a.s : p)) }
-    case 'stopTrack': return { ...s, playingSlot: s.playingSlot.map((p, i) => (i === a.t ? null : p)) }
+      // "When a Session clip is launched, Live stops playing back that track's Arrangement in favor of the Session clip."
+      return { ...s, playing: true, playingSlot: s.playingSlot.map((p, i) => (i === a.t ? a.s : p)), over: s.over.map((o, i) => o || i === a.t) }
+    case 'stopTrack': return { ...s, playingSlot: s.playingSlot.map((p, i) => (i === a.t ? null : p)), over: s.over.map((o, i) => o || i === a.t) }
     case 'scene':
-      return { ...s, playing: true, playingSlot: s.tracks.map(tr => (tr.clips[a.s] ? a.s : null)) }
-    case 'stopAll': return { ...s, playingSlot: s.tracks.map(() => null) }
+      return { ...s, playing: true, playingSlot: s.tracks.map(tr => (tr.clips[a.s] ? a.s : null)), over: s.over.map(() => true) }
+    case 'stopAll': return { ...s, playingSlot: s.tracks.map(() => null), over: s.over.map(() => true) }
     case 'toggleNote': {
       const c = selectedClip(s)
       if (!c || a.step < 0 || a.step >= c.bars * STEPS_PER_BAR) return s
@@ -267,7 +322,7 @@ function apply(s: DawState, a: Action): DawState {
   }
 }
 
-const CONTINUOUS = new Set(['tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param'])
+const CONTINUOUS = new Set(['arrMove', 'insert', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param'])
 // Selecting anything else deselects the loop brace.
 const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
 
@@ -305,21 +360,22 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
  * every number in the range the controls allow, nothing unknown kept. Returns null when it is not a state at all.
  * A valid state comes back unchanged in value (the test checks this for every lesson).
  */
+function cleanClip(raw: unknown): Clip | null {
+  if (!raw || typeof raw !== 'object') return null
+  const c = obj(raw), bars = [1, 2, 4].includes(c.bars as number) ? (c.bars as number) : 1, total = bars * STEPS_PER_BAR
+  const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, 1024).map(obj).map(n => {
+    const step = int(n.step, 0, total - 1, 0)
+    return { pitch: int(n.pitch, 0, 127, 60), step, len: int(n.len, 1, total - step, 1), vel: int(n.vel, 1, 127, 100) }
+  })
+  return { name: String(c.name ?? '').slice(0, 60), bars, notes }
+}
+
 export function sanitize(x: unknown, log: string[] = []): DawState | null {
   const s = obj(x)
   if (!Array.isArray(s.tracks)) return null
   const tracks = initialState().tracks.map((base, i): Track => {
     const t = obj((s.tracks as unknown[])[i])
-    const clips = base.clips.map((_, j): Clip | null => {
-      const raw = (Array.isArray(t.clips) ? t.clips : [])[j]
-      if (!raw || typeof raw !== 'object') return null
-      const c = obj(raw), bars = [1, 2, 4].includes(c.bars as number) ? (c.bars as number) : 1, total = bars * STEPS_PER_BAR
-      const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, 1024).map(obj).map(n => {
-        const step = int(n.step, 0, total - 1, 0)
-        return { pitch: int(n.pitch, 0, 127, 60), step, len: int(n.len, 1, total - step, 1), vel: int(n.vel, 1, 127, 100) }
-      })
-      return { name: String(c.name ?? '').slice(0, 60), bars, notes }
-    })
+    const clips = base.clips.map((_, j) => cleanClip((Array.isArray(t.clips) ? t.clips : [])[j]))
     const devices = (Array.isArray(t.devices) ? t.devices : []).slice(0, 8).map(obj).filter(d => Object.hasOwn(PARAM_RANGE, d.type as string)).map((d, k): Device => {
       const type = d.type as DeviceType, p = obj(d.p)
       return { id: int(d.id, 0, 1e9, k), type, on: d.on !== false, p: Object.fromEntries(Object.entries(PARAM_RANGE[type]).map(([key, [lo, hi]]) => [key, num(p[key], lo, hi, DEVICE_DEFAULTS[type][key])])) }
@@ -330,12 +386,19 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
   const rawSel = s.sel && typeof s.sel === 'object' ? obj(s.sel) : null
   const sel = rawSel && { t: int(rawSel.t, 0, tracks.length - 1, 0), s: int(rawSel.s, 0, SCENES - 1, 0) }
   const count = sel ? tracks[sel.t].clips[sel.s]?.notes.length ?? 0 : 0
+  const arr = tracks.map((_, i) => (Array.isArray(s.arr) && Array.isArray(s.arr[i]) ? (s.arr[i] as unknown[]) : []).slice(0, 64).map(obj).flatMap((e): ArrClip[] => {
+    const clip = cleanClip(e.clip)
+    return clip ? [{ start: int(e.start, 0, 512 * BAR, 0), len: int(e.len, 1, 512 * BAR, BAR), clip }] : []
+  }))
+  const rawArrSel = s.arrSel && typeof s.arrSel === 'object' ? obj(s.arrSel) : null
   return {
     view: s.view === 'arrangement' ? 'arrangement' : 'session', detail: s.detail === 'devices' ? 'devices' : 'clip',
     playing: s.playing === true, tempo: num(s.tempo, 20, 999, 120), metronome: s.metronome === true, tracks,
     playingSlot: tracks.map((_, i) => { const v = (Array.isArray(s.playingSlot) ? s.playingSlot : [])[i]; return typeof v === 'number' ? int(v, 0, SCENES - 1, 0) : null }),
     sel, selNotes: (Array.isArray(s.selNotes) ? s.selNotes : []).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < count).slice(0, 1024),
-    draw: s.draw === true, loopSel: s.loopSel === true, log,
+    draw: s.draw === true, loopSel: s.loopSel === true,
+    arr, arrSel: rawArrSel && arr[int(rawArrSel.t, 0, tracks.length - 1, 0)][int(rawArrSel.i, 0, 63, 0)] ? { t: int(rawArrSel.t, 0, tracks.length - 1, 0), i: int(rawArrSel.i, 0, 63, 0) } : null,
+    insert: int(s.insert, 0, 512 * BAR, 0), rec: s.rec === true, over: tracks.map((_, i) => (Array.isArray(s.over) ? s.over : [])[i] === true), log,
   }
 }
 
