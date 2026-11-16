@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from '
 import { Daw } from '../daw/Daw.tsx'
 import { audition } from '../daw/audio.ts'
 import { initialState, reduce, reduceRemote, type Action, type DawState, type Dispatch } from '../daw/model.ts'
+import { fill } from '../i18n/index.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
 import { SOLUTIONS } from '../lessons/solutions.ts'
 import { update, useProgress } from '../progress.ts'
@@ -14,6 +15,14 @@ import { useBroadcast } from './Live.tsx'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const KEY_LABEL: Record<string, string> = isMac ? { Cmd: '⌘', Shift: '⇧' } : { Cmd: 'Ctrl' }
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+/** Running time of a speed run. */
+function Clock({ from }: { from: number }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const i = setInterval(() => tick(n => n + 1), 500); return () => clearInterval(i) }, [])
+  return <>{clock((performance.now() - from) / 1000)}</>
+}
 
 /** Renders "Press [[Cmd+D]]" with keycaps, using the learner's platform modifier. */
 export function Instr({ text }: { text: string }) {
@@ -98,6 +107,15 @@ function Player({ id }: { id: string }) {
   useEffect(() => () => { stopAudition.current?.(); clearTimeout(auditionTimer.current) }, [])
   const finished = stepIdx >= lesson.steps.length
 
+  // Speed run: a finished lesson again from memory. No rings, no hints, against the clock; the best time is kept.
+  const [run, setRun] = useState<{ from: number; time?: number; record?: boolean } | null>(null)
+  useEffect(() => {
+    if (!finished || !run || run.time !== undefined) return
+    const time = (performance.now() - run.from) / 1000, old = progress.best[id]
+    setRun({ ...run, time, record: old === undefined || time < old })
+    update(p => ({ ...p, best: { ...p.best, [id]: Math.min(time, p.best[id] ?? Infinity) } }))
+  }, [finished, run, id, progress.best])
+
   // Classroom: the teacher sees where this learner is, can look at this simulator, and can take control of it.
   const cls = useClass()
   useBroadcast(cls.watched, stage, id, stepIdx, state)
@@ -166,12 +184,13 @@ function Player({ id }: { id: string }) {
     clearInterval(demoTimer.current); setDemo(false); shown.current = false
     dispatch({ type: 'load', state: lesson.setup?.() ?? initialState() })
     logStart.current = 0
-    setStepIdx(0); setHint(false); setBonus(false); setWrong(false)
+    setStepIdx(0); setHint(false); setBonus(false); setWrong(false); setRun(null)
   }
+  const speedRun = () => { restart(); setRun({ from: performance.now() }) }
   const answer = (value: string) => {
     const next = reduce(state, { type: 'answer', value })
     // A wrong answer costs the same as a hint, and shows it.
-    if (!lesson.steps[stepIdx].check(next, next.log.slice(logStart.current))) { setWrong(true); setHint(true) }
+    if (!lesson.steps[stepIdx].check(next, next.log.slice(logStart.current))) { setWrong(true); if (!run) setHint(true) }
     dispatch({ type: 'answer', value })
   }
 
@@ -225,7 +244,7 @@ function Player({ id }: { id: string }) {
 
         {!finished && (
           <div className="task">
-            <span className="task-label">{t('Now')}</span>
+            <span className="task-label">{run ? <>{t('Speed run')} · <Clock from={run.from} /></> : t('Now')}</span>
             {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash ? ` · +${flash} XP` : ''}</div>}
             <p className="task-text"><Instr text={t(step.text)} /></p>
             {step.target && (
@@ -252,7 +271,7 @@ function Player({ id }: { id: string }) {
                 {voiced.why && <button className="say" aria-label={t('Play the explanation again')} title={t('Play the explanation again')} onClick={() => speak(progress.lang, why)}>🔊</button>}
               </p>
             )}
-            {hint
+            {run ? null : hint
               ? <>
                 <p className="task-hint">{t(step.hint)}</p>
                 {demo ? <p className="task-progress" role="status">{t('Showing the solution…')}</p>
@@ -268,7 +287,9 @@ function Player({ id }: { id: string }) {
             {/* The spoken sign-off is the caption: its first sentence is the heading, so the card never says it twice. */}
             <div className="complete-big">{outroHead}</div>
             {outroRest && <p className="complete-outro">{outroRest}</p>}
-            <p>{bonus ? `+${XP_PER_LESSON} ${t('XP lesson bonus.')}` : t('No XP for repeats, but repetition builds speed.')}</p>
+            {run?.time !== undefined
+              ? <p className="run-time"><b>{clock(run.time)}</b> {run.record ? t('New best time!') : fill(t('Your best: {time}'), { time: clock(progress.best[id]) })}</p>
+              : <p>{bonus ? `+${XP_PER_LESSON} ${t('XP lesson bonus.')}` : t('No XP for repeats, but repetition builds speed.')}</p>}
             {lesson.inLive && (
               <div className="in-live">
                 <b>{t('Now do it in Live')}</b>
@@ -279,6 +300,7 @@ function Player({ id }: { id: string }) {
               {next ? <a className="btn btn-signal" href={`#/lesson/${next.id}`}>{t('Next')}: {t(next.title)} →</a>
                 : <a className="btn btn-signal" href="#/certificate">{t('Get your certificate')} →</a>}
               <button className="btn btn-ghost" onClick={restart}>{t('Replay')}</button>
+              <button className="btn btn-ghost" onClick={speedRun} title={t('Do the lesson again from memory: no hints, no rings, against the clock.')}>⏱ {t('Speed run')}{progress.best[id] !== undefined && ` · ${clock(progress.best[id])}`}</button>
             </div>
           </div>
         )}
@@ -295,13 +317,14 @@ function Player({ id }: { id: string }) {
             </label>
           )}
           <button className="link-btn" onClick={restart}>{t('Reset lesson')}</button>
+          {alreadyDone && !run && !finished && <button className="link-btn" onClick={speedRun} title={t('Do the lesson again from memory: no hints, no rings, against the clock.')}>⏱ {t('Speed run')}{progress.best[id] !== undefined && ` · ${clock(progress.best[id])}`}</button>}
           <span>{t('Mouse or keyboard both work.')} <kbd>?</kbd> {t('lists shortcuts')} · <kbd>Esc</kbd> {t('steps out')}</span>
         </div>
       </aside>
       <section className={`stage ${demo ? 'demo' : ''}`} ref={stage}>
         {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
         <Daw state={state} dispatch={dispatch} />
-        {progress.guide && !finished && <Guide state={state} step={step} container={stage} />}
+        {progress.guide && !run && !finished && <Guide state={state} step={step} container={stage} />}
         <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>
       </section>
     </div>

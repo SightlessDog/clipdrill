@@ -3,11 +3,11 @@ import { useSyncExternalStore } from 'react'
 import type { Lang } from './i18n/index.ts'
 
 export type Plan = 'monthly' | 'annual' | 'lifetime'
-export interface Progress { done: string[]; xp: number; plan: Plan | null; name: string; guide: boolean; lang: Lang; voice: boolean }
+export interface Progress { done: string[]; xp: number; plan: Plan | null; name: string; guide: boolean; lang: Lang; voice: boolean; best: Record<string, number> } // best: fastest speed run per lesson, in seconds
 
 const KEY = 'clipdrill:v1'
 const browserLang = (typeof navigator !== 'undefined' ? navigator.language : 'en').slice(0, 2)
-const EMPTY: Progress = { done: [], xp: 0, plan: null, name: '', guide: true, lang: browserLang === 'es' || browserLang === 'de' ? browserLang : 'en', voice: true }
+const EMPTY: Progress = { done: [], xp: 0, plan: null, name: '', guide: true, lang: browserLang === 'es' || browserLang === 'de' ? browserLang : 'en', voice: true, best: {} }
 
 function read(): Progress {
   try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return EMPTY }

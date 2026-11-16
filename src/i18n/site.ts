@@ -123,4 +123,8 @@ export const SITE: [en: string, es: string, de: string][] = [
   ["Click to delete", "Clic para borrar", "Klicken zum Löschen"],
   ["Then press ⌘D", "Ahora pulsa ⌘D", "Dann ⌘D drücken"],
   ["Or press B", "O pulsa B", "Oder B drücken"],
+  ["Speed run", "Contrarreloj", "Speedrun"],
+  ["New best time!", "¡Nuevo mejor tiempo!", "Neue Bestzeit!"],
+  ["Your best: {time}", "Tu mejor tiempo: {time}", "Deine Bestzeit: {time}"],
+  ["Do the lesson again from memory: no hints, no rings, against the clock.", "Repite la lección de memoria: sin pistas, sin anillos, contra el reloj.", "Wiederhole die Lektion aus dem Gedächtnis: ohne Tipps, ohne Markierungen, gegen die Uhr."],
 ]
