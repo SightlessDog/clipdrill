@@ -89,7 +89,7 @@ export function Landing() {
           <h1>{h1a}<mark>{h1mark}</mark>{h1b}</h1>
           <p className="lede">{t("Bite-size drills in a browser simulator of Live. Launch clips, program beats, mix and add effects with the real shortcuts. You move on only when you can do it.")}</p>
           <div className="hero-ctas">
-            <a className="btn btn-signal btn-lg" href="#/lesson/transport">{t('Start the first lesson')} →</a>
+            <a className="btn btn-signal btn-lg" href={`#/lesson/${LESSONS[0].id}`}>{t('Start the first lesson')} →</a>
             <a className="btn btn-ghost btn-lg" href="#/learn">{t("See the course")}</a>
           </div>
           <dl className="spec">
@@ -176,7 +176,7 @@ export function Landing() {
 
       <section className="final-cta">
         <h2>{t("Your first beat is four clicks away.")}</h2>
-        <a className="btn btn-signal btn-lg" href="#/lesson/transport">{t('Start free')} →</a>
+        <a className="btn btn-signal btn-lg" href={`#/lesson/${LESSONS[0].id}`}>{t('Start free')} →</a>
       </section>
     </>
   )

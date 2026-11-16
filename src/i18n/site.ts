@@ -122,6 +122,7 @@ export const SITE: [en: string, es: string, de: string][] = [
   ["Click to delete", "Clic para borrar", "Klicken zum Löschen"],
   ["Then press ⌘D", "Ahora pulsa ⌘D", "Dann ⌘D drücken"],
   ["Or press B", "O pulsa B", "Oder B drücken"],
+  ["First sounds", "Primeros sonidos", "Erste Klänge"],
   ["Speed run", "Contrarreloj", "Speedrun"],
   ["New best time!", "¡Nuevo mejor tiempo!", "Neue Bestzeit!"],
   ["Your best: {time}", "Tu mejor tiempo: {time}", "Deine Bestzeit: {time}"],

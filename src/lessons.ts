@@ -236,8 +236,25 @@ const CORE: Module[] = [
   },
 ]
 
-export const MODULES: Module[] = [...CORE.slice(0, -1), ...THEORY, ...EAR, CORE[CORE.length - 1]]
-  .map((m, i) => ({ ...m, n: String(i + 1).padStart(2, '0') }))
+// The course order. Lessons are written in topic files (core, theory, ear); here they are put in teaching order:
+// music first (lesson 1 launches clips), theory where the learner needs it, and an ear drill to close a module.
+// A lesson may only use what an earlier one taught (e.g. ear-beat needs the sounds from backbeat).
+const PLAN: [title: string, free: boolean, ids: string[]][] = [
+  ['First sounds', true, ['launch', 'transport', 'first-clip']],
+  ['Clips', true, ['draw', 'duplicate', 'views']],
+  ['Beats', false, ['backbeat', 'velocity', 'length', 'th-groove', 'ear-beat']],
+  ['Bass & Harmony', false, ['bassline', 'transpose', 'th-major-minor', 'chords']],
+  ['Music basics', false, ['th-scales', 'th-bass-kick', 'ear-bass']],
+  ['Mixing', false, ['mute-solo', 'volume', 'pan', 'ear-mix']],
+  ['Effects', false, ['filter', 'reverb', 'compressor', 'ear-ab']],
+  ['Capstone', false, ['capstone']],
+]
+const WRITTEN = [...CORE, ...THEORY, ...EAR].flatMap(m => m.lessons)
+const unplaced = WRITTEN.filter(l => PLAN.filter(p => p[2].includes(l.id)).length !== 1).map(l => l.id)
+if (unplaced.length) throw new Error(`lessons not placed exactly once in PLAN: ${unplaced}`)
+
+export const MODULES: Module[] = PLAN.map(([title, free, ids], i) =>
+  ({ n: String(i + 1).padStart(2, '0'), title, free, lessons: ids.map(id => WRITTEN.find(l => l.id === id)!) }))
 
 export const LESSONS = MODULES.flatMap(m => m.lessons.map(l => ({ ...l, intro: INTROS[l.id]?.[0], module: m })))
 /** Spoken sign-off for a lesson (a few variants, so it does not repeat every time). */

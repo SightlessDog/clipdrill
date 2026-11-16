@@ -84,7 +84,7 @@ function Footer() {
     <footer className="footer">
       <div className="footer-mark">clipdrill</div>
       <div className="footer-cols">
-        <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href="#/lesson/transport">{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
+        <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href={`#/lesson/${LESSONS[0].id}`}>{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
         <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="mailto:hello@example.com">{t('Contact')}</a></div>
         <p className="footer-legal">{t('Clipdrill is an independent learning tool and is not affiliated with, sponsored or endorsed by Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.')}</p>
       </div>
