@@ -9,7 +9,7 @@ await p.goto(base); await p.evaluate(() => localStorage.setItem('clipdrill:v1', 
 await p.goto(base + '#/lesson/first-clip'); await p.reload(); await p.waitForTimeout(500)
 await p.dblclick('[data-t="slot-0-0"]'); await p.waitForTimeout(300); await p.selectOption('.clip-props select', '4'); await p.waitForTimeout(200)
 await p.dblclick('button[aria-label^="Kick step 1"]'); await p.waitForTimeout(200)
-await p.mouse.click(700, 300); await p.waitForTimeout(100)    // click elsewhere in the simulator (the session area)
+await p.click('[data-t="stoptrack-0"]'); await p.waitForTimeout(100)    // click elsewhere in the simulator (the session area; a selector, not a pixel position)
 const box = async (row, step) => p.locator(`button[aria-label^="${row} step ${step}"]`).first().boundingBox()
 const picked = () => p.locator('.cell.picked').count()
 const drag = async (a, b, shot) => { await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 5 }); await p.mouse.move(...b, { steps: 5 }); if (shot) await p.screenshot({ path: 'shots/' + shot }); await p.mouse.up(); await p.waitForTimeout(150) }
