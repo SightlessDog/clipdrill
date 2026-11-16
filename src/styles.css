@@ -788,8 +788,16 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .run-time b { font: 800 30px/1 var(--display); margin-right: 8px; }
 
 /* ---------- Song demo (internal preview, #/demo) ---------- */
-.player.demo { display: flex; flex-direction: column; }
-.demo .stage { flex: 1; min-height: 0; }
+.player.demo, .player.studio { display: flex; flex-direction: column; }
+.demo .stage, .studio .stage { flex: 1; min-height: 0; }
+/* ---------- Studio (the free simulator) ---------- */
+.studio-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 16px; border-bottom: 2px solid var(--ink); background: var(--paper); font-size: 14px; }
+.studio-bar .btn { padding: 8px 14px; font-size: 13px; }
+.studio-name { display: flex; align-items: center; gap: 8px; font: 700 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .1em; }
+.studio-name input, .studio-bar select { font: 600 14px var(--body); height: 34px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); }
+.studio-name input { width: 200px; text-transform: none; letter-spacing: 0; }
+.studio-hint { color: var(--ink-2); font-size: 13px; }
+.studio-note { margin-left: auto; font-weight: 600; font-size: 13px; }
 .demo-bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 2px solid var(--ink); background: var(--paper); }
 .demo-sections { flex: 1; display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
 .demo-sections li { flex-basis: 0; display: flex; justify-content: space-between; align-items: baseline; padding: 8px 10px; border: 1.5px solid var(--ink); border-radius: 8px; font-weight: 700; font-size: 14px; }

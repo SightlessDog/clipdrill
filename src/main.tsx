@@ -15,6 +15,7 @@ import { Present, Watch } from './pages/Live.tsx'
 import { Teach } from './pages/Teach.tsx'
 import { Join } from './pages/Join.tsx'
 import { Demo } from './pages/Demo.tsx'
+import { Studio } from './pages/Studio.tsx'
 import { level, useProgress } from './progress.ts'
 import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
@@ -48,6 +49,7 @@ function Nav({ path }: { path: string }) {
       <Logo />
       <div className="nav-links">
         <a href="#/learn" aria-current={path === '/learn'}>{t('Course')}</a>
+        <a href="#/studio" aria-current={path === '/studio'}>{t('Studio')}</a>
         <a href="#/pricing" aria-current={path === '/pricing'}>{t('Pricing')}</a>
         <a href="#/teach" aria-current={path === '/teach'}>{t('Teach')}</a>
         {p.done.length === LESSONS.length && <a href="#/certificate">{t('Certificate')}</a>}
@@ -99,7 +101,7 @@ function App() {
   useEffect(() => { if (!path.startsWith('/lesson/')) scrollTo(0, 0) }, [path])
   const [, route, arg, arg2] = path.split('/')
   // Full-height pages with a simulator: no footer, no page scroll.
-  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' ? <Demo /> : null
+  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' ? <Demo /> : route === 'studio' ? <Studio /> : null
   const page = live ??
     (route === 'learn' ? <Learn /> :
     route === 'teach' ? <Teach /> :

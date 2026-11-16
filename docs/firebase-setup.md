@@ -197,3 +197,10 @@ Points for the notice:
   view is recorded.
 - The school or teacher decides why the data is processed. Check whether the school is the controller and the
   product is the processor, and sign data processing agreements with schools if so.
+
+## Saved sets (Studio)
+
+A signed-in teacher saves sets from the Studio (`#/studio`) under `teachers/{uid}/sets/s0` to `s19`: 20 slots of up to
+200 000 characters each, so at most 4 MB per account. The rule is in `database.rules.json`, the test in
+`firebase/rules.test.ts`. Deleting the account removes the sets. After a change to the rules, deploy them:
+`npx firebase deploy --only database --project clipdrill-e36a2`. Until then the production database refuses saved sets.

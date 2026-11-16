@@ -506,6 +506,13 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
   }
 }
 
+/** A set as text, for saving: the state without the action trail, stopped. */
+export const pack = (s: DawState) => JSON.stringify({ ...s, log: [], playing: false, rec: false })
+/** A saved set back into a state that is safe to draw and play, or null when the text is not a set. */
+export function unpack(json: string): DawState | null {
+  try { return sanitize(JSON.parse(json)) } catch { return null }
+}
+
 /** Apply an action that came over the network (the teacher has control). A bad one changes nothing. */
 export function reduceRemote(s: DawState, a: unknown): DawState {
   const act = obj(a)

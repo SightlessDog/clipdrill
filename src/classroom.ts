@@ -16,6 +16,10 @@ export interface ClassStatus { connected: boolean; roster: Student[]; watched: b
 export interface Account { uid: string; email: string | null; anonymous: boolean; verified: boolean; name: string | null }
 /** `link`: state of an e-mail sign-in link opened in this browser ('busy', 'ask' for the e-mail, or a ClassError reason). */
 export interface AuthState { ready: boolean; user: Account | null; link: string | null; /** The Firebase part did not load (offline, blocked). */ failed: boolean }
+/** What the dashboard and the live view get as "lesson" while a student works in the Studio (the free simulator). */
+export const STUDIO = 'studio'
+/** A set a teacher saved from the Studio: the simulator's state as JSON. */
+export interface SavedSet { id: string; name: string; json: string; at: number }
 export interface ClassInfo { id: string; name: string; code: string; teacher: string; created: number }
 
 /** Any build against the local emulators (demo project), for tests only. The pages show an "EMULATOR" marker. */
@@ -89,7 +93,7 @@ addEventListener('storage', e => { if (e.key === KEY) { session = stored(); stat
 
 /**
  * Failures the pages translate: 'not-found' | 'closed' | 'invalid' | 'network' | 'rate' | 'teacher' | 'popup' | 'link'
- * | 'unverified' | 'config' | 'auth' | 'recent' (account deletion wants a fresh sign-in).
+ * | 'unverified' | 'config' | 'auth' | 'recent' (account deletion wants a fresh sign-in) | 'size' | 'full' (saved sets).
  */
 export class ClassError extends Error {}
 
@@ -129,6 +133,10 @@ export const finishSignInLink = async (email: string) => (await start()).finishS
 export const signOutTeacher = async () => (await start()).signOutTeacher()
 /** Teacher: delete every class they own, then the account. */
 export const deleteAccount = async () => (await start()).deleteAccount()
+/** Teacher: the sets saved in the account. They reject with a ClassError: 'auth' | 'network' | 'size' | 'full' | 'invalid'. */
+export const listSets = async () => (await start()).listSets()
+export const saveSet = async (id: string | null, name: string, json: string) => (await start()).saveSet(id, name, json)
+export const deleteSet = async (id: string) => (await start()).deleteSet(id)
 /** Teacher: make one of their classes the active one. */
 export const openClass = (c: ClassInfo) => setSession({ role: 'teacher', uid: auth.user?.uid ?? '', classId: c.id, code: c.code, className: c.name, teacher: c.teacher, name: c.teacher })
 /**

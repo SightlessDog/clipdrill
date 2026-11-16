@@ -3,9 +3,9 @@
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type RefObject } from 'react'
 import './live.css'
 import { Daw } from '../daw/Daw.tsx'
-import { initialState, reduce, sanitize, type DawState, type Dispatch } from '../daw/model.ts'
+import { initialState, reduce, sanitize, type DawState, type Dispatch, unpack } from '../daw/model.ts'
 import { LESSONS, lessonById } from '../lessons.ts'
-import { onLive, present, publish, sendActions, useClass, useSession, watch, type Cursor, type Live } from '../classroom.ts'
+import { onLive, present, publish, sendActions, useClass, useSession, watch, type Cursor, type Live, STUDIO, listSets, type SavedSet } from '../classroom.ts'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
 import { Guide } from './Guide.tsx'
@@ -115,6 +115,7 @@ export function Watch({ id }: { id: string }) {
         <a className="live-back" href={back}>← {t(toTeacher ? 'Back to the course' : 'Back to the class')}</a>
         <span className={`live-dot ${live ? 'on' : ''}`} aria-hidden />
         <b>{name}</b>
+        {live?.lesson === STUDIO && <span className="live-step">{t('Studio')}</span>}
         {lesson && (
           <span className="live-step">
             {t(lesson.title)}
@@ -157,14 +158,20 @@ export function Present() {
   const [from, setFrom] = useState('')
   const stage = useRef<HTMLElement>(null)
   const teacher = session?.role === 'teacher'
-
+  // The teacher's saved sets (Studio) can be the starting point too.
+  const [sets, setSets] = useState<SavedSet[]>([])
+  useEffect(() => { if (teacher) listSets().then(setSets, () => {}) }, [teacher])
   // Say "presenting" again after every reconnect: the server drops the flag when the teacher's connection closes.
   useEffect(() => { if (teacher && cls.connected) present(true) }, [teacher, cls.connected])
   useEffect(() => () => present(false), [])
-  useBroadcast(!!teacher, stage, from || null, 0, state)
+  useBroadcast(!!teacher, stage, from.startsWith('set:') ? null : from || null, 0, state)
 
   if (!teacher) return <div className="page-pad live-wait"><h1>{t('Only the teacher of a class can present.')}</h1><a className="btn btn-ink" href="#/teach">{t('Create a class')}</a></div>
-  const start = (id: string) => { setFrom(id); raw({ type: 'load', state: lessonById(id)?.setup?.() ?? initialState() }) }
+  const start = (id: string) => {
+    setFrom(id)
+    const set = id.startsWith('set:') ? sets.find(s => s.id === id.slice(4)) : undefined
+    raw({ type: 'load', state: (set && unpack(set.json)) ?? lessonById(id)?.setup?.() ?? initialState() })
+  }
   return (
     <div className="live">
       <header className="live-bar presenting">
@@ -174,7 +181,8 @@ export function Present() {
         <label className="live-from">{t('Start from')}
           <select value={from} onChange={e => start(e.target.value)}>
             <option value="">{t('An empty set')}</option>
-            {LESSONS.map(l => <option key={l.id} value={l.id}>{l.module.n} · {t(l.title)}</option>)}
+            {sets.length > 0 && <optgroup label={t('My sets')}>{sets.map(s => <option key={s.id} value={`set:${s.id}`}>{s.name}</option>)}</optgroup>}
+            <optgroup label={t('Lessons')}>{LESSONS.map(l => <option key={l.id} value={l.id}>{l.module.n} · {t(l.title)}</option>)}</optgroup>
           </select>
         </label>
       </header>

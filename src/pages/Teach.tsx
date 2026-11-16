@@ -3,8 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './classroom.css'
 import {
   CONFIGURED, ClassError, createClass, deleteAccount, finishSignInLink, forgetClass, leaveClass, lockClass, openClass, removeStudent, sendSignInLink,
-  serverNow, signInWithGoogle, signOutTeacher, useAccount, useClass, useClasses, useSession, type Account, type Session, type Student,
-} from '../classroom.ts'
+  serverNow, signInWithGoogle, signOutTeacher, useAccount, useClass, useClasses, useSession, type Account, type Session, type Student, STUDIO } from '../classroom.ts'
 import { LESSONS, lessonById } from '../lessons.ts'
 import { useProgress } from '../progress.ts'
 import { fill } from '../i18n/index.ts'
@@ -308,13 +307,13 @@ export function LeaveButton({ session }: { session: Session }) {
 
 // ---- teacher dashboard ----
 
-interface Row { id: string; name: string; online: boolean; done: number; xp: number; lesson?: ReturnType<typeof lessonById>; step: number; since: number; lastSeen: number; help: boolean }
+interface Row { id: string; name: string; online: boolean; done: number; xp: number; lesson?: ReturnType<typeof lessonById>; /** Works in the Studio, the free simulator. */ studio: boolean; step: number; since: number; lastSeen: number; help: boolean }
 
 /** A roster entry (already checked in src/firebase.ts), with what the dashboard shows. */
 function toRow(s: Student, now: number): Row {
   const lesson = s.lesson ? lessonById(s.lesson) : undefined
   const help = s.online && !!lesson && s.step < lesson.steps.length && s.stepSince > 0 && now - s.stepSince > HELP_AFTER
-  return { ...s, done: LESSONS.filter(l => s.done.includes(l.id)).length, lesson, since: s.stepSince, help }
+  return { ...s, done: LESSONS.filter(l => s.done.includes(l.id)).length, lesson, studio: s.lesson === STUDIO, since: s.stepSince, help }
 }
 
 const minutes = (ms: number) => Math.max(0, Math.floor(ms / 60_000))
@@ -355,6 +354,7 @@ function Dashboard({ session }: { session: Session }) {
   }
   const where = (r: Row) => {
     if (!r.online) return r.lastSeen > 0 ? fill(t('Offline, seen {time}'), { time: seen(now - r.lastSeen) }) : t('Offline')
+    if (r.studio) return <><b>{t('Studio')}</b><span>{t('Works on an own set')}</span></>
     if (!r.lesson) return t('Not in a lesson')
     return <><b>{t(r.lesson.title)}</b><span>{r.step >= r.lesson.steps.length ? t('Lesson finished') : fill(t('Step {n} of {m}'), { n: r.step + 1, m: r.lesson.steps.length })}</span></>
   }
@@ -422,7 +422,7 @@ function Dashboard({ session }: { session: Session }) {
             </thead>
             <tbody>
               {rows.map(r => {
-                const canWatch = r.online && !!r.lesson
+                const canWatch = r.online && (!!r.lesson || r.studio)
                 return (
                   <tr key={r.id} className={r.help ? 'help' : r.online ? '' : 'off'}>
                     <td>

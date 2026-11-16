@@ -11,7 +11,7 @@ import {
   connectDatabaseEmulator, get, getDatabase, onChildAdded, onDisconnect, onValue, push, ref, remove, serverTimestamp, set,
   update, type DataSnapshot, type Unsubscribe,
 } from 'firebase/database'
-import { ClassError, EMULATOR, setSession, store, type Account, type ClassInfo, type Cursor, type Live, type Session, type Student } from './classroom.ts'
+import { ClassError, EMULATOR, setSession, store, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
 import { coalesce, type Action, type DawState } from './daw/model.ts'
 import { getProgress } from './progress.ts'
 
@@ -157,6 +157,28 @@ function listClasses() {
 let listed: string[] = []
 const showList = () => store.setClasses(listed.map(id => metas.get(id)).filter(c => !!c).sort((a, b) => b.created - a.created))
 
+// ---- a teacher's saved sets (Studio). Rules: teachers/{uid}/sets, slots s0..s19. ----
+const SET_SLOTS = 20
+const setsRef = () => { if (!isTeacher()) throw new ClassError('auth'); return `teachers/${auth.currentUser!.uid}/sets` }
+export async function listSets(): Promise<SavedSet[]> {
+  const v: Record<string, { name?: unknown; json?: unknown; at?: unknown }> = (await acked(get(r(setsRef())))).val() ?? {}
+  return Object.entries(v).map(([id, x]) => ({ id, name: String(x.name ?? ''), json: String(x.json ?? ''), at: Number(x.at) || 0 })).sort((a, b) => b.at - a.at)
+}
+/** Save into `id`, or into a free slot. Rejects with 'size' (set too large) or 'full' (every slot is taken). Returns the slot. */
+export async function saveSet(id: string | null, name: string, json: string): Promise<string> {
+  const path = setsRef()
+  if (json.length > MAX_JSON) throw new ClassError('size')
+  let slot = id
+  if (!slot) {
+    const used = Object.keys((await acked(get(r(path)))).val() ?? {})
+    slot = Array.from({ length: SET_SLOTS }, (_, i) => `s${i}`).find(s => !used.includes(s)) ?? null
+    if (!slot) throw new ClassError('full')
+  }
+  await acked(set(r(`${path}/${slot}`), { name: clean(name).slice(0, 60) || 'Untitled', json, at: serverTimestamp() }))
+  return slot
+}
+export async function deleteSet(id: string) { await acked(remove(r(`${setsRef()}/${id}`))) }
+
 // ---- class actions ----
 export async function createClass(name: string, teacher: string) {
   if (!isTeacher()) throw new ClassError('auth')
@@ -242,6 +264,7 @@ export async function deleteAccount() {
     const meta = (await acked(get(r(`classes/${id}/meta`)))).val()
     await deleteClass(u.uid, id, meta?.owner === u.uid ? String(meta.code) : null)
   }
+  await acked(remove(r(`teachers/${u.uid}/sets`)))
   try { await deleteUser(u) } catch (x) {
     throw (x as { code?: string })?.code === 'auth/requires-recent-login' ? new ClassError('recent') : authError(x)
   }

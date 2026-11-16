@@ -46,6 +46,18 @@
           // Index of the teacher's own classes: only classes that this uid owns after the write.
           "$classId": { ".validate": "newData.val() == true && newData.parent().parent().parent().parent().child('classes').child($classId).child('meta/owner').val() == $uid" }
         },
+        // Sets a teacher saved from the Studio: the simulator's state as JSON. Twenty slots of up to 200 000 characters
+        // bound what one account can store (4 MB). Teacher accounts only: an anonymous student has no sets.
+        "sets": {
+          ".validate": "newData.hasChildren()",
+          "$slot": {
+            ".validate": "$slot.matches(/^s([0-9]|1[0-9])$/) && newData.hasChildren(['name', 'json', 'at']) && auth.token.firebase.sign_in_provider != 'anonymous' && auth.token.email_verified == true",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
+            "json": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 200000" },
+            "at": { ".validate": "newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
       }
     },

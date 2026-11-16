@@ -580,6 +580,30 @@ await test('a second teacher cannot read or write inside another teacher\'s clas
   await no(set(tB, `classes/${A}`, null))
 })
 
+// ================= saved sets (Studio)
+await test('saved sets: own account, teacher accounts only, 20 slots, bounded size', async () => {
+  const one = (o: Record<string, unknown> = {}) => ({ name: 'Warm-up', json: '{"tracks":[]}', at: SV, ...o })
+  await ok(set(tA, 'teachers/tA/sets/s0', one()))
+  await ok(set(tA, 'teachers/tA/sets/s19', one({ json: 'x'.repeat(200000) })))
+  await ok(get(tA, 'teachers/tA/sets'))
+  await ok(get(tA, `teachers/tA/classes/${A}`)) // the class index is still there
+  await no(get(tB, 'teachers/tA/sets/s0'))
+  await no(get(s1, 'teachers/tA/sets/s0'))
+  await no(set(tB, 'teachers/tA/sets/s1', one()))
+  await no(set(tA, 'teachers/tA/sets/s20', one())) // no slot beyond the twenty
+  await no(set(tA, 'teachers/tA/sets/mine', one()))
+  await no(set(tA, 'teachers/tA/sets/s1', one({ json: 'x'.repeat(200001) })))
+  await no(set(tA, 'teachers/tA/sets/s1', one({ name: '' })))
+  await no(set(tA, 'teachers/tA/sets/s1', one({ name: 'n'.repeat(61) })))
+  await no(set(tA, 'teachers/tA/sets/s1', one({ at: 5 }))) // the server sets the time
+  await no(set(tA, 'teachers/tA/sets/s1', one({ extra: 1 })))
+  await no(set(tA, 'teachers/tA/sets/s1', { name: 'No json', at: SV }))
+  // An anonymous student and an unverified address have no sets.
+  await no(set(s1, 'teachers/s1/sets/s0', one()))
+  await no(set(tUnverified, 'teachers/tU/sets/s0', one()))
+  await ok(set(tA, 'teachers/tA/sets/s0', null))
+})
+
 // ================= done
 await env.cleanup()
 console.log(`${cases} cases, ${assertions} rule assertions, ${failures.length} failed${failures.length ? ': ' + failures.join('; ') : ''}`)
