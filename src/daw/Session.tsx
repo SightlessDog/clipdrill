@@ -38,7 +38,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
         </div>
       ))}
       <div className="track master">
-        <div className="track-head"><span className="track-name">Master</span></div>
+        <div className="track-head"><span className="track-name">Main</span></div>
         <div className="slots">
           {Array.from({ length: SCENES }, (_, s) => {
             const live = state.playing && state.playingSlot.some(p => p === s) && state.playingSlot.every(p => p === s || p === null)
@@ -54,7 +54,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
         <div className="mixer master-mix">
           <div className="fader-wrap">
             <div className="strip" style={{ height: FADER_H }}><Meter engine={engine} t={-1} /></div>
-            <span className="mix-label">Master</span>
+            <span className="mix-label">Main</span>
           </div>
         </div>
       </div>

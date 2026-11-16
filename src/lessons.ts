@@ -32,12 +32,12 @@ const CORE: Module[] = [
         ],
       },
       {
-        id: 'launch', inLive: ["Open one of Live's demo sets from the Help menu.", "Launch single clips, then a whole scene from the Master track.", "Stop everything with the Stop All Clips button."], title: 'Launching clips', blurb: 'Clips, scenes, stop buttons.',
+        id: 'launch', inLive: ["Open one of Live's demo sets from the Help menu.", "Launch single clips, then a whole scene from the Main track.", "Stop everything with the Stop All Clips button."], title: 'Launching clips', blurb: 'Clips, scenes, stop buttons.',
         setup: rig([[0, 0, BEAT], [1, 0, BASS], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS]]),
         steps: [
           { text: 'Launch the Drums clip in slot 1. Click the ▶ on the left edge of the clip.', hint: 'Each clip has its own launch button. With the keyboard: arrow to the clip and press Enter.', check: s => s.playingSlot[0] === 0, at: () => [['launch-0-0', 'Click ▶']] },
           { why: "Loops on different tracks stay in sync on their own. That is the whole idea of Session View.", text: 'Launch the Bass clip in slot 1 too.', hint: 'Only one clip per track plays at a time. Different tracks play together.', check: s => s.playingSlot[1] === 0, at: () => [['launch-1-0', 'Click ▶']] },
-          { why: "A scene is a song section. Verse, chorus and drop are often just three scenes.", text: 'Launch Scene 2 from the Master column on the right.', hint: 'A scene is a horizontal row. Launching it starts every clip in that row at once.', check: (s, log) => used(log, 'scene') && s.playingSlot.every(p => p === 1), at: () => [['scene-1', 'Click']] },
+          { why: "A scene is a song section. Verse, chorus and drop are often just three scenes.", text: 'Launch Scene 2 from the Main column on the right.', hint: 'A scene is a horizontal row. Launching it starts every clip in that row at once.', check: (s, log) => used(log, 'scene') && s.playingSlot.every(p => p === 1), at: () => [['scene-1', 'Click']] },
           { text: 'Click Stop All Clips (■ under the scenes).', hint: 'It stops clips but leaves the transport running, like in Live.', check: (s, log) => used(log, 'stopAll') && s.playingSlot.every(p => p === null), at: () => [['stop-all', 'Click']] },
         ],
       },
@@ -130,7 +130,7 @@ const CORE: Module[] = [
         steps: [
           { why: "C is the root note here, the note the track is built on. A bass that keeps returning to the root sounds stable.", text: 'Draw C1 on steps 1 and 9.', hint: 'Rows are pitches. Find C1 on the keys at the left. Scroll up or down for other octaves.', check: s => sameSteps(steps(work(s, 1, 0), 36), [0, 8]), at: s => missing(s, 1, 0, 36, [0, 8]) },
           { why: "G is the fifth of C and A# belongs to C minor. Notes from the scale sound right over the root; other notes sound like mistakes.", text: 'Add G1 on step 7 and A#1 on step 13.', hint: 'G1 is 7 rows above C1. A#1 is 10 rows above.', check: s => steps(work(s, 1, 0), 43).includes(6) && steps(work(s, 1, 0), 46).includes(12), at: s => [...missing(s, 1, 0, 43, [6]), ...missing(s, 1, 0, 46, [12])] },
-          { text: 'Launch Scene 1 to hear drums and bass together.', hint: 'Scene buttons are in the Master column.', check: s => s.playingSlot[0] === 0 && s.playingSlot[1] === 0, at: () => [['scene-0', 'Click']] },
+          { text: 'Launch Scene 1 to hear drums and bass together.', hint: 'Scene buttons are in the Main column.', check: s => s.playingSlot[0] === 0 && s.playingSlot[1] === 0, at: () => [['scene-0', 'Click']] },
         ],
       },
       {
@@ -160,13 +160,13 @@ const CORE: Module[] = [
         id: 'mute-solo', inLive: ["Click a Track Activator (the numbered button) to mute a track.", "Click S to solo. Cmd-click S to solo several tracks."], title: 'Mute & solo', blurb: 'Focus on one part.',
         setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]),
         steps: [
-          { text: 'Launch Scene 1.', hint: 'Master column, first row.', check: s => s.playingSlot.every(p => p === 0), at: () => [['scene-0', 'Click']] },
+          { text: 'Launch Scene 1.', hint: 'Main column, first row.', check: s => s.playingSlot.every(p => p === 0), at: () => [['scene-0', 'Click']] },
           { why: "You cannot fix what you cannot hear. Solo a part to judge it, then judge it again in the full mix.", text: 'Solo the Bass track with its S button.', hint: 'Solo mutes everything else so you can hear one part.', check: s => s.tracks[1].solo, at: () => [['solo-1', 'Click']] },
           { text: 'Unsolo the Bass, then mute the Keys with the numbered Track Activator.', hint: 'In Live, the numbered yellow button is the mute switch.', check: s => !s.tracks[1].solo && s.tracks[2].mute, at: s => [s.tracks[1].solo ? ['solo-1', 'Click to unsolo'] : ['activator-2', 'Click to mute']] },
         ],
       },
       {
-        id: 'volume', inLive: ["Start with every fader down, then bring up the drums first.", "Add the bass, then the rest, and keep the Master meter below 0 dB.", "Double-click a fader to reset it to 0 dB."], title: 'Gain staging', blurb: 'Faders and balance.',
+        id: 'volume', inLive: ["Start with every fader down, then bring up the drums first.", "Add the bass, then the rest, and keep the Main meter below 0 dB.", "Double-click a fader to reset it to 0 dB."], title: 'Gain staging', blurb: 'Faders and balance.',
         setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]),
         steps: [
           { why: "Mixing is mostly turning things down. Each part needs its own level, and not everything can be loud.", text: 'Pull the Keys fader down to -10 dB or lower.', hint: 'Drag the fader, or click it and use the arrow keys.', check: s => s.tracks[2].volume <= -10, at: () => [['fader-2', 'Drag down']] },

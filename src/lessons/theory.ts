@@ -176,7 +176,7 @@ export const THEORY: Module[] = [
           },
           {
             text: 'Launch Scene 2 to hear your melody over a low C.',
-            hint: 'Scene buttons are in the Master column on the right.',
+            hint: 'Scene buttons are in the Main column on the right.',
             why: 'Over a C bass, C, D# and G sound at rest because they form the C minor chord. The other scale notes add tension that pulls back toward them. Listen for where your melody rests.',
             check: s => s.playingSlot[1] === 1 && s.playingSlot[2] === 1,
             at: () => [['scene-1', 'Click']],
@@ -214,7 +214,7 @@ export const THEORY: Module[] = [
           },
           {
             text: 'Launch Scene 1 to hear drums, bass and chords together.',
-            hint: 'Scene buttons are in the Master column on the right.',
+            hint: 'Scene buttons are in the Main column on the right.',
             why: 'Judge a bassline with the drums playing. On its own, any bassline sounds fine. A clash with the kick only shows when both play.',
             check: s => s.playingSlot.every(p => p === 0),
             at: () => [['scene-0', 'Click']],
