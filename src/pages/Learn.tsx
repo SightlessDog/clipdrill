@@ -1,14 +1,14 @@
 import { LESSONS, MODULES } from '../lessons.ts'
 import { level, useProgress } from '../progress.ts'
 import { useT } from '../i18n/useT.ts'
-import { useClass, useSession } from '../classroom.ts'
+import { useClass, usePlan, useSession } from '../classroom.ts'
 
 export function CourseGrid({ compact = false }: { compact?: boolean }) {
   const p = useProgress()
   const t = useT()
   const nextId = LESSONS.find(l => !p.done.includes(l.id))?.id
   const session = useSession(), { lost } = useClass()
-  const inClass = !!session && !lost
+  const inClass = !!session && !lost, plan = usePlan()
   return (
     <div className={`seq ${compact ? 'compact' : ''}`}>
       {MODULES.map(m => (
@@ -21,7 +21,7 @@ export function CourseGrid({ compact = false }: { compact?: boolean }) {
           <div className="seq-pads">
             {m.lessons.map(l => {
               const done = p.done.includes(l.id)
-              const locked = !m.free && !p.plan && !inClass
+              const locked = !m.free && !plan && !inClass
               return (
                 <a key={l.id} href={`#/lesson/${l.id}`} className={`seq-pad ${done ? 'done' : ''} ${l.id === nextId ? 'next' : ''} ${locked ? 'locked' : ''}`}>
                   <span className="pad-led" aria-hidden />

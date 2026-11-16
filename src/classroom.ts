@@ -1,6 +1,7 @@
 // Classroom state for the pages. No Firebase import here: the SDK lives in src/firebase.ts and loads only when this
 // browser is in a class, or the person opens #/teach or #/join. Marketing pages and solo lessons never download it.
 import { useSyncExternalStore } from 'react'
+import { useProgress } from './progress.ts'
 import type { Action, DawState } from './daw/model.ts'
 
 /**
@@ -16,6 +17,8 @@ export interface ClassStatus { connected: boolean; roster: Student[]; watched: b
 export interface Account { uid: string; email: string | null; anonymous: boolean; verified: boolean; name: string | null }
 /** `link`: state of an e-mail sign-in link opened in this browser ('busy', 'ask' for the e-mail, or a ClassError reason). */
 export interface AuthState { ready: boolean; user: Account | null; link: string | null; /** The Firebase part did not load (offline, blocked). */ failed: boolean }
+/** A paid plan, as the server stores it (functions/src/plan.ts). */
+export type PlanId = 'monthly' | 'annual' | 'lifetime'
 /** What the dashboard and the live view get as "lesson" while a student works in the Studio (the free simulator). */
 export const STUDIO = 'studio'
 /** A set a teacher saved from the Studio: the simulator's state as JSON. */
@@ -53,9 +56,26 @@ const lastLive = new Map<string, Live | 'hidden'>() // a view that opens later s
 const emit = () => subs.forEach(f => f())
 const sub = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 
+const PLAN_KEY = 'clipdrill:plan', ACCOUNT_KEY = 'clipdrill:account'
+const read = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+/** An account signed in here before: its plan must be asked from the server, so the Firebase part loads. */
+const hasAccount = () => read(ACCOUNT_KEY) === '1'
+// The remembered plan counts only with a remembered account: then the server is asked, and its answer replaces this.
+let plan: PlanId | null = hasAccount() ? (['monthly', 'annual', 'lifetime'] as const).find(p => p === read(PLAN_KEY)) ?? null : null
 export const useSession = () => useSyncExternalStore(sub, () => session)
 export const useClass = () => useSyncExternalStore(sub, () => status)
 export const useAccount = () => useSyncExternalStore(sub, () => auth)
+/**
+ * The plan this person has paid for, or null. The server is the only source (users/{uid}/plan, written by the Stripe
+ * webhook). The last answer is kept in this browser so that a paying learner does not see the paywall for a moment
+ * on every page load; the server's answer replaces it as soon as it arrives.
+ * A dev server or an emulator build also takes the plan stored with the progress: the tests unlock lessons that way.
+ */
+export const usePlan = (): PlanId | null => {
+  const server = useSyncExternalStore(sub, () => plan)
+  const local = useProgress().plan
+  return server ?? (import.meta.env.DEV || EMULATOR ? local : null)
+}
 /** The signed-in teacher's classes, newest first. null until loaded. */
 export const useClasses = () => useSyncExternalStore(sub, () => classes)
 export function onLive(f: (from: string, l: LiveFrame) => void) {
@@ -75,6 +95,15 @@ export const store = {
   resetStatus(p: Partial<ClassStatus> = {}) { status = { ...IDLE, ...p }; emit() },
   setAuth(p: Partial<AuthState>) { auth = { ...auth, ...p }; emit() },
   setClasses(c: ClassInfo[] | null) { classes = c; emit() },
+  /** `signedIn`: an account (not an anonymous student) is signed in in this browser. */
+  setPlan(p: PlanId | null, signedIn: boolean) {
+    plan = p
+    try {
+      p ? localStorage.setItem(PLAN_KEY, p) : localStorage.removeItem(PLAN_KEY)
+      signedIn ? localStorage.setItem(ACCOUNT_KEY, '1') : localStorage.removeItem(ACCOUNT_KEY)
+    } catch { /* private mode */ }
+    emit()
+  },
   setOffset(ms: number) { offset = ms },
   onSession: (f: () => void) => (sessionSubs.add(f), () => void sessionSubs.delete(f)),
   live(from: string, l: LiveFrame) { if (l) lastLive.set(from, l); else lastLive.delete(from); liveSubs.forEach(f => f(from, l)) },
@@ -116,7 +145,7 @@ const later = (f: (m: Net) => void) => { if (net || (CONFIGURED && wanted())) st
 const q = new URLSearchParams(location.search)
 const emailLink = q.get('mode') === 'signIn' && q.has('oobCode')
 if (emailLink) history.replaceState(null, '', location.search + '#/teach')
-const wanted = () => !!session || emailLink || /^#\/(teach|join|class)(\/|$)/.test(location.hash)
+const wanted = () => !!session || emailLink || hasAccount() || /^#\/(teach|join|class|account)(\/|$)/.test(location.hash)
 if (CONFIGURED && wanted()) start().catch(() => {})
 addEventListener('hashchange', () => { if (CONFIGURED && wanted()) start().catch(() => {}) })
 
@@ -137,6 +166,10 @@ export const deleteAccount = async () => (await start()).deleteAccount()
 export const listSets = async () => (await start()).listSets()
 export const saveSet = async (id: string | null, name: string, json: string) => (await start()).saveSet(id, name, json)
 export const deleteSet = async (id: string) => (await start()).deleteSet(id)
+/** Address of Stripe's payment page for a plan. Rejects with a ClassError: 'auth' | 'network' | 'exists' | 'config'. */
+export const checkout = async (p: PlanId) => (await start()).checkout(p)
+/** Address of Stripe's customer portal: invoices, card, cancel. */
+export const billingPortal = async () => (await start()).billingPortal()
 /** Teacher: make one of their classes the active one. */
 export const openClass = (c: ClassInfo) => setSession({ role: 'teacher', uid: auth.user?.uid ?? '', classId: c.id, code: c.code, className: c.name, teacher: c.teacher, name: c.teacher })
 /**

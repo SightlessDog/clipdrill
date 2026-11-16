@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useSyncExternalStore } from 'react'
+import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 // Fonts are served from our own origin: no request to Google Fonts (GDPR).
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
@@ -16,12 +16,13 @@ import { Teach } from './pages/Teach.tsx'
 import { Join } from './pages/Join.tsx'
 import { Demo } from './pages/Demo.tsx'
 import { Studio } from './pages/Studio.tsx'
+import { AFTER_SIGN_IN, Account } from './pages/Account.tsx'
 import { level, useProgress } from './progress.ts'
 import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
 import { useT } from './i18n/useT.ts'
 import { update } from './progress.ts'
-import { EMULATOR, useClass, useSession } from './classroom.ts'
+import { EMULATOR, useAccount, useClass, usePlan, useSession } from './classroom.ts'
 
 const useHash = () =>
   useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
@@ -43,6 +44,7 @@ function Nav({ path }: { path: string }) {
   const session = useSession()
   const cls = useClass()
   const teaching = session?.role === 'teacher'
+  const plan = usePlan()
   const followCta = session?.role === 'student' && cls.presenting && path !== '/class/live'
   return (
     <nav className="nav">
@@ -65,7 +67,7 @@ function Nav({ path }: { path: string }) {
             <span className="xp-n">{p.xp} XP</span>
           </a>
         )}
-        {p.plan && <span className="pro-badge">PRO</span>}
+        {plan && <a className="pro-badge" href="#/account" title={t('Your account')}>PRO</a>}
         {session && !followCta && (
           <a href={teaching ? '#/teach' : '#/learn'} className="class-chip" title={session.className}>
             <span className="class-chip-k">{t(teaching ? 'TEACHING' : 'CLASS')}</span>
@@ -87,7 +89,7 @@ function Footer() {
       <div className="footer-mark">clipdrill</div>
       <div className="footer-cols">
         <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href={`#/lesson/${LESSONS[0].id}`}>{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
-        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="mailto:hello@example.com">{t('Contact')}</a></div>
+        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="#/account">{t('Account and cancellation')}</a><a href="mailto:hello@example.com">{t('Contact')}</a></div>
         <p className="footer-legal">{t('Clipdrill is an independent learning tool and is not affiliated with, sponsored or endorsed by Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.')}</p>
       </div>
     </footer>
@@ -99,6 +101,15 @@ function App() {
   const { lang } = useProgress()
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   useEffect(() => { if (!path.startsWith('/lesson/')) scrollTo(0, 0) }, [path])
+  // A page sent the visitor to sign in (the pricing page before a purchase): go back there once the account is in.
+  const acct = useAccount(), plan = usePlan(), t = useT()
+  useEffect(() => {
+    if (!acct.user || acct.user.anonymous) return
+    try { const to = localStorage.getItem(AFTER_SIGN_IN); if (to) { localStorage.removeItem(AFTER_SIGN_IN); location.hash = to } } catch { /* private mode */ }
+  }, [acct.user])
+  // Back from Stripe's payment page (?paid=1): the webhook unlocks the lessons a few seconds later.
+  const [paid, setPaid] = useState(() => new URLSearchParams(location.search).has('paid'))
+  useEffect(() => { if (paid) history.replaceState(null, '', location.pathname + location.hash) }, [paid])
   const [, route, arg, arg2] = path.split('/')
   // Full-height pages with a simulator: no footer, no page scroll.
   const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' && import.meta.env.DEV ? <Demo /> : route === 'studio' ? <Studio /> : null
@@ -108,12 +119,14 @@ function App() {
     route === 'join' ? <Join code={arg ?? ''} /> :
     route === 'lesson' ? <LessonPage key={arg} id={arg} /> :
     route === 'pricing' ? <PricingPage /> :
+    route === 'account' ? <Account /> :
     route === 'certificate' ? <Certificate /> :
     <Landing />)
   const isLesson = route === 'lesson' || !!live
   return (
     <>
       <Nav path={path} />
+      {paid && <div className="paid-note" role="status">{plan ? t('Payment received. Thank you! Every lesson is unlocked.') : t('Payment received. Thank you! Your lessons unlock in a few seconds.')} <button className="link-btn" onClick={() => setPaid(false)}>{t('Close')}</button></div>}
       <main className={isLesson ? 'main-lesson' : ''}>{page}</main>
       {!isLesson && <Footer />}
       {EMULATOR && <div className="emulator-mark" role="note">EMULATOR</div>}

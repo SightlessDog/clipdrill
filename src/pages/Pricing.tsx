@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { update, useProgress, type Plan } from '../progress.ts'
+import { ClassError, checkout, useAccount, usePlan, type PlanId } from '../classroom.ts'
+import { AFTER_SIGN_IN } from './Account.tsx'
 import { LESSONS, MODULES } from '../lessons.ts'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
@@ -7,18 +8,37 @@ import { useT } from '../i18n/useT.ts'
 const DRILLS = LESSONS.reduce((n, l) => n + l.steps.length, 0)
 const FREE = MODULES.filter(m => m.free).flatMap(m => m.lessons)
 
-const PLANS: { id: Plan; name: string; price: string; per: string; note: string; tag?: string; color: string }[] = [
-  { id: 'monthly', name: 'Monthly', price: '$19.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)' },
-  { id: 'annual', name: 'Annual', price: '$59.99', per: '/ year', note: 'Just $4.99 a month, billed yearly.', tag: 'Most popular · save 75%', color: 'var(--signal)' },
-  { id: 'lifetime', name: 'Lifetime', price: '$199', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
+// The prices shown here must be the prices of the Stripe price ids in functions/.env.<project> (docs/stripe-setup.md).
+const PLANS: { id: PlanId; name: string; price: string; per: string; note: string; tag?: string; color: string }[] = [
+  { id: 'monthly', name: 'Monthly', price: '€19.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)' },
+  { id: 'annual', name: 'Annual', price: '€59.99', per: '/ year', note: 'About €5 a month, billed yearly.', tag: 'Most popular · save 75%', color: 'var(--signal)' },
+  { id: 'lifetime', name: 'Lifetime', price: '€199', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
 ]
+
+/** Payments are switched on by the build (VITE_BILLING=1) once Stripe is set up: until then nobody can start a purchase that cannot finish. */
+const SELLING = import.meta.env.VITE_BILLING === '1' || import.meta.env.DEV
 
 const INCLUDED = ['All {n} lessons and {d} drills', 'Every new module we ship', 'Certificate of completion', 'Replay any lesson, any time']
 
 export function PricingCards() {
-  const { plan } = useProgress()
+  const plan = usePlan(), acct = useAccount()
   const t = useT()
-  const [checkout, setCheckout] = useState<Plan | null>(null)
+  const [busy, setBusy] = useState<PlanId | null>(null)
+  const [err, setErr] = useState('')
+  // Stripe hosts the payment page. A plan belongs to an account, so the buyer signs in first and comes back here.
+  const buy = async (id: PlanId) => {
+    if (!acct.user || acct.user.anonymous) {
+      try { localStorage.setItem(AFTER_SIGN_IN, '#/pricing') } catch { /* private mode */ }
+      location.hash = '#/account'
+      return
+    }
+    setBusy(id); setErr('')
+    try { location.assign(await checkout(id)) } catch (e) {
+      const why = e instanceof ClassError ? e.message : ''
+      setErr(why === 'exists' ? t('You have a plan already. Open your account to change it.') : why === 'network' ? t('No connection to the server. Try again.') : t('The payment page could not be opened. Try again in a moment.'))
+      setBusy(null)
+    }
+  }
   return (
     <>
       <div className="carts">
@@ -33,47 +53,18 @@ export function PricingCards() {
             <ul>{INCLUDED.map(i => <li key={i}>{fill(t(i), { n: LESSONS.length, d: DRILLS })}</li>)}</ul>
             {plan === p.id
               ? <span className="btn btn-ghost cart-cta" aria-disabled>{t('Your plan')}</span>
-              : <button className={`btn cart-cta ${p.tag ? 'btn-signal' : 'btn-ink'}`} onClick={() => setCheckout(p.id)}>{t('Upgrade')}</button>}
+              : <button className={`btn cart-cta ${p.tag ? 'btn-signal' : 'btn-ink'}`} disabled={busy !== null || !!plan || !SELLING} onClick={() => buy(p.id)}>{!SELLING ? t('Available soon') : busy === p.id ? t('Opening the payment page…') : t('Upgrade')}</button>}
           </article>
         ))}
       </div>
       <div className="assure">
         <span><b>{t('100% refund')}</b> {t('if you are unhappy for any reason.')}</span>
-        <span><b>{t('Cancel')}</b> {t('from your profile in two clicks.')}</span>
+        <span><b>{t('Cancel')}</b> {t('from your account in two clicks.')}</span>
         <span><b>{t('Teachers:')}</b> {t('free access for your students.')} <a href="mailto:hello@example.com">{t('Email us')}</a>.</span>
       </div>
-      {checkout && <Checkout plan={checkout} onClose={() => setCheckout(null)} />}
+      {err && <p className="cls-err" role="alert">{err}</p>}
+      <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. Subscriptions renew by themselves until you cancel in your account.')} <a href="#/account">{t('Your account')}</a></p>
     </>
-  )
-}
-
-// ponytail: simulated checkout. Replace with Stripe Checkout + a webhook that sets the plan server-side.
-function Checkout({ plan, onClose }: { plan: Plan; onClose: () => void }) {
-  const p = PLANS.find(x => x.id === plan)!
-  const [done, setDone] = useState(false)
-  const t = useT()
-  return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal aria-label="Checkout" onClick={e => e.stopPropagation()}>
-        {done ? (
-          <>
-            <h3>{t("You are Pro now.")}</h3>
-            <p>{t("Every lesson is unlocked.")}</p>
-            <a className="btn btn-signal" href="#/learn" onClick={onClose}>{t('Open the course')} →</a>
-          </>
-        ) : (
-          <>
-            <span className="tag">{t("DEMO CHECKOUT")}</span>
-            <h3>{t(p.name)} · {p.price} {t(p.per)}</h3>
-            <p>{t("Payments are not connected in this build. In production this button opens Stripe Checkout. Click below to simulate a successful payment.")}</p>
-            <div className="modal-actions">
-              <button className="btn btn-signal" autoFocus onClick={() => { update(x => ({ ...x, plan })); setDone(true) }}>{t('Simulate payment')}</button>
-              <button className="btn btn-ghost" onClick={onClose}>{t('Close')}</button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
   )
 }
 

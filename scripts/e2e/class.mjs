@@ -343,6 +343,28 @@ async function run() {
   ok('a saved set can start a presentation', await heads(T) === 5)
   await T.goto(base + '#/teach')
 
+  // ---- paid plan: only the record the server wrote counts; the browser cannot write it ----
+  const payer = (await sessionOf(T)).uid
+  const planPut = v => fetch(`${DB}/users/${payer}/plan.json?ns=${NS}`, { method: v ? 'PUT' : 'DELETE', headers: admin, body: v ? JSON.stringify(v) : undefined })
+  ok('no plan: no PRO badge', await T.locator('.pro-badge').count() === 0)
+  await planPut({ plan: 'annual', sub: 'sub_test' })
+  ok('the server gives a plan: PRO badge without a reload', await has(T, '.pro-badge', 10000))
+  await T.goto(base + '#/account')
+  ok('account page shows the plan and the way to cancel', await text(T, /You are Pro/) && await text(T, /Annual/) && await text(T, /Manage or cancel subscription/))
+  await shot(T, 'account-pro')
+  // That a browser cannot write users/{uid}/plan is proved in firebase/rules.test.ts.
+  await planPut(null)
+  ok('the server takes the plan away: free plan again', await text(T, /You are on the free plan/) && await T.locator('.pro-badge').count() === 0)
+  await T.goto(base + '#/pricing')
+  ok('prices are shown in euro with the VAT note', await text(T, /€59\.99/) && await text(T, /Prices include VAT/))
+  await T.click('.cart.hot .cart-cta')
+  ok('payment service not reachable: a message, not a dead button', await has(T, '.cls-err', 15000))
+  const BUY = await person('guest, wants to buy')
+  await BUY.goto(base + '#/pricing'); await BUY.click('.cart.hot .cart-cta')
+  ok('a visitor without an account is sent to sign in first', await until(BUY, () => location.hash === '#/account') && await has(BUY, 'input[type=email]', 10000))
+  await BUY.context().close()
+  await T.goto(base + '#/teach')
+
   // ---- present ----
   await S.goto(base + '#/class/live')
   ok('student sees "not presenting"', await until(S, () => /not presenting/.test(document.querySelector('.live-wait')?.textContent ?? '')))

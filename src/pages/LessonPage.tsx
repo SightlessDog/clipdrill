@@ -10,7 +10,7 @@ import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
 import { useT } from '../i18n/useT.ts'
 import { hasVoice, speak, stopSpeaking, voiceCount } from '../vo.ts'
-import { onAct, reportProgress, useClass, useSession } from '../classroom.ts'
+import { onAct, reportProgress, useClass, usePlan, useSession } from '../classroom.ts'
 import { useBroadcast } from './Live.tsx'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -42,10 +42,10 @@ export function LessonPage({ id }: { id: string }) {
   const lesson = lessonById(id)
   const progress = useProgress()
   const t = useT()
-  const session = useSession(), { lost } = useClass()
+  const session = useSession(), { lost } = useClass(), plan = usePlan()
   const inClass = !!session && !lost // ponytail: class members get every lesson; tie this to a paid teacher plan when billing exists
   if (!lesson) return <div className="page-pad"><h1>{t('Lesson not found')}</h1><a href="#/learn">{t('Back to the course')}</a></div>
-  const locked = !lesson.module.free && !progress.plan && !inClass
+  const locked = !lesson.module.free && !plan && !inClass
   return locked ? <Locked title={t(lesson.title)} module={t(lesson.module.title)} /> : <Player id={id} />
 }
 

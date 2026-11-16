@@ -11,7 +11,8 @@ import {
   connectDatabaseEmulator, get, getDatabase, onChildAdded, onDisconnect, onValue, push, ref, remove, serverTimestamp, set,
   update, type DataSnapshot, type Unsubscribe,
 } from 'firebase/database'
-import { ClassError, EMULATOR, setSession, store, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
+import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions'
+import { ClassError, EMULATOR, setSession, store, type PlanId, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
 import { coalesce, type Action, type DawState } from './daw/model.ts'
 import { getProgress } from './progress.ts'
 
@@ -27,9 +28,11 @@ if (!emulate && env.VITE_APPCHECK_SITE_KEY) initializeAppCheck(app, { provider: 
 // and apis.google.com at page load. Google is contacted only when the teacher clicks "Sign in with Google".
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
 const db = getDatabase(app)
+const fns = getFunctions(app, 'europe-west1')
 if (emulate) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
   connectDatabaseEmulator(db, '127.0.0.1', 9000)
+  connectFunctionsEmulator(fns, '127.0.0.1', 5001)
 }
 
 // ---- helpers ----
@@ -156,6 +159,32 @@ function listClasses() {
 }
 let listed: string[] = []
 const showList = () => store.setClasses(listed.map(id => metas.get(id)).filter(c => !!c).sort((a, b) => b.created - a.created))
+
+// ---- paid plan. The server writes users/{uid}/plan (functions/src/billing.ts); this browser only reads it. ----
+let stopPlan: Unsubscribe | null = null
+function watchPlan() {
+  stopPlan?.(); stopPlan = null
+  const u = auth.currentUser
+  if (!u || u.isAnonymous) return store.setPlan(null, false)
+  stopPlan = onValue(r(`users/${u.uid}/plan`), s => {
+    const p = s.val()?.plan
+    store.setPlan(p === 'monthly' || p === 'annual' || p === 'lifetime' ? p : null, true)
+  }, quiet)
+}
+async function call(name: string, data: unknown): Promise<string> {
+  if (!isTeacher()) throw new ClassError('auth')
+  try {
+    return (await httpsCallable<unknown, { url: string }>(fns, name)(data)).data.url
+  } catch (e) {
+    const code = String((e as { code?: string })?.code ?? '')
+    console.warn('billing:', code)
+    throw new ClassError(code === 'functions/already-exists' ? 'exists' : code === 'functions/unauthenticated' ? 'auth' : code === 'functions/unavailable' || code === 'functions/deadline-exceeded' ? 'network' : 'config')
+  }
+}
+/** Address of Stripe's payment page for a plan. */
+export const checkout = (plan: PlanId) => call('createCheckout', { plan })
+/** Address of Stripe's customer portal. */
+export const billingPortal = () => call('billingPortal', {})
 
 // ---- a teacher's saved sets (Studio). Rules: teachers/{uid}/sets, slots s0..s19. ----
 const SET_SLOTS = 20
@@ -626,6 +655,7 @@ export function sendActions(id: string, a: Action[]) {
 onAuthStateChanged(auth, u => {
   authReady = true
   store.setAuth({ ready: true, user: account(u) })
+  watchPlan()
   listClasses()
   reconcile()
 })

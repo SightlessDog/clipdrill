@@ -604,6 +604,23 @@ await test('saved sets: own account, teacher accounts only, 20 slots, bounded si
   await ok(set(tA, 'teachers/tA/sets/s0', null))
 })
 
+// ================= paid plans
+await test('plan: the owner reads it, nobody writes it', async () => {
+  await admin((db) => db.ref('users/tA').set({ plan: { plan: 'annual', sub: 'sub_1' }, customer: 'cus_1' }))
+  await ok(get(tA, 'users/tA/plan'))
+  await ok(get(tA, 'users/tA'))
+  await no(get(tB, 'users/tA/plan'))
+  await no(get(s1, 'users/tA'))
+  await no(get(nobody, 'users/tA/plan'))
+  await no(get(tA, 'users'))
+  await no(set(tA, 'users/tA/plan', { plan: 'lifetime' }))
+  await no(set(tA, 'users/tA/plan/plan', 'lifetime'))
+  await no(set(tA, 'users/tA', null))
+  await no(update(tA, { 'users/tA/plan': { plan: 'lifetime' }, [`teachers/tA/classes/${A}`]: true })) // not inside a multi-path update either
+  await no(set(s1, 'users/s1/plan', { plan: 'lifetime' }))
+  await no(set(tB, 'users/tB/customer', 'cus_x'))
+})
+
 // ================= done
 await env.cleanup()
 console.log(`${cases} cases, ${assertions} rule assertions, ${failures.length} failed${failures.length ? ': ' + failures.join('; ') : ''}`)

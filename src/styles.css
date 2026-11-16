@@ -803,3 +803,13 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .demo-sections li { flex-basis: 0; display: flex; justify-content: space-between; align-items: baseline; padding: 8px 10px; border: 1.5px solid var(--ink); border-radius: 8px; font-weight: 700; font-size: 14px; }
 .demo-sections li.now { background: var(--amber); }
 .demo-sections small, .demo-pos { font: 600 11px/1 var(--mono); color: var(--ink-2); }
+
+/* ---------- Account, payment notes ---------- */
+.account { padding-top: 56px; padding-bottom: 96px; }
+.account-card { max-width: 620px; background: #fffdf8; border: 2px solid var(--ink); border-radius: 14px; padding: 24px; box-shadow: 6px 6px 0 var(--ink); display: grid; gap: 12px; }
+.account-card p { margin: 0; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.cart-legal { margin: 16px 0 0; font-size: 13px; color: var(--ink-2); }
+.paid-note { padding: 12px clamp(16px, 4vw, 56px); background: var(--led); color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--ink); }
+.paid-note .link-btn { color: var(--ink); margin-left: 12px; }
+a.pro-badge { text-decoration: none; }

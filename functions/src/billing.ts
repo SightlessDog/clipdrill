@@ -1,0 +1,137 @@
+// Payments with Stripe Checkout. The browser never decides who has paid: the webhook writes users/{uid}/plan,
+// which only this code can write (database.rules.json) and only the owner can read.
+//
+// Setup (docs/stripe-setup.md): secrets STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET, and the price ids below in
+// functions/.env.<project>. Card data never reaches this code: Stripe hosts the payment page and the customer portal.
+import { getDatabase } from 'firebase-admin/database'
+import { logger } from 'firebase-functions'
+import { defineSecret, defineString } from 'firebase-functions/params'
+import * as v1 from 'firebase-functions/v1'
+import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https'
+import Stripe from 'stripe'
+import { isPlan, next, type Change, type PlanId, type Stored } from './plan.ts'
+
+const region = 'europe-west1'
+const KEY = defineSecret('STRIPE_SECRET_KEY')
+const HOOK = defineSecret('STRIPE_WEBHOOK_SECRET')
+const PRICE: Record<PlanId, ReturnType<typeof defineString>> = {
+  monthly: defineString('STRIPE_PRICE_MONTHLY'),
+  annual: defineString('STRIPE_PRICE_ANNUAL'),
+  lifetime: defineString('STRIPE_PRICE_LIFETIME'),
+}
+/** Where Stripe sends the buyer back to. No slash at the end. */
+const SITE = defineString('SITE_URL', { default: 'https://clipdrill-e36a2.web.app' })
+/** '1' once Stripe Tax is set up in the Stripe account: Checkout then works out the VAT. */
+const TAX = defineString('STRIPE_TAX', { default: '0' })
+
+const stripe = () => new Stripe(KEY.value())
+const user = (uid: string) => getDatabase().ref(`users/${uid}`)
+
+/** A signed-in person with a confirmed e-mail address: Google or e-mail link, never an anonymous class student. */
+function buyer(req: CallableRequest): { uid: string; email: string } {
+  const t = req.auth?.token
+  if (!req.auth || !t?.email || t.email_verified !== true || t.firebase?.sign_in_provider === 'anonymous') throw new HttpsError('unauthenticated', 'sign-in')
+  return { uid: req.auth.uid, email: t.email }
+}
+
+/** The Stripe customer of a user, created on the first purchase. */
+async function customerOf(uid: string, email: string): Promise<string> {
+  const known = (await user(uid).child('customer').get()).val()
+  if (typeof known === 'string') return known
+  const c = await stripe().customers.create({ email, metadata: { uid } })
+  await user(uid).child('customer').set(c.id)
+  return c.id
+}
+
+/** Start a purchase: returns the address of Stripe's payment page for one plan. */
+export const createCheckout = onCall({ region, secrets: [KEY] }, async (req) => {
+  const { uid, email } = buyer(req)
+  const plan: unknown = req.data?.plan
+  if (!isPlan(plan)) throw new HttpsError('invalid-argument', 'plan')
+  const cur: Stored | null = (await user(uid).child('plan').get()).val()
+  // No second purchase next to a running one. A subscriber who wants another plan changes it in the customer portal.
+  if (cur) throw new HttpsError('already-exists', 'plan')
+  const tax = TAX.value() === '1'
+  const meta = { uid, plan }
+  const session = await stripe().checkout.sessions.create({
+    mode: plan === 'lifetime' ? 'payment' : 'subscription',
+    customer: await customerOf(uid, email),
+    client_reference_id: uid,
+    line_items: [{ price: PRICE[plan].value(), quantity: 1 }],
+    metadata: meta,
+    ...(plan === 'lifetime' ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: meta } }),
+    allow_promotion_codes: true,
+    ...(tax ? { automatic_tax: { enabled: true }, customer_update: { address: 'auto' as const } } : {}),
+    success_url: `${SITE.value()}/?paid=1#/learn`,
+    cancel_url: `${SITE.value()}/#/pricing`,
+  })
+  if (!session.url) throw new HttpsError('internal', 'no-url')
+  return { url: session.url }
+})
+
+/** Stripe's customer portal: change the card, see invoices, cancel the subscription. */
+export const billingPortal = onCall({ region, secrets: [KEY] }, async (req) => {
+  const { uid } = buyer(req)
+  const customer = (await user(uid).child('customer').get()).val()
+  if (typeof customer !== 'string') throw new HttpsError('not-found', 'customer')
+  const session = await stripe().billingPortal.sessions.create({ customer, return_url: `${SITE.value()}/#/account` })
+  return { url: session.url }
+})
+
+/** Apply one change to a user's plan. A transaction: two webhook deliveries at once cannot overwrite each other. */
+async function apply(uid: string | null | undefined, change: Change, why: string) {
+  if (!uid || !/^[A-Za-z0-9]{1,128}$/.test(uid)) return logger.warn('stripe event without a user id', { why })
+  const r = await user(uid).child('plan').transaction((cur: Stored | null) => next(cur ?? null, change))
+  logger.info('plan', { uid, why, plan: r.snapshot.val()?.plan ?? null })
+}
+const subChange = (s: Stripe.Subscription): Change | null =>
+  isPlan(s.metadata.plan) ? { kind: 'sub', id: s.id, plan: s.metadata.plan, status: s.status } : null
+
+/** Stripe calls this for every payment event. The signature proves that the call comes from Stripe. */
+export const stripeWebhook = onRequest({ region, secrets: [KEY, HOOK] }, async (req, res) => {
+  let event: Stripe.Event
+  try {
+    event = stripe().webhooks.constructEvent(req.rawBody, String(req.headers['stripe-signature'] ?? ''), HOOK.value())
+  } catch {
+    res.status(400).send('bad signature')
+    return
+  }
+  // A failure below answers 500, and Stripe sends the event again (for up to three days).
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      const s = event.data.object
+      if (s.mode === 'payment' && s.payment_status === 'paid') await apply(s.client_reference_id, { kind: 'lifetime' }, event.type)
+      if (s.mode === 'subscription' && typeof s.subscription === 'string') {
+        const change = subChange(await stripe().subscriptions.retrieve(s.subscription))
+        if (change) await apply(s.client_reference_id, change, event.type)
+      }
+      break
+    }
+    case 'customer.subscription.created': case 'customer.subscription.updated': case 'customer.subscription.deleted': {
+      const change = subChange(event.data.object)
+      if (change) await apply(event.data.object.metadata.uid, change, event.type)
+      break
+    }
+    case 'charge.refunded':
+      // Only the one-time payment carries the user id on its charge, and only a full refund ends the access.
+      if (event.data.object.refunded && event.data.object.metadata.plan === 'lifetime') await apply(event.data.object.metadata.uid, { kind: 'refund' }, event.type)
+      break
+  }
+  res.json({ received: true })
+})
+
+/**
+ * An account was deleted: cancel what it still pays for and remove its billing record. Without this, a deleted
+ * account would keep paying for a subscription that nobody can reach.
+ */
+export const userDeleted = v1.region(region).runWith({ secrets: ['STRIPE_SECRET_KEY'] }).auth.user().onDelete(async (u) => {
+  const data = (await user(u.uid).get()).val()
+  if (!data) return
+  if (typeof data.customer === 'string') {
+    const subs = await stripe().subscriptions.list({ customer: data.customer, status: 'all', limit: 20 })
+    for (const s of subs.data) if (!['canceled', 'incomplete_expired'].includes(s.status)) await stripe().subscriptions.cancel(s.id)
+  }
+  await user(u.uid).remove()
+  logger.info('billing record removed', { uid: u.uid })
+})
+

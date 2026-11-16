@@ -62,6 +62,15 @@
       }
     },
 
+    // What a person has paid for, and their Stripe customer id. Written only by the Cloud Functions in
+    // functions/src/billing.ts (the Admin SDK passes these rules): no browser can give itself a plan.
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
+    },
+
     "classes": {
       "$classId": {
         // The owner reads the whole class. Nothing else is granted at this level.

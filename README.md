@@ -32,6 +32,6 @@ npm run build
 
 ## Not production yet
 
-- **Payments:** `Checkout` in `src/pages/Pricing.tsx` only simulates a payment. Replace it with Stripe Checkout plus a webhook that sets the plan on the server.
+- **Payments:** Stripe Checkout, customer portal and webhook are built (`functions/src/billing.ts`, plan stored in `users/{uid}/plan`). They are switched off until the owner has done `docs/stripe-setup.md`; the pricing page then shows "Available soon".
 - **Accounts and progress:** progress is stored in `localStorage` (`src/progress.ts`). Move it to a database once you have auth.
 - **Paywall:** the paywall runs only in the client. Once lessons are worth protecting, serve the Pro lesson definitions from the server.

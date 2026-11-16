@@ -122,7 +122,8 @@ function Pitch({ children }: { children: ReactNode }) {
   )
 }
 
-function SignIn() {
+/** `title` and `why` (already translated) replace the teacher wording when another page asks for the sign-in. */
+export function SignIn({ title, why }: { title?: string; why?: string } = {}) {
   const t = useT(), acct = useAccount()
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState('')
@@ -162,8 +163,8 @@ function SignIn() {
   )
   return (
     <div className="cls-card cls-form">
-      <h2>{t('Sign in to teach')}</h2>
-      <p className="cls-small">{t('Your classes stay with your account, so you find them again on any computer.')}</p>
+      <h2>{title ?? t('Sign in to teach')}</h2>
+      <p className="cls-small">{why ?? t('Your classes stay with your account, so you find them again on any computer.')}</p>
       <button className="btn btn-ink cls-google" disabled={busy} onClick={() => run(signInWithGoogle, t => t('Sign-in did not work. Try again.'))}>{t('Sign in with Google')}</button>
       <div className="cls-or" aria-hidden><span>{t('or')}</span></div>
       <form className="cls-form" onSubmit={send}>
@@ -174,7 +175,7 @@ function SignIn() {
         <button className="btn btn-signal" disabled={busy || !email.trim()}>{t('E-mail me a sign-in link')}</button>
       </form>
       {error}
-      <p className="cls-small">{t('Are you a student?')} <a href="#/join">{t('Join a class')}</a></p>
+      {!title && <p className="cls-small">{t('Are you a student?')} <a href="#/join">{t('Join a class')}</a></p>}
     </div>
   )
 }

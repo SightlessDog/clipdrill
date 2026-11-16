@@ -3,14 +3,17 @@
   "private": true,
   "type": "module",
   "main": "lib/index.js",
-  "engines": { "node": "22" },
+  "engines": {
+    "node": "22"
+  },
   "scripts": {
     "build": "tsc",
-    "test": "node src/retention.test.ts"
+    "test": "node src/retention.test.ts && node src/plan.test.ts"
   },
   "dependencies": {
     "firebase-admin": "^14.5.1",
-    "firebase-functions": "^7.4.0"
+    "firebase-functions": "^7.4.0",
+    "stripe": "^23.1.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
