@@ -1,7 +1,7 @@
 // Lessons added after the first course: skills every Live course teaches that the first version left out.
 // The course order is set in PLAN (src/lessons.ts).
 import type { Action, ArrClip, Clip, DawState } from '../daw/model.ts'
-import { BASS, BASS_B, BEAT, BEAT_B, KEYS, clip, device, inClip, n, onTrack, rig, work, type Lesson, type Move } from './kit.ts'
+import { BASS, BASS_B, BEAT, BEAT_B, KEYS, clip, device, inClip, n, onTrack, rig, used, work, type Lesson, type Move } from './kit.ts'
 
 type A = Action & { via?: 'kbd' | 'mouse' }
 const k = (a: Action): A => ({ ...a, via: 'kbd' })
@@ -196,6 +196,27 @@ export const MORE: Lesson[] = [
       { text: 'Click bar 1 in the ruler and listen to the sweep.', hint: 'Click the Keys track name, then open the Devices panel: the Frequency knob follows the line.', check: s => s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']] },
     ],
   },
+  {
+    id: 'export', title: 'Export your song', blurb: 'Turn the Arrangement into an audio file.',
+    inLive: ['Play the whole song once and listen for mistakes.', 'Choose Export Audio/Video from the File menu, or press Cmd+Shift+R (Ctrl+Shift+R on Windows).', 'Leave Rendered Track on Main, click Export and choose where to save the file.'],
+    setup: rig(TWO_SCENES, SONG),
+    steps: [
+      {
+        why: 'An export contains exactly what you hear. Listen from the start before you make the file.',
+        text: 'Click bar 1 in the ruler and listen to the song.', hint: 'The ruler is the row of bar numbers above the tracks.', check: s => s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']],
+      },
+      {
+        why: 'In Live this command is in the File menu: Export Audio/Video. The simulator has no menu bar, so it has a button.',
+        text: 'Press [[Space]] to stop, then click Export in the Control Bar.', hint: 'The Export button is at the top right of the simulator.',
+        check: (s, log) => !s.playing && used(log, 'mark:export-open'), at: () => [['export', 'Click']],
+      },
+      {
+        why: 'Main is the sum of all tracks after the mixer. Render Length is the length of your Arrangement.',
+        text: 'Leave Rendered Track on Main and click Export. Your browser saves the song as a WAV file.', hint: 'If you closed the dialog, click Export in the Control Bar again.',
+        check: (_, log) => used(log, 'mark:exported'), at: () => [['export-go', 'Click'], 'export'],
+      },
+    ],
+  },
 ]
 
 export const MORE_SOLUTIONS: Record<string, Move[][]> = {
@@ -221,6 +242,7 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
   ],
   'auto-fade': [[k({ type: 'autoMode' })], [point('volume', 1, 0.1)], [point('volume', 5, 0.9)], PLAY],
   'auto-filter': [[{ type: 'autoShow', t: 2, id: FREQ }], [point(FREQ, 1, 0.1)], [point(FREQ, 9, 0.9)], PLAY],
+  export: [PLAY, [{ type: 'stop' }, { type: 'mark', value: 'export-open' }], [{ type: 'mark', value: 'exported' }]],
   eq: [[{ type: 'addDevice', t: 2, device: 'EQ Eight' }], [{ type: 'scene', s: 0 }, param(2, 'lowcut', 250)], [param(2, 'gain', 9), param(2, 'freq', 3000)], [param(2, 'gain', -4)]],
   delay: [[{ type: 'addDevice', t: 2, device: 'Delay' }], [{ type: 'scene', s: 0 }, param(2, 'time', 3)], [param(2, 'feedback', 0.7)], [param(2, 'mix', 0.25)]],
 }

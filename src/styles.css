@@ -636,12 +636,19 @@ kbd {
 .chain-drop small { font-size: 10px; }
 
 /* Shortcut sheet */
-.sheet-bg { position: absolute; inset: 0; z-index: 20; background: #000a; display: grid; place-items: center; padding: 24px; }
+.sheet-bg, .dialog-bg { position: absolute; inset: 0; z-index: 20; background: #000a; display: grid; place-items: center; padding: 24px; }
 .sheet { background: var(--surf); border: 1px solid #55504a; border-radius: 12px; padding: 16px 18px 18px; width: min(700px, 100%); box-shadow: 0 20px 60px #000a; font-size: 12px; }
 .sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font: 800 18px/1 var(--display); }
 .sheet header button { font-size: 18px; color: var(--dim); width: 24px; height: 24px; }
 .sheet header button:hover { color: #fff; }
 .sheet-cols { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 28px; }
+.sheet.export { width: min(360px, 100%); }
+.export dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 10px; margin: 0 0 12px; }
+.export dt { color: var(--dim); }
+.export dd { margin: 0; font: 500 11px/1.4 var(--num); color: var(--acc); }
+.export dd label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.export p { margin: 0 0 14px; font-size: 11px; color: var(--dim); }
+.export-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .sheet h4 { margin: 0 0 6px; font: 700 9px/1 var(--num); text-transform: uppercase; letter-spacing: .1em; color: var(--acc); }
 .sheet-row { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 4px 0; border-bottom: 1px solid #ffffff0d; }
 .sheet-row kbd { justify-self: start; font-size: 10px; }

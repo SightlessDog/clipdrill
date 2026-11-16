@@ -126,6 +126,7 @@ export type Action =
   | { type: 'autoMove'; t: number; id: string; i: number; step: number; v: number }
   | { type: 'autoDelete'; t: number; id: string; i: number }
   | { type: 'answer'; value: string } // quiz answer: only leaves a log entry
+  | { type: 'mark'; value: string } // something the simulator did outside the state (e.g. an export): only leaves a log entry
   | { type: 'load'; state: DawState }
 
 // `via` marks how the action was triggered ('kbd' for shortcuts) so lessons can require one.
@@ -345,7 +346,7 @@ function apply(s: DawState, a: Action): DawState {
     case 'toggleDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, on: !d.on } : d)) }))
     case 'param':
       return { ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, p: { ...d.p, [a.key]: a.value } } : d)) })), autoShow: s.autoShow.map((x, i) => (i === a.t && AUTO_ID.test(`${a.id}:${a.key}`) ? `${a.id}:${a.key}` : x)) }
-    case 'answer': return { ...s }
+    case 'answer': case 'mark': return { ...s }
     case 'load': return a.state
     default: return s // an action type this build does not know (a teacher on a newer build)
   }
@@ -360,7 +361,7 @@ export function reduce(s: DawState, a: Action & { via?: string }): DawState {
   if (s.loopSel && DESELECTS_LOOP.has(a.type)) next = { ...next, loopSel: false }
   if (next === s || a.type === 'load') return next
   // Continuous controls fire many times per drag; log them once per run.
-  const entry = a.type === 'answer' ? 'answer:' + a.value : a.type + (a.via ? ':' + a.via : '')
+  const entry = a.type === 'answer' || a.type === 'mark' ? `${a.type}:${a.value}` : a.type + (a.via ? ':' + a.via : '')
   const repeat = CONTINUOUS.has(a.type) && s.log[s.log.length - 1] === entry
   const log = repeat ? s.log : [...s.log, entry] // ponytail: unbounded, fine for one lesson session
   return { ...next, log }
@@ -469,7 +470,7 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
 /** Apply an action that came over the network (the teacher has control). A bad one changes nothing. */
 export function reduceRemote(s: DawState, a: unknown): DawState {
   const act = obj(a)
-  if (typeof act.type !== 'string' || act.type === 'load' || act.type === 'answer') return s
+  if (typeof act.type !== 'string' || act.type === 'load' || act.type === 'answer' || act.type === 'mark') return s
   try {
     const next = reduce(s, act as never)
     return next === s ? s : sanitize(next, next.log) ?? s

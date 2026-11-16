@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Engine } from './audio.ts'
+import { Engine, render, wav } from './audio.ts'
 import { ClipEditor } from './ClipEditor.tsx'
 import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
@@ -46,7 +46,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
   const { engine, pos } = useEngine(state)
   const root = useRef<HTMLDivElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
-  const [sheet, setSheet] = useState(false)
+  const [sheet, setSheet] = useState<false | 'keys' | 'export'>(false)
   const clicked = useRef<Zone>('session') // the area the learner clicked last
   const typed = useRef('') // digits typed for "set velocity"
   const live = useRef({ state, sheet })
@@ -102,7 +102,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
         return
       }
       if (typing) { if (mod && /^[rda]$/i.test(e.key)) e.preventDefault(); return }
-      if (e.key === '?') return setSheet(v => !v)
+      if (e.key === '?') return setSheet(v => (v ? false : 'keys'))
       if (e.key === ' ') return kbd({ type: 'togglePlay' })
       if (e.key === 'Tab') {
         if (!e.shiftKey) return kbd({ type: 'toggleView' })
@@ -219,7 +219,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
 
   return (
     <div className="daw" ref={root} tabIndex={-1}>
-      <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => !v)} />
+      <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} />
       <div className="daw-main">
         <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name} />
         {state.view === 'session'
@@ -242,12 +242,13 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
             : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
           : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} />}
       </div>
-      {sheet && <ShortcutSheet onClose={() => setSheet(false)} />}
+      {sheet === 'keys' && <ShortcutSheet onClose={() => setSheet(false)} />}
+      {sheet === 'export' && <ExportDialog state={state} onClose={() => setSheet(false)} onDone={() => { dispatch({ type: 'mark', value: 'exported' }); setSheet(false) }} />}
     </div>
   )
 }
 
-function ControlBar({ state, dispatch, pos, onKeys }: { state: DawState; dispatch: Dispatch; pos: number; onKeys: () => void }) {
+function ControlBar({ state, dispatch, pos, onKeys, onExport }: { state: DawState; dispatch: Dispatch; pos: number; onKeys: () => void; onExport: () => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const drag = useRef<{ y: number; bpm: number } | null>(null)
   const commit = () => { if (draft !== null && !isNaN(+draft) && draft.trim()) dispatch({ type: 'tempo', bpm: +draft }); setDraft(null) }
@@ -293,6 +294,8 @@ function ControlBar({ state, dispatch, pos, onKeys }: { state: DawState; dispatc
         <button className={state.view === 'arrangement' ? 'on' : ''} aria-pressed={state.view === 'arrangement'} onClick={() => state.view !== 'arrangement' && dispatch({ type: 'toggleView' })}>Arrangement</button>
         <kbd title="Tab toggles the view">Tab</kbd>
       </div>
+      {/* Live has no such button: the command is File > Export Audio/Video. The simulator has no menu bar. */}
+      <button className="ctl-btn keys-btn" data-t="export" onClick={onExport} title="Export Audio/Video. In Live: File menu, or Cmd/Ctrl+Shift+R">Export</button>
       <button className="ctl-btn keys-btn" onClick={onKeys} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
     </div>
   )
@@ -330,6 +333,45 @@ const SHEET: [string, [string, string][]][] = [
   ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Double-click', 'Reset to default'], ['Drag', 'Knobs and faders move vertically']]],
 ]
+
+/** Length of the song in bars: to the end of the last Arrangement clip, or 8 bars of the playing Session clips. */
+const songBars = (s: DawState) => Math.ceil(Math.max(0, ...s.arr.flat().map(c => c.start + c.len)) / STEPS_PER_BAR) || 8
+
+/** Export Audio/Video (manual, Managing Files and Sets). ponytail: Main track, whole song, 16-bit WAV at 44.1 kHz only. */
+function ExportDialog({ state, onClose, onDone }: { state: DawState; onClose: () => void; onDone: () => void }) {
+  const [normalize, setNormalize] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const bars = songBars(state)
+  const go = async () => {
+    setBusy(true)
+    const url = URL.createObjectURL(wav(await render(state, bars), normalize))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'clipdrill-song.wav' })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+    onDone()
+  }
+  return (
+    <div className="dialog-bg" onClick={onClose}>
+      <div className="sheet export" role="dialog" aria-label="Export Audio/Video" onClick={e => e.stopPropagation()}>
+        <header><b>Export Audio/Video</b><button onClick={onClose} aria-label="Close">×</button></header>
+        <dl>
+          <dt>Rendered Track</dt><dd>Main</dd>
+          <dt>Render Start</dt><dd>1. 1. 1</dd>
+          <dt>Render Length</dt><dd>{bars}. 0. 0</dd>
+          <dt>File Type</dt><dd>WAV</dd>
+          <dt>Sample Rate</dt><dd>44100</dd>
+          <dt>Bit Depth</dt><dd>16</dd>
+          <dt>Normalize</dt><dd><label><input type="checkbox" checked={normalize} onChange={e => setNormalize(e.target.checked)} /> {normalize ? 'On' : 'Off'}</label></dd>
+        </dl>
+        <p>{state.arr.flat().length ? 'The whole Arrangement is rendered.' : 'The Arrangement is empty: 8 bars of the playing Session clips are rendered.'}</p>
+        <div className="export-actions">
+          <button className="ctl-btn" onClick={onClose}>Cancel</button>
+          <button className="ctl-btn on" data-t="export-go" disabled={busy} onClick={go}>{busy ? 'Rendering…' : 'Export'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function ShortcutSheet({ onClose }: { onClose: () => void }) {
   return (

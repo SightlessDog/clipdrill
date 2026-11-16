@@ -16,7 +16,7 @@ export function duck(on: boolean) {
 }
 
 let noiseBuf: AudioBuffer | null = null
-function noise(c: AudioContext) {
+function noise(c: BaseAudioContext) {
   if (!noiseBuf) {
     noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate)
     const d = noiseBuf.getChannelData(0)
@@ -27,7 +27,7 @@ function noise(c: AudioContext) {
   return src
 }
 
-function env(c: AudioContext, t: number, peak: number, decay: number, attack = 0.002) {
+function env(c: BaseAudioContext, t: number, peak: number, decay: number, attack = 0.002) {
   const g = c.createGain()
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(peak, t + attack)
@@ -35,7 +35,7 @@ function env(c: AudioContext, t: number, peak: number, decay: number, attack = 0
   return g
 }
 
-function drum(c: AudioContext, out: AudioNode, pitch: number, t: number, amp: number) {
+function drum(c: BaseAudioContext, out: AudioNode, pitch: number, t: number, amp: number) {
   if (pitch === KICK) {
     const o = c.createOscillator(), g = env(c, t, amp, 0.45)
     o.frequency.setValueAtTime(160, t)
@@ -64,7 +64,7 @@ function drum(c: AudioContext, out: AudioNode, pitch: number, t: number, amp: nu
 
 const hz = (p: number) => 440 * 2 ** ((p - 69) / 12)
 
-function tone(c: AudioContext, out: AudioNode, kind: Kind, pitch: number, t: number, dur: number, amp: number) {
+function tone(c: BaseAudioContext, out: AudioNode, kind: Kind, pitch: number, t: number, dur: number, amp: number) {
   const g = c.createGain()
   g.gain.setValueAtTime(0.0001, t)
   g.gain.exponentialRampToValueAtTime(amp * (kind === 'bass' ? 0.5 : 0.22), t + 0.008)
@@ -85,7 +85,7 @@ function tone(c: AudioContext, out: AudioNode, kind: Kind, pitch: number, t: num
   g.connect(out)
 }
 
-function impulse(c: AudioContext, seconds: number) {
+function impulse(c: BaseAudioContext, seconds: number) {
   const len = Math.max(1, Math.floor(c.sampleRate * seconds))
   const b = c.createBuffer(2, len, c.sampleRate)
   for (let ch = 0; ch < 2; ch++) {
@@ -95,23 +95,24 @@ function impulse(c: AudioContext, seconds: number) {
   return b
 }
 
-interface DeviceNodes { in: AudioNode; out: AudioNode; update(d: Device, tempo: number): void }
+/** `when`: the context time the settings apply from (now for the live engine, the step's time in an offline render). */
+interface DeviceNodes { in: AudioNode; out: AudioNode; update(d: Device, tempo: number, when: number): void }
 
-function buildDevice(c: AudioContext, d: Device): DeviceNodes {
+function buildDevice(c: BaseAudioContext, d: Device): DeviceNodes {
   if (d.type === 'Auto Filter') {
     const f = c.createBiquadFilter()
     f.type = 'lowpass'
-    return { in: f, out: f, update: d => { f.frequency.setTargetAtTime(d.p.freq, c.currentTime, 0.02); f.Q.value = 0.7 + d.p.res * 14 } }
+    return { in: f, out: f, update: (d, _, when) => { f.frequency.setTargetAtTime(d.p.freq, when, 0.02); f.Q.setValueAtTime(0.7 + d.p.res * 14, when) } }
   }
   if (d.type === 'Compressor') {
     const k = c.createDynamicsCompressor()
-    return { in: k, out: k, update: d => { k.threshold.value = d.p.threshold; k.ratio.value = d.p.ratio } }
+    return { in: k, out: k, update: (d, _, when) => { k.threshold.setValueAtTime(d.p.threshold, when); k.ratio.setValueAtTime(d.p.ratio, when) } }
   }
   if (d.type === 'EQ Eight') {
     const cut = c.createBiquadFilter(), peak = c.createBiquadFilter()
     cut.type = 'highpass'; peak.type = 'peaking'; peak.Q.value = 1.2
     cut.connect(peak)
-    return { in: cut, out: peak, update: d => { cut.frequency.setTargetAtTime(d.p.lowcut, c.currentTime, 0.02); peak.frequency.setTargetAtTime(d.p.freq, c.currentTime, 0.02); peak.gain.setTargetAtTime(d.p.gain, c.currentTime, 0.02) } }
+    return { in: cut, out: peak, update: (d, _, when) => { cut.frequency.setTargetAtTime(d.p.lowcut, when, 0.02); peak.frequency.setTargetAtTime(d.p.freq, when, 0.02); peak.gain.setTargetAtTime(d.p.gain, when, 0.02) } }
   }
   if (d.type === 'Delay') {
     const input = c.createGain(), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), line = c.createDelay(5), fb = c.createGain()
@@ -120,9 +121,9 @@ function buildDevice(c: AudioContext, d: Device): DeviceNodes {
     line.connect(fb).connect(line)
     return {
       in: input, out,
-      update: (d, tempo) => {
-        line.delayTime.setTargetAtTime((Math.round(d.p.time) * 60) / tempo / 4, c.currentTime, 0.05)
-        fb.gain.value = d.p.feedback; dry.gain.value = 1 - d.p.mix; wet.gain.value = d.p.mix
+      update: (d, tempo, when) => {
+        line.delayTime.setTargetAtTime((Math.round(d.p.time) * 60) / tempo / 4, when, 0.05)
+        fb.gain.setValueAtTime(d.p.feedback, when); dry.gain.setValueAtTime(1 - d.p.mix, when); wet.gain.setValueAtTime(d.p.mix, when)
       },
     }
   }
@@ -132,14 +133,53 @@ function buildDevice(c: AudioContext, d: Device): DeviceNodes {
   input.connect(conv).connect(wet).connect(out)
   return {
     in: input, out,
-    update: d => {
+    update: (d, _, when) => {
       if (d.p.decay !== decay) { decay = d.p.decay; conv.buffer = impulse(c, decay) }
-      dry.gain.value = 1 - d.p.mix; wet.gain.value = d.p.mix * 1.6
+      dry.gain.setValueAtTime(1 - d.p.mix, when); wet.gain.setValueAtTime(d.p.mix * 1.6, when)
     },
   }
 }
 
+/** Safety limiter on the Main output: loud mixes get squeezed, not cut off into digital distortion.
+ *  Live has none by default; the browser would clip hard, and so would an exported file. */
+function limiter(c: BaseAudioContext) {
+  const k = c.createDynamicsCompressor()
+  k.threshold.value = -4; k.knee.value = 4; k.ratio.value = 20; k.attack.value = 0.002; k.release.value = 0.12
+  return k
+}
+
 interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[] }
+type Channel = Pick<Strip, 'input' | 'vol' | 'devices'>
+
+/** Volume and device settings of one track at song step `step`. While the song runs, automated controls take their envelope's value. */
+function levels(s: DawState, i: number, st: Channel, step: number, when: number, running: boolean) {
+  const tr = s.tracks[i], at = s.insert + step
+  const auto = running && Object.keys(s.auto[i]).length > 0
+  tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j]?.update(auto ? deviceAt(s, i, d, at) : d, s.tempo, when))
+  const audible = !tr.mute && (!s.tracks.some(t => t.solo) || tr.solo)
+  st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
+}
+
+/** Start every note of one 16th step at context time `t`. */
+function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, t: number, stepDur: number) {
+  s.tracks.forEach((tr, i) => {
+    const slot = s.playingSlot[i], st = strips[i]
+    if (!st) return
+    if (Object.keys(s.auto[i]).length) levels(s, i, st, step, t, true)
+    // A track plays its Session clip, or, when the Session has not taken it over, the Arrangement at the song position.
+    const at = s.insert + step
+    const arr = slot === null && !s.over[i] ? s.arr[i].find(e => at >= e.start && at < e.start + e.len) : undefined
+    const clip = arr ? arr.clip : slot === null ? null : tr.clips[slot]
+    if (!clip) return
+    const pos = (arr ? at - arr.start : step) % (clip.bars * STEPS_PER_BAR)
+    for (const n of clip.notes) {
+      if (n.step !== pos) continue
+      const amp = n.vel / 127
+      if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
+      else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
+    }
+  })
+}
 
 export class Engine {
   private strips: Strip[] = []
@@ -156,7 +196,7 @@ export class Engine {
     const c = audio()
     this.master = c.createGain()
     this.master.gain.value = 0.8
-    this.master.connect(bus())
+    this.master.connect(limiter(c)).connect(bus())
     this.timer = window.setInterval(() => this.tick(), 25)
   }
 
@@ -185,19 +225,10 @@ export class Engine {
         node.connect(vol)
         st = this.strips[i] = { input, vol, pan, meter, shape, devices }
       }
-      this.levels(s, i, c.currentTime)
+      levels(s, i, st, this.step, c.currentTime, s.playing)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
     })
     if (s.playing) c.resume()
-  }
-
-  /** Volume and device settings of one track. While the song runs, automated controls take their envelope's value. */
-  private levels(s: DawState, i: number, when: number) {
-    const tr = s.tracks[i], st = this.strips[i], at = s.insert + this.step
-    const auto = s.playing && Object.keys(s.auto[i]).length > 0
-    tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j]?.update(auto ? deviceAt(s, i, d, at) : d, s.tempo))
-    const audible = !tr.mute && (!s.tracks.some(t => t.solo) || tr.solo)
-    st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
   }
 
   private tick() {
@@ -230,22 +261,7 @@ export class Engine {
       o.frequency.value = step % STEPS_PER_BAR === 0 ? 1760 : 1320
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.05)
     }
-    s.tracks.forEach((tr, i) => {
-      const slot = s.playingSlot[i], st = this.strips[i]
-      // A track plays its Session clip, or, when the Session has not taken it over, the Arrangement at the song position.
-      const at = s.insert + step
-      const arr = slot === null && !s.over[i] ? s.arr[i].find(e => at >= e.start && at < e.start + e.len) : undefined
-      const clip = arr ? arr.clip : slot === null ? null : tr.clips[slot]
-      if (st && Object.keys(s.auto[i]).length) this.levels(s, i, t)
-      if (!clip || !st) return
-      const pos = (arr ? at - arr.start : step) % (clip.bars * STEPS_PER_BAR)
-      for (const n of clip.notes) {
-        if (n.step !== pos) continue
-        const amp = n.vel / 127
-        if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
-        else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
-      }
-    })
+    playStep(c, s, this.strips, step, t, stepDur)
   }
 
   private buf = new Float32Array(512)
@@ -283,4 +299,43 @@ export function audition(state: DawState, bars = 2): () => void {
   e.sync(s)
   const t = window.setTimeout(() => e.dispose(), (bars * 4 * 60000) / s.tempo + 200)
   return () => { clearTimeout(t); e.dispose() }
+}
+
+/**
+ * Render the song to audio, faster than real time: what Live's Export Audio/Video does for the Main track
+ * (manual, Managing Files and Sets: "The post-fader signal at the Main track's output").
+ */
+export async function render(state: DawState, bars: number): Promise<AudioBuffer> {
+  const s: DawState = { ...state, playing: true, insert: 0, metronome: false }
+  const rate = 44100, stepDur = 60 / s.tempo / 4, steps = bars * STEPS_PER_BAR
+  const c = new OfflineAudioContext(2, Math.ceil(steps * stepDur * rate), rate)
+  const master = c.createGain()
+  master.gain.value = 0.8
+  master.connect(limiter(c)).connect(c.destination)
+  const strips = s.tracks.map((tr, i): Channel => {
+    const input = c.createGain(), vol = c.createGain(), pan = c.createStereoPanner(), devices = tr.devices.filter(d => d.on).map(d => buildDevice(c, d))
+    let node: AudioNode = input
+    for (const d of devices) { node.connect(d.in); node = d.out }
+    node.connect(vol).connect(pan).connect(master)
+    pan.pan.value = tr.pan / 50
+    const st = { input, vol, devices }
+    levels(s, i, st, 0, 0, true)
+    return st
+  })
+  for (let step = 0; step < steps; step++) playStep(c, s, strips, step, step * stepDur, stepDur)
+  return c.startRendering()
+}
+
+/** 16-bit PCM WAV file from an audio buffer. `normalize` raises the loudest sample to full scale. */
+export function wav(buf: AudioBuffer, normalize: boolean): Blob {
+  const ch = [0, 1].map(i => buf.getChannelData(Math.min(i, buf.numberOfChannels - 1))), n = buf.length
+  let peak = 0
+  for (const d of ch) for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]))
+  const gain = normalize && peak > 0 ? 0.98 / peak : 1
+  const v = new DataView(new ArrayBuffer(44 + n * 4))
+  const str = (at: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(at + i, t.charCodeAt(i)) }
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true)
+  v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 4, true)
+  for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) v.setInt16(44 + i * 4 + k * 2, Math.max(-1, Math.min(1, ch[k][i] * gain)) * 32767, true)
+  return new Blob([v], { type: 'audio/wav' })
 }
