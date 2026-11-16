@@ -28,7 +28,7 @@ npm run build
 ## Commits and releases
 
 - Commit messages follow Conventional Commits, for example `feat(daw): add note resizing` or `fix(course): correct hint in Ghost notes`. A git hook in `.githooks/` rejects any other format. `npm install` activates the hook.
-- `npm run release` runs the tests, reads the commits since the last tag, picks the next version (`fix` gives a patch, `feat` a minor, `!` or `BREAKING CHANGE` a major), updates `package.json` and `CHANGELOG.md`, commits and tags. Push with `git push --follow-tags`.
+- `npm run release` runs the tests, reads the commits since the last tag, picks the next version (from 1.0.0 on: `fix` gives a patch, `feat` a minor, `!` or `BREAKING CHANGE` a major; while the version is 0.x, `feat` also gives a patch, so pass the version yourself: `npm run release -- --release-as 0.3.0`), updates `package.json` and `CHANGELOG.md`, commits and tags. Push with `git push --follow-tags`.
 
 ## Not production yet
 
