@@ -101,7 +101,7 @@ function App() {
   useEffect(() => { if (!path.startsWith('/lesson/')) scrollTo(0, 0) }, [path])
   const [, route, arg, arg2] = path.split('/')
   // Full-height pages with a simulator: no footer, no page scroll.
-  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' ? <Demo /> : route === 'studio' ? <Studio /> : null
+  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' && import.meta.env.DEV ? <Demo /> : route === 'studio' ? <Studio /> : null
   const page = live ??
     (route === 'learn' ? <Learn /> :
     route === 'teach' ? <Teach /> :
