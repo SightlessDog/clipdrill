@@ -14,6 +14,7 @@ import { Certificate } from './pages/Certificate.tsx'
 import { Present, Watch } from './pages/Live.tsx'
 import { Teach } from './pages/Teach.tsx'
 import { Join } from './pages/Join.tsx'
+import { Demo } from './pages/Demo.tsx'
 import { level, useProgress } from './progress.ts'
 import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
@@ -98,7 +99,7 @@ function App() {
   useEffect(() => { if (!path.startsWith('/lesson/')) scrollTo(0, 0) }, [path])
   const [, route, arg, arg2] = path.split('/')
   // Full-height pages with a simulator: no footer, no page scroll.
-  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : null
+  const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' ? <Demo /> : null
   const page = live ??
     (route === 'learn' ? <Learn /> :
     route === 'teach' ? <Teach /> :
