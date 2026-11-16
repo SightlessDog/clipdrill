@@ -122,6 +122,8 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
         return e.preventDefault()
       }
       if (!mod && e.key.toLowerCase() === 'b') return kbd({ type: 'toggleDraw' })
+      // A toggles Automation Mode in the Arrangement (View menu).
+      if (!mod && e.key.toLowerCase() === 'a' && st.view === 'arrangement') return kbd({ type: 'autoMode' })
       // With notes selected: type a velocity (0-127) and press Enter, as in Live.
       if (st.selNotes.length && !mod && /^\d$/.test(e.key)) { e.preventDefault(); typed.current = (typed.current + e.key).slice(-3); return }
       if (e.key === 'Enter' && typed.current) {
@@ -238,7 +240,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
           ? clip
             ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
             : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
-          : <DeviceChain t={focusTrack} track={state.tracks[focusTrack]} dispatch={dispatch} />}
+          : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} />}
       </div>
       {sheet && <ShortcutSheet onClose={() => setSheet(false)} />}
     </div>
@@ -325,7 +327,7 @@ const SHEET: [string, [string, string][]][] = [
   ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Esc', 'Back one level'], ['?', 'This sheet']]],
   ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip']]],
   ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
-  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1']]],
+  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Double-click', 'Reset to default'], ['Drag', 'Knobs and faders move vertically']]],
 ]
 

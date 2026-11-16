@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Knob } from './Knob.tsx'
 import { dropDevice } from './Session.tsx'
-import type { Device, DeviceType, Dispatch, Track } from './model.ts'
+import { deviceAt, type DawState, type Device, type DeviceType, type Dispatch } from './model.ts'
 
 const W = 168, H = 60
 
@@ -69,7 +69,7 @@ function Display({ d }: { d: Device }) {
   )
 }
 
-const PARAMS: Record<DeviceType, { key: string; label: string; min: number; max: number; def: number; log?: boolean; fmt: (v: number) => string }[]> = {
+export const PARAMS: Record<DeviceType, { key: string; label: string; min: number; max: number; def: number; log?: boolean; fmt: (v: number) => string }[]> = {
   'Auto Filter': [
     { key: 'freq', label: 'Frequency', min: 20, max: 20000, def: 20000, log: true, fmt: v => (v >= 1000 ? `${(v / 1000).toFixed(2)} kHz` : `${Math.round(v)} Hz`) },
     { key: 'res', label: 'Resonance', min: 0, max: 1, def: 0.2, fmt: v => `${Math.round(v * 100)} %` },
@@ -94,7 +94,9 @@ const PARAMS: Record<DeviceType, { key: string; label: string; min: number; max:
   ],
 }
 
-export function DeviceChain({ t, track, dispatch }: { t: number; track: Track; dispatch: Dispatch }) {
+/** `at`: the song position while it plays, else null. Automated controls then show their envelope's value. */
+export function DeviceChain({ t, state, at, dispatch }: { t: number; state: DawState; at: number | null; dispatch: Dispatch }) {
+  const track = state.tracks[t]
   const [over, setOver] = useState(false)
   const add = (type: DeviceType) => dispatch({ type: 'addDevice', t, device: type })
   return (
@@ -102,7 +104,7 @@ export function DeviceChain({ t, track, dispatch }: { t: number; track: Track; d
       onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={e => { setOver(false); dropDevice(e, add) }}>
-      {track.devices.map((d, i) => (
+      {track.devices.map(raw => (at === null ? raw : deviceAt(state, t, raw, at))).map((d, i) => (
         <section key={d.id} className={`device ${d.on ? '' : 'off'}`} aria-label={d.type}>
           <header>
             <button className={`power ${d.on ? 'on' : ''}`} data-t={`power-${t}`} data-nav aria-pressed={d.on} aria-label={`${d.type} on/off`} title="Device on/off"
@@ -115,7 +117,7 @@ export function DeviceChain({ t, track, dispatch }: { t: number; track: Track; d
           <div className="device-body">
             {PARAMS[d.type].map(p => (
               <Knob key={p.key} dataT={`knob-${t}-${p.key}`} label={p.label} value={d.p[p.key]} min={p.min} max={p.max} def={p.def} log={p.log}
-                format={p.fmt} size={PARAMS[d.type].length > 2 ? 40 : 48} onChange={v => dispatch({ type: 'param', t, id: d.id, key: p.key, value: v })} />
+                auto={!!state.auto[t][`${d.id}:${p.key}`]} format={p.fmt} size={PARAMS[d.type].length > 2 ? 40 : 48} onChange={v => dispatch({ type: 'param', t, id: d.id, key: p.key, value: v })} />
             ))}
           </div>
           {i < track.devices.length - 1 && <span className="chain-arrow" aria-hidden>→</span>}

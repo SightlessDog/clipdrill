@@ -11,10 +11,11 @@ interface Props {
   onChange: (v: number) => void
   size?: number
   dataT?: string // guide target id
+  auto?: boolean // the control has an automation envelope: Live shows a small LED on it
 }
 
 // Rotary control: drag vertically, ↑/↓ (Shift = coarse), double-click to reset. ←/→ are left to the zone navigation.
-export function Knob({ label, value, min, max, def, log, format, onChange, size = 40, dataT }: Props) {
+export function Knob({ label, value, min, max, def, log, format, onChange, size = 40, dataT, auto }: Props) {
   const toN = (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min))
   const fromN = (n: number) => {
     const c = Math.min(1, Math.max(0, n))
@@ -33,7 +34,7 @@ export function Knob({ label, value, min, max, def, log, format, onChange, size 
   const zero = min < 0 && max > 0 ? -135 + toN(0) * 270 : -135
 
   return (
-    <div className="knob" data-t={dataT} title={`${label}: drag up/down, double-click to reset`}>
+    <div className={`knob ${auto ? 'automated' : ''}`} data-t={dataT} title={`${label}: drag up/down, double-click to reset`}>
       <div
         role="slider" tabIndex={0} data-nav aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={format(value)}
         style={{ width: size, height: size }}

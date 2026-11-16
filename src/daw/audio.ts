@@ -1,5 +1,5 @@
 // Web Audio engine. Synthesizes every sound, so no samples ship with the app.
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, type DawState, type Device, type Kind } from './model.ts'
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, volumeAt, type DawState, type Device, type Kind } from './model.ts'
 
 let ctx: AudioContext | null = null
 export const audio = () => (ctx ??= new AudioContext())
@@ -170,7 +170,6 @@ export class Engine {
   /** Must be called whenever state changes (cheap when nothing structural changed). */
   sync(s: DawState) {
     const c = audio()
-    const anySolo = s.tracks.some(t => t.solo)
     s.tracks.forEach((tr, i) => {
       const shape = tr.devices.map(d => `${d.id}:${d.on}`).join(',')
       let st = this.strips[i]
@@ -186,12 +185,19 @@ export class Engine {
         node.connect(vol)
         st = this.strips[i] = { input, vol, pan, meter, shape, devices }
       }
-      tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j].update(d, s.tempo))
-      const audible = !tr.mute && (!anySolo || tr.solo)
-      st.vol.gain.setTargetAtTime(audible ? 10 ** (tr.volume / 20) : 0, c.currentTime, 0.01)
+      this.levels(s, i, c.currentTime)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
     })
     if (s.playing) c.resume()
+  }
+
+  /** Volume and device settings of one track. While the song runs, automated controls take their envelope's value. */
+  private levels(s: DawState, i: number, when: number) {
+    const tr = s.tracks[i], st = this.strips[i], at = s.insert + this.step
+    const auto = s.playing && Object.keys(s.auto[i]).length > 0
+    tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j]?.update(auto ? deviceAt(s, i, d, at) : d, s.tempo))
+    const audible = !tr.mute && (!s.tracks.some(t => t.solo) || tr.solo)
+    st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
   }
 
   private tick() {
@@ -230,6 +236,7 @@ export class Engine {
       const at = s.insert + step
       const arr = slot === null && !s.over[i] ? s.arr[i].find(e => at >= e.start && at < e.start + e.len) : undefined
       const clip = arr ? arr.clip : slot === null ? null : tr.clips[slot]
+      if (st && Object.keys(s.auto[i]).length) this.levels(s, i, t)
       if (!clip || !st) return
       const pos = (arr ? at - arr.start : step) % (clip.bars * STEPS_PER_BAR)
       for (const n of clip.notes) {

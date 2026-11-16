@@ -22,6 +22,15 @@ const rec = (t: number, slot: number, start: number): A => ({ type: 'arrRecord',
 const lane = (a: Clip, b: Clip): ArrClip[] => [a, a, b, b].map((clip, i) => ({ start: i * 32, len: 32, clip: structuredClone(clip) }))
 const TWO_SCENES: [number, number, Clip][] = [[0, 0, BEAT], [1, 0, BASS], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS]]
 
+const SONG = { view: 'arrangement' as const, arr: [lane(BEAT, BEAT_B), lane(BASS, BASS_B), lane(KEYS, KEYS)] }
+// ---- automation ----
+const FILTER = 9100, FREQ = `${FILTER}:freq`
+const pts = (s: DawState, id: string) => s.auto[2][id] ?? []
+const low = (s: DawState, id: string) => pts(s, id).some(p => p.step <= 8 && p.v < 0.3)
+const high = (s: DawState, id: string, bar: number) => pts(s, id).some(p => Math.abs(p.step - (bar - 1) * 16) <= 8 && p.v > 0.7)
+const point = (id: string, bar: number, v: number): A => ({ type: 'autoPoint', t: 2, id, step: (bar - 1) * 16, v })
+const PLAY: A[] = [{ type: 'insert', step: 0 }, { type: 'togglePlay' }]
+
 const STABS = clip('Chords', [...[60, 63, 67].map(p => n(p, 0, 2)), ...[65, 68, 72].map(p => n(p, 8, 2))])
 
 export const MORE: Lesson[] = [
@@ -126,7 +135,7 @@ export const MORE: Lesson[] = [
   {
     id: 'arr-edit', title: 'Shape the song', blurb: 'Delete, duplicate and move clips on the timeline.',
     inLive: ['In Arrangement View, click a clip and press Delete to remove it.', 'Select a clip and press Cmd+D (Ctrl+D on Windows) to duplicate it.', 'Drag clips to a new position and listen from the start again.'],
-    setup: rig(TWO_SCENES, { view: 'arrangement', arr: [lane(BEAT, BEAT_B), lane(BASS, BASS_B), lane(KEYS, KEYS)] }),
+    setup: rig(TWO_SCENES, SONG),
     steps: [
       {
         why: 'An intro gives the listener time to arrive. Start with fewer parts and let the others come in.',
@@ -144,6 +153,47 @@ export const MORE: Lesson[] = [
         check: s => arrAt(s, 0, 128) >= 0, at: s => [[`arr-clip-0-${arrAt(s, 0, 96)}`, 'Drag to bar 9 →']],
       },
       { text: 'Click bar 1 in the ruler to hear your song from the start.', hint: 'The ruler is the row of bar numbers above the tracks.', check: s => s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']] },
+    ],
+  },
+  {
+    id: 'auto-fade', title: 'Automation: a fade-in', blurb: 'Draw how a control moves over time.',
+    inLive: ['In Arrangement View, press A to show automation.', 'Click a track volume fader: its envelope appears on the track.', 'Double-click to add breakpoints and drag them. Press A again to hide the envelopes.'],
+    setup: rig(TWO_SCENES, SONG),
+    steps: [
+      { text: 'Press [[A]] to switch on Automation Mode.', hint: 'Or click the button with the zigzag line, above the track names.', check: s => s.autoMode, at: () => [['auto-mode', 'Or press A']] },
+      {
+        why: 'Automation is a control that moves on its own while the song plays. The line on each track shows that control over time. Here it is the track volume.',
+        text: 'Fade the chords in. On the Keys track, double-click at bar 1, near the bottom of the track.', hint: 'A breakpoint is a fixed point of the line. The bottom of the track is silence.',
+        check: s => low(s, 'volume'), at: () => [['auto-2-1-lo', 'Double-click']],
+      },
+      { text: 'Now double-click the Keys track at bar 5, near the top. The line rises over four bars.', hint: 'Drag a breakpoint to move it. Click a breakpoint to delete it.', check: s => low(s, 'volume') && high(s, 'volume', 5), at: () => [['auto-2-5-hi', 'Double-click']] },
+      {
+        why: 'In Session View you can watch the Keys fader move while the song plays. A small red light marks every automated control.',
+        text: 'Click bar 1 in the ruler and listen to the chords fade in.', hint: 'The ruler is the row of bar numbers above the tracks.', check: s => s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']],
+      },
+    ],
+  },
+  {
+    id: 'auto-filter', title: 'Automation: a filter sweep', blurb: 'Automate a device control.',
+    inLive: ['Put Auto Filter on a chord track and click its Frequency knob.', 'In Automation Mode, set one breakpoint low at the start and one high eight bars later.', 'Play it and watch the knob follow the line.'],
+    setup: () => {
+      const s = rig(TWO_SCENES, { ...SONG, autoMode: true })()
+      s.tracks[2].devices = [{ id: FILTER, type: 'Auto Filter', on: true, p: { freq: 20000, res: 0.3 } }]
+      return s
+    },
+    steps: [
+      {
+        why: 'Every control of a device can be automated. The chooser on a track selects which control the line shows.',
+        text: 'On the Keys track, open the chooser under the track name and pick Auto Filter: Frequency.', hint: 'In Live, a click on the Frequency knob selects it too.',
+        check: s => s.autoShow[2] === FREQ, at: () => [['auto-show-2', 'Choose Auto Filter: Frequency']],
+      },
+      {
+        why: 'A filter that opens slowly is the classic build-up of electronic music.',
+        text: 'Start with the filter closed. Double-click the Keys track at bar 1, near the bottom.', hint: 'The bottom of the track is the lowest frequency.',
+        check: s => low(s, FREQ), at: s => (s.autoShow[2] === FREQ ? [['auto-2-1-lo', 'Double-click']] : [['auto-show-2', 'Choose Auto Filter: Frequency']]),
+      },
+      { text: 'Open it over the whole song. Double-click at bar 9, near the top.', hint: 'The line between two breakpoints is the sweep.', check: s => low(s, FREQ) && high(s, FREQ, 9), at: () => [['auto-2-9-hi', 'Double-click']] },
+      { text: 'Click bar 1 in the ruler and listen to the sweep.', hint: 'Click the Keys track name, then open the Devices panel: the Frequency knob follows the line.', check: s => s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']] },
     ],
   },
 ]
@@ -169,6 +219,8 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
     [s => ({ type: 'arrMove', t: 0, i: arrAt(s, 0, 96), start: 128 })],
     [{ type: 'insert', step: 0 }, { type: 'togglePlay' }],
   ],
+  'auto-fade': [[k({ type: 'autoMode' })], [point('volume', 1, 0.1)], [point('volume', 5, 0.9)], PLAY],
+  'auto-filter': [[{ type: 'autoShow', t: 2, id: FREQ }], [point(FREQ, 1, 0.1)], [point(FREQ, 9, 0.9)], PLAY],
   eq: [[{ type: 'addDevice', t: 2, device: 'EQ Eight' }], [{ type: 'scene', s: 0 }, param(2, 'lowcut', 250)], [param(2, 'gain', 9), param(2, 'freq', 3000)], [param(2, 'gain', -4)]],
   delay: [[{ type: 'addDevice', t: 2, device: 'Delay' }], [{ type: 'scene', s: 0 }, param(2, 'time', 3)], [param(2, 'feedback', 0.7)], [param(2, 'mix', 0.25)]],
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Engine } from './audio.ts'
 import { Knob } from './Knob.tsx'
 import { BackToArr } from './Arrangement.tsx'
-import { SCENES, STEPS_PER_BAR, pitchRows, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
+import { SCENES, STEPS_PER_BAR, pitchRows, volumeAt, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
 
 const fmtPan = (p: number) => (p === 0 ? 'C' : `${Math.abs(p)}${p < 0 ? 'L' : 'R'}`)
 const fmtDb = (db: number) => (db <= -60 ? '-inf' : `${db > 0 ? '+' : ''}${db.toFixed(1)}`)
@@ -35,7 +35,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
             <button className="stop-btn" data-t={`stoptrack-${t}`} aria-label={`Stop ${tr.name}`} title="Stop this track" onClick={() => dispatch({ type: 'stopTrack', t })} />
           </div>
           <div className="track-fill" />
-          <Mixer tr={tr} t={t} dispatch={dispatch} engine={engine} />
+          <Mixer tr={tr} t={t} dispatch={dispatch} engine={engine} auto={!!state.auto[t].volume} db={state.playing && pos >= 0 ? volumeAt(state, t, state.insert + pos) : tr.volume} />
         </div>
       ))}
       <div className="track master">
@@ -123,19 +123,20 @@ const DB_MARKS = [6, 0, -12, -24, -36, -60]
 /** Top of the handle (whole px) for a level; its middle pixel row is capTop + 3. */
 const capTop = (db: number) => Math.round(((6 - db) / 66) * TRAVEL)
 
-function Mixer({ tr, t, dispatch, engine }: { tr: Track; t: number; dispatch: Dispatch; engine: Engine | null }) {
+/** `db`: the level to show. It is the fader's, or the volume envelope's value while the song plays. */
+function Mixer({ tr, t, dispatch, engine, auto, db }: { tr: Track; t: number; dispatch: Dispatch; engine: Engine | null; auto: boolean; db: number }) {
   return (
     <div className="mixer">
-      <div className="fader-wrap" data-t={`fader-${t}`}>
+      <div className={`fader-wrap ${auto ? 'automated' : ''}`} data-t={`fader-${t}`}>
         <div className="strip" style={{ height: FADER_H }}>
           <Meter engine={engine} t={t} />
-          <input type="range" className="fader" aria-label={`${tr.name} volume`} title="Volume: drag, arrows, double-click resets to 0 dB" min={-60} max={6} step={0.1} value={tr.volume}
+          <input type="range" className="fader" aria-label={`${tr.name} volume`} title="Volume: drag, arrows, double-click resets to 0 dB" min={-60} max={6} step={0.1} value={db}
             onChange={e => dispatch({ type: 'volume', t, db: +e.target.value })}
             onDoubleClick={() => dispatch({ type: 'volume', t, db: 0 })} />
-          <span className="fader-cap" style={{ top: capTop(tr.volume) }} aria-hidden />
+          <span className="fader-cap" style={{ top: capTop(db) }} aria-hidden />
           <span className="db-scale" aria-hidden>{DB_MARKS.map(d => <i key={d} style={{ top: capTop(d) + (CAP - 1) / 2 - 4 }}>{Math.abs(d)}</i>)}</span>
         </div>
-        <span className="db">{fmtDb(tr.volume)} dB</span>
+        <span className="db">{fmtDb(db)} dB</span>
       </div>
       <div className="mix-btns">
         <Knob label="Pan" dataT={`pan-${t}`} size={30} value={tr.pan} min={-50} max={50} def={0} format={fmtPan} onChange={v => dispatch({ type: 'pan', t, pan: v })} />

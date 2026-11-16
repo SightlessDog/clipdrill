@@ -22,7 +22,12 @@ const dragEnd = async (row, from, to) => {
 const knob = async (label, k, times) => { await p.locator(`[role=slider][aria-label="${label}"]`).focus(); await repeat(k, times) }
 const fx = async name => { await p.dblclick(`.browser li:has-text("${name}")`); await W() }
 
+/** Double-click where the lesson guide would point: bottom ('lo') or top ('hi') of a bar line on a track. */
+const env = async (t, bar, k) => { const b = await p.locator(`[data-t="auto-${t}-${bar}-${k}"]`).boundingBox(); await p.mouse.dblclick(b.x + b.width / 2 + (bar === 1 ? 3 : 0), b.y + b.height / 2); await W() }
+
 const L = {
+  'auto-fade': async () => { await key('a'); await env(2, 1, 'lo'); await env(2, 5, 'hi'); await p.screenshot({ path: `${OUT}/auto-fade.png` }); await click('[data-t="arr-bar-1"]') },
+  'auto-filter': async () => { await p.selectOption('[data-t="auto-show-2"]', { label: 'Auto Filter: Frequency' }); await W(); await env(2, 1, 'lo'); await env(2, 9, 'hi'); await click('[data-t="arr-bar-1"]') },
   'arr-record': async () => {
     await click('[data-t="arr-rec"]'); await click('[data-t="scene-0"]'); await W(4100); await click('[data-t="scene-1"]'); await W(2200)
     await key('Space'); await key('Tab'); await p.screenshot({ path: `${OUT}/arr-record.png` }); await click('.arr-corner .back-arr'); await click('[data-t="arr-bar-1"]')

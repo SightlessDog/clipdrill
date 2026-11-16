@@ -518,6 +518,26 @@ kbd {
 .arr-names { width: 116px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; background: var(--surf); border-left: 1px solid var(--edge); }
 .arr-corner { height: 22px; display: flex; align-items: center; justify-content: flex-end; padding: 0 6px; border-bottom: 1px solid var(--edge); }
 .arr-name { height: 44px; display: flex; align-items: center; padding: 0 8px; font-weight: 600; border-left: 3px solid var(--tc); }
+/* Automation Mode: taller tracks, one envelope per track over the clips */
+.auto-mode { display: grid; place-items: center; width: 20px; height: 16px; margin-right: 4px; border-radius: 4px !important; background: var(--ctl) !important; color: var(--dim); }
+.auto-mode.on { background: var(--on) !important; color: var(--key); }
+.auto-on .arr-lane, .auto-on .arr-name { height: 72px; }
+.auto-on .arr-clip { opacity: .45; }
+.arr-name { flex-direction: column; align-items: stretch !important; justify-content: center; gap: 4px; }
+.arr-name button { text-align: left; font-weight: 600; }
+.arr-name.sel { background: color-mix(in srgb, var(--tc) 26%, var(--surf)); }
+.arr-name select { height: 20px; width: 100%; font: 10px var(--ui); background: var(--bg); color: var(--tx); border: 1px solid var(--edge); border-radius: 4px; padding: 0 2px; }
+.auto { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
+.auto svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.auto polyline { fill: none; stroke: #e0573a; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.auto polyline.idle { stroke-dasharray: 4 4; opacity: .7; }
+.auto i { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none; }
+.auto b { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--on); border: 2px solid #e0573a; cursor: grab; touch-action: none; }
+.auto b:hover { background: #fff; scale: 1.2; }
+/* An automated control carries a small red LED, as in Live. */
+.knob.automated [role='slider'] { position: relative; }
+.knob.automated [role='slider']::after { content: ''; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: #e0573a; }
+.fader-wrap.automated .fader-cap::after { left: 8px; right: 8px; top: 2px; height: 3px; border-radius: 2px; background: #e0573a; }
 .arr-note { position: absolute; left: 50%; bottom: 16px; translate: -50% 0; margin: 0; width: max-content; max-width: min(460px, 80%); text-align: center; color: var(--dim); background: var(--surf); border: 1px solid var(--rule); padding: 12px 16px; border-radius: 10px; font-size: 12px; }
 
 /* Detail panel */

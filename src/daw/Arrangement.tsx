@@ -1,5 +1,6 @@
 import { useRef } from 'react'
-import { STEPS_PER_BAR, pitchRows, type ArrClip, type DawState, type Dispatch, type Kind } from './model.ts'
+import { PARAMS } from './Devices.tsx'
+import { STEPS_PER_BAR, controlNorm, pitchRows, type ArrClip, type DawState, type Dispatch, type Kind, type Point } from './model.ts'
 
 /** Lit while a track follows the Session instead of the Arrangement (manual, Session View: "Recording Sessions into the Arrangement"). */
 export function BackToArr({ state, dispatch }: { state: DawState; dispatch: Dispatch }) {
@@ -26,7 +27,7 @@ export function Arrangement({ state, dispatch, pos }: { state: DawState; dispatc
   const stepAt = (clientX: number, el: HTMLElement) => { const r = el.getBoundingClientRect(); return ((clientX - r.left) / r.width) * total }
   const head = state.playing && pos >= 0 ? state.insert + pos : -1
   return (
-    <div className="arrangement" style={{ '--bars': bars } as React.CSSProperties}>
+    <div className={`arrangement ${state.autoMode ? 'auto-on' : ''}`} style={{ '--bars': bars } as React.CSSProperties}>
       <div className="arr-scroll">
         <div className="arr-time" ref={lanes} style={{ minWidth: bars * 44 }}>
           {/* Scrub area: "Clicking anywhere in the scrub area launches playback from that point." */}
@@ -45,6 +46,9 @@ export function Arrangement({ state, dispatch, pos }: { state: DawState; dispatc
                   onPick={() => dispatch({ type: 'arrSelect', t, i })}
                   onDrag={dx => dispatch({ type: 'arrMove', t, i, start: c.start + (dx / lanes.current!.getBoundingClientRect().width) * total })} />
               ))}
+              {state.autoMode && <Envelope pts={state.auto[t][state.autoShow[t]] ?? []} rest={controlNorm(state, t, state.autoShow[t])} total={total} bars={bars} t={t}
+                onInsert={step => dispatch({ type: 'insert', step })}
+                send={a => dispatch({ ...a, t, id: state.autoShow[t] })} />}
             </div>
           ))}
           <span className="arr-insert" style={{ left: pct(state.insert) }} aria-hidden />
@@ -52,10 +56,66 @@ export function Arrangement({ state, dispatch, pos }: { state: DawState; dispatc
         </div>
       </div>
       <div className="arr-names">
-        <div className="arr-corner"><BackToArr state={state} dispatch={dispatch} /></div>
-        {state.tracks.map((tr, t) => <div key={t} className="arr-name" style={{ '--tc': tr.color } as React.CSSProperties}>{tr.name}</div>)}
+        <div className="arr-corner">
+          <button className={`auto-mode ${state.autoMode ? 'on' : ''}`} data-t="auto-mode" aria-pressed={state.autoMode} aria-label="Automation Mode" title="Automation Mode (A): show and edit automation envelopes" onClick={() => dispatch({ type: 'autoMode' })}>
+            <svg viewBox="0 0 14 12" width="13" height="11" aria-hidden><path d="M1 10L5 3l4 5 4-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <BackToArr state={state} dispatch={dispatch} />
+        </div>
+        {state.tracks.map((tr, t) => (
+          <div key={t} className={`arr-name ${state.sel?.t === t ? 'sel' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}>
+            <button data-t={`arr-track-${t}`} title="Select track: the Devices panel shows its effects" onClick={() => dispatch({ type: 'select', t, s: state.sel?.s ?? 0 })}>{tr.name}</button>
+            {/* Live has a device chooser and a control chooser; one list does both here. */}
+            {state.autoMode && (
+              <select data-t={`auto-show-${t}`} aria-label={`${tr.name}: automated control shown`} title="The control whose envelope this track shows" value={state.autoShow[t]} onChange={e => dispatch({ type: 'autoShow', t, id: e.target.value })}>
+                <option value="volume">Mixer: Track Volume</option>
+                {tr.devices.flatMap(d => PARAMS[d.type].map(p => <option key={`${d.id}:${p.key}`} value={`${d.id}:${p.key}`}>{d.type}: {p.label}</option>))}
+              </select>
+            )}
+          </div>
+        ))}
       </div>
       {!state.arr.flat().length && <p className="arr-note">The Arrangement is empty. Go to Session View (<kbd>Tab</kbd>), press the Arrangement Record button and launch scenes: they are written here.</p>}
+    </div>
+  )
+}
+
+/** One control's automation envelope over a track (manual: "Drawing and Editing Automation"). */
+function Envelope({ pts, rest, total, bars, t, send, onInsert }: {
+  pts: Point[]; rest: number; total: number; bars: number; t: number; onInsert: (step: number) => void
+  send: (a: { type: 'autoPoint'; step: number; v: number } | { type: 'autoMove'; i: number; step: number; v: number } | { type: 'autoDelete'; i: number }) => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ i: number; moved: boolean; x: number; y: number } | null>(null)
+  const where = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect()
+    return { step: ((e.clientX - r.left) / r.width) * total, v: 1 - (e.clientY - r.top) / r.height }
+  }
+  const x = (step: number) => (step / total) * 100, y = (v: number) => (1 - v) * 100
+  // Flat before the first and after the last breakpoint; without breakpoints, the control's own value.
+  const line = pts.length ? [[0, pts[0].v], ...pts.map(p => [p.step, p.v]), [total, pts[pts.length - 1].v]] : [[0, rest], [total, rest]]
+  return (
+    <div className="auto" ref={box} data-t={`auto-lane-${t}`} title="Double-click: new breakpoint · drag a breakpoint to move it · click a breakpoint to delete it"
+      onClick={e => { if (e.target === e.currentTarget) onInsert(Math.floor(where(e).step / STEPS_PER_BAR) * STEPS_PER_BAR) }}
+      onDoubleClick={e => { if (e.target === e.currentTarget) send({ type: 'autoPoint', ...where(e) }) }}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+        <polyline points={line.map(([s, v]) => `${x(s)},${y(v)}`).join(' ')} className={pts.length ? '' : 'idle'} />
+      </svg>
+      {/* Places the lesson guide can point at: the bottom and the top of every bar line. */}
+      {Array.from({ length: bars }, (_, b) => ['lo', 'hi'].map(k => <i key={`${b}${k}`} data-t={`auto-${t}-${b + 1}-${k}`} style={{ left: `${x(b * STEPS_PER_BAR)}%`, top: k === 'lo' ? '88%' : '12%' }} />))}
+      {pts.map((p, i) => (
+        <b key={i} role="button" aria-label={`Breakpoint, bar ${Math.floor(p.step / STEPS_PER_BAR) + 1}, ${Math.round(p.v * 100)} %`} style={{ left: `${x(p.step)}%`, top: `${y(p.v)}%` }}
+          onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { i, moved: false, x: e.clientX, y: e.clientY } }}
+          onPointerMove={e => {
+            const d = drag.current
+            if (!d || (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4)) return
+            d.moved = true
+            // Stay between the neighbours, so the breakpoint keeps its place in the line.
+            const w = where(e), lo = (pts[i - 1]?.step ?? -4) + 4, hi = (pts[i + 1]?.step ?? total + 4) - 4
+            send({ type: 'autoMove', i, step: Math.max(lo, Math.min(hi, w.step)), v: w.v })
+          }}
+          onPointerUp={() => { if (drag.current && !drag.current.moved) send({ type: 'autoDelete', i }); drag.current = null }} />
+      ))}
     </div>
   )
 }

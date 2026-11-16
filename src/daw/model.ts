@@ -14,6 +14,8 @@ export interface Track {
   devices: Device[]
 }
 export interface Sel { t: number; s: number }
+/** One automation breakpoint: a song position in steps and a value from 0 (control at minimum) to 1 (maximum). */
+export interface Point { step: number; v: number }
 /** A clip on the Arrangement timeline: a copy of a Session clip, looped over `len` steps from `start`. */
 export interface ArrClip { start: number; len: number; clip: Clip }
 export interface DawState {
@@ -32,6 +34,10 @@ export interface DawState {
   arr: ArrClip[][] // per track, sorted by start
   arrSel: { t: number; i: number } | null
   insert: number // insert marker in steps: where playback starts
+  // Automation (manual: "Automation and Editing Envelopes"). Per track: envelopes by control id, 'volume' or '<device id>:<param>'.
+  auto: Record<string, Point[]>[]
+  autoShow: string[] // per track: the control whose envelope the lane shows
+  autoMode: boolean // Automation Mode (A): envelopes are shown on the Arrangement tracks
   rec: boolean // Arrangement Record button
   over: boolean[] // per track: the Session has taken over from the Arrangement, until Back to Arrangement
   log: string[] // action trail, lets lessons demand a specific technique (e.g. a shortcut)
@@ -81,7 +87,8 @@ export function initialState(): DawState {
     view: 'session', detail: 'clip', playing: false, tempo: 120, metronome: false,
     tracks: [track('1 Drums', 'drums', '#ff7a3d'), track('2 Bass', 'bass', '#58c4a7'), track('3 Keys', 'keys', '#8fa8ff')],
     playingSlot: [null, null, null], sel: null, selNotes: [], draw: false, loopSel: false,
-    arr: [[], [], []], arrSel: null, insert: 0, rec: false, over: [false, false, false], log: [],
+    arr: [[], [], []], arrSel: null, insert: 0, rec: false, over: [false, false, false],
+    auto: [{}, {}, {}], autoShow: ['volume', 'volume', 'volume'], autoMode: false, log: [],
   }
 }
 
@@ -114,6 +121,10 @@ export type Action =
   | { type: 'arrRecord'; t: number; slot: number; start: number; len: number } // sent by the simulator while recording
   | { type: 'arrSelect'; t: number; i: number } | { type: 'arrDelete' } | { type: 'arrDuplicate' }
   | { type: 'arrMove'; t: number; i: number; start: number }
+  | { type: 'autoMode' } | { type: 'autoShow'; t: number; id: string }
+  | { type: 'autoPoint'; t: number; id: string; step: number; v: number }
+  | { type: 'autoMove'; t: number; id: string; i: number; step: number; v: number }
+  | { type: 'autoDelete'; t: number; id: string; i: number }
   | { type: 'answer'; value: string } // quiz answer: only leaves a log entry
   | { type: 'load'; state: DawState }
 
@@ -148,6 +159,16 @@ function place(list: ArrClip[], c: ArrClip): ArrClip[] {
   return [...list.filter(e => e.start < c.start || e.start >= end).map(e => (e.start < c.start && e.start + e.len > c.start ? { ...e, len: c.start - e.start } : e)), c]
     .sort((a, b) => a.start - b.start)
 }
+const AUTO_ID = /^(volume|\d{1,10}:[a-z]{1,12})$/
+const BEAT = 4 // breakpoints snap to beats
+const withAuto = (s: DawState, t: number, id: string, fn: (pts: Point[]) => Point[]): DawState => {
+  if (!s.auto[t] || !AUTO_ID.test(id)) return s
+  const pts = fn(s.auto[t][id] ?? []).map(p => ({ step: clamp(Math.round(p.step / BEAT) * BEAT, 0, 512 * BAR), v: clamp(p.v, 0, 1) })).sort((a, b) => a.step - b.step)
+  // One breakpoint per position: the later one wins.
+  const one = pts.filter((p, i) => pts[i + 1]?.step !== p.step).slice(0, 128)
+  const { [id]: _, ...rest } = s.auto[t]
+  return { ...s, auto: s.auto.map((a, i) => (i === t ? (one.length ? { ...rest, [id]: one } : rest) : a)) }
+}
 const withArr = (s: DawState, t: number, fn: (list: ArrClip[]) => ArrClip[]): DawState => ({ ...s, arr: s.arr.map((l, i) => (i === t ? fn(l) : l)) })
 
 function apply(s: DawState, a: Action): DawState {
@@ -166,7 +187,14 @@ function apply(s: DawState, a: Action): DawState {
       if (!c || a.len < 1 || a.start < 0) return s
       return withArr(s, a.t, l => place(l, { start: a.start, len: a.len, clip: { ...c, notes: c.notes.map(n => ({ ...n })) } }))
     }
-    case 'arrSelect': return s.arr[a.t]?.[a.i] ? { ...s, arrSel: { t: a.t, i: a.i } } : s
+    case 'autoMode': return { ...s, autoMode: !s.autoMode }
+    case 'autoShow': return s.autoShow[a.t] !== undefined && AUTO_ID.test(a.id) ? { ...s, autoShow: s.autoShow.map((x, i) => (i === a.t ? a.id : x)) } : s
+    // "Double-click anywhere in the envelope display" creates a breakpoint; "Click and drag a breakpoint to move it"; clicking one deletes it.
+    case 'autoPoint': return withAuto(s, a.t, a.id, p => [...p.filter(x => x.step !== Math.round(a.step / BEAT) * BEAT), { step: a.step, v: a.v }])
+    case 'autoMove': return withAuto(s, a.t, a.id, p => p.map((x, i) => (i === a.i ? { step: a.step, v: a.v } : x)))
+    case 'autoDelete': return withAuto(s, a.t, a.id, p => p.filter((_, i) => i !== a.i))
+    // Selecting a clip also selects its track, so the Devices panel follows.
+    case 'arrSelect': return s.arr[a.t]?.[a.i] ? { ...s, arrSel: { t: a.t, i: a.i }, sel: s.sel?.t === a.t ? s.sel : { t: a.t, s: s.sel?.s ?? 0 }, selNotes: s.sel?.t === a.t ? s.selNotes : [] } : s
     case 'arrDelete': {
       const x = s.arrSel
       return x ? { ...withArr(s, x.t, l => l.filter((_, i) => i !== x.i)), arrSel: null } : s
@@ -304,7 +332,8 @@ function apply(s: DawState, a: Action): DawState {
       if (!c || !s.selNotes.length || s.tracks[s.sel!.t].kind === 'drums') return s
       return withClip(s, cl => ({ ...cl, notes: cl.notes.map((n, j) => (s.selNotes.includes(j) ? { ...n, pitch: clamp(n.pitch + a.semis, 0, 127) } : n)) }))
     }
-    case 'volume': return withTrack(s, a.t, tr => ({ ...tr, volume: clamp(a.db, -60, 6) }))
+    // "Clicking on a track's mixer or device controls will display this control's envelope on the clip track."
+    case 'volume': return { ...withTrack(s, a.t, tr => ({ ...tr, volume: clamp(a.db, -60, 6) })), autoShow: s.autoShow.map((x, i) => (i === a.t ? 'volume' : x)) }
     case 'pan': return withTrack(s, a.t, tr => ({ ...tr, pan: clamp(Math.round(a.pan), -50, 50) }))
     case 'mute': return withTrack(s, a.t, tr => ({ ...tr, mute: !tr.mute }))
     case 'solo': return withTrack(s, a.t, tr => ({ ...tr, solo: !tr.solo }))
@@ -315,14 +344,14 @@ function apply(s: DawState, a: Action): DawState {
     case 'removeDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.filter(d => d.id !== a.id) }))
     case 'toggleDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, on: !d.on } : d)) }))
     case 'param':
-      return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, p: { ...d.p, [a.key]: a.value } } : d)) }))
+      return { ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, p: { ...d.p, [a.key]: a.value } } : d)) })), autoShow: s.autoShow.map((x, i) => (i === a.t && AUTO_ID.test(`${a.id}:${a.key}`) ? `${a.id}:${a.key}` : x)) }
     case 'answer': return { ...s }
     case 'load': return a.state
     default: return s // an action type this build does not know (a teacher on a newer build)
   }
 }
 
-const CONTINUOUS = new Set(['arrMove', 'insert', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param'])
+const CONTINUOUS = new Set(['arrMove', 'insert', 'autoMove', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param'])
 // Selecting anything else deselects the loop brace.
 const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
 
@@ -335,6 +364,37 @@ export function reduce(s: DawState, a: Action & { via?: string }): DawState {
   const repeat = CONTINUOUS.has(a.type) && s.log[s.log.length - 1] === entry
   const log = repeat ? s.log : [...s.log, entry] // ponytail: unbounded, fine for one lesson session
   return { ...next, log }
+}
+
+// ---- automation values ----
+const LOG_PARAMS = new Set(['Auto Filter:freq', 'Compressor:ratio', 'Reverb:decay', 'EQ Eight:lowcut', 'EQ Eight:freq']) // knobs with a logarithmic scale (as in Devices.tsx)
+/** Envelope value (0..1) at a song position, or null when the control has no automation. Straight lines between breakpoints. */
+export function autoAt(s: DawState, t: number, id: string, at: number): number | null {
+  const pts = s.auto[t]?.[id]
+  if (!pts?.length) return null
+  const j = pts.findIndex(p => p.step > at)
+  if (j === 0) return pts[0].v
+  if (j < 0) return pts[pts.length - 1].v
+  const a = pts[j - 1], b = pts[j]
+  return a.v + ((b.v - a.v) * (at - a.step)) / (b.step - a.step)
+}
+/** Where a control stands now, as 0..1 on its own scale: the height of its envelope before the first breakpoint is set. */
+export function controlNorm(s: DawState, t: number, id: string): number {
+  if (id === 'volume') return (s.tracks[t].volume + 60) / 66
+  const [dev, key] = id.split(':'), d = s.tracks[t].devices.find(x => String(x.id) === dev), r = d && PARAM_RANGE[d.type][key]
+  if (!d || !r) return 0
+  return LOG_PARAMS.has(`${d.type}:${key}`) ? Math.log(d.p[key] / r[0]) / Math.log(r[1] / r[0]) : (d.p[key] - r[0]) / (r[1] - r[0])
+}
+/** Track volume in dB at a song position: the envelope's value, or the fader's when there is no automation. */
+export const volumeAt = (s: DawState, t: number, at: number) => { const v = autoAt(s, t, 'volume', at); return v === null ? s.tracks[t].volume : -60 + v * 66 }
+/** A device with its automated parameters set to their value at a song position. */
+export function deviceAt(s: DawState, t: number, d: Device, at: number): Device {
+  let p = d.p
+  for (const [key, [lo, hi]] of Object.entries(PARAM_RANGE[d.type])) {
+    const v = autoAt(s, t, `${d.id}:${key}`, at)
+    if (v !== null) p = { ...p, [key]: LOG_PARAMS.has(`${d.type}:${key}`) ? lo * (hi / lo) ** v : lo + v * (hi - lo) }
+  }
+  return p === d.p ? d : { ...d, p }
 }
 
 // ---- query helpers shared by lessons and tests ----
@@ -398,6 +458,10 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
     sel, selNotes: (Array.isArray(s.selNotes) ? s.selNotes : []).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < count).slice(0, 1024),
     draw: s.draw === true, loopSel: s.loopSel === true,
     arr, arrSel: rawArrSel && arr[int(rawArrSel.t, 0, tracks.length - 1, 0)][int(rawArrSel.i, 0, 63, 0)] ? { t: int(rawArrSel.t, 0, tracks.length - 1, 0), i: int(rawArrSel.i, 0, 63, 0) } : null,
+    auto: tracks.map((_, i) => Object.fromEntries(Object.entries(obj((Array.isArray(s.auto) ? s.auto : [])[i])).filter(([id, pts]) => AUTO_ID.test(id) && Array.isArray(pts) && pts.length).slice(0, 16)
+      .map(([id, pts]) => [id, (pts as unknown[]).slice(0, 128).map(obj).map(p => ({ step: int(p.step, 0, 512 * BAR, 0), v: num(p.v, 0, 1, 0) }))]))),
+    autoShow: tracks.map((_, i) => { const id = (Array.isArray(s.autoShow) ? s.autoShow : [])[i]; return typeof id === 'string' && AUTO_ID.test(id) ? id : 'volume' }),
+    autoMode: s.autoMode === true,
     insert: int(s.insert, 0, 512 * BAR, 0), rec: s.rec === true, over: tracks.map((_, i) => (Array.isArray(s.over) ? s.over : [])[i] === true), log,
   }
 }
