@@ -14,13 +14,12 @@ export function Certificate() {
     <div className="page-pad cert-locked">
       <span className="tag">{t("CERTIFICATE")}</span>
       <h1>{left === 1 ? t('1 lesson to go.') : fill(t('{n} lessons to go.'), { n: left })}</h1>
-      <p>{t("Finish every lesson to unlock a certificate you can add to LinkedIn.")}</p>
+      <p>{t("Finish every lesson to unlock your certificate.")}</p>
       <a className="btn btn-signal" href="#/learn">{t('Back to the course')} →</a>
     </div>
   )
   const date = new Date()
   const body = fill(t('completed all {n} lessons of {cert}: transport, clips, beat programming, MIDI editing, mixing, effects, music basics and ear training.'), { n: LESSONS.length }).split('{cert}')
-  const linkedIn = `https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME&name=${encodeURIComponent(CERT)}&organizationName=Clipdrill&issueYear=${date.getFullYear()}&issueMonth=${date.getMonth() + 1}`
   return (
     <div className="page-pad cert-page">
       <label className="cert-name-input">{t('Name on certificate')}
@@ -34,8 +33,7 @@ export function Certificate() {
         <div className="cert-foot"><span>{date.toLocaleDateString(p.lang, { dateStyle: 'long' })}</span><span>{p.xp} XP</span><span>clipdrill</span></div>
       </div>
       <div className="cert-actions">
-        <a className="btn btn-signal" href={linkedIn} target="_blank" rel="noreferrer">{t('Add to LinkedIn')}</a>
-        <button className="btn btn-ghost" onClick={() => print()}>{t('Print / save PDF')}</button>
+        <button className="btn btn-signal" onClick={() => print()}>{t('Print / save PDF')}</button>
       </div>
     </div>
   )

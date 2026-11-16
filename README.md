@@ -1,6 +1,6 @@
 # Clipdrill
 
-Interactive Ableton Live lessons in the browser. Same model as excelexercises.com: free lessons with no sign-up, then Pro (Monthly $19.99, Annual $59.99, Lifetime $199), a refund guarantee and a LinkedIn certificate.
+Interactive Ableton Live lessons in the browser. Same model as excelexercises.com: free lessons with no sign-up, then Pro (Monthly $19.99, Annual $59.99, Lifetime $199), a refund guarantee and a certificate of completion.
 
 ```
 npm install

@@ -13,7 +13,7 @@ const PLANS: { id: Plan; name: string; price: string; per: string; note: string;
   { id: 'lifetime', name: 'Lifetime', price: '$199', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
 ]
 
-const INCLUDED = ['All {n} lessons and {d} drills', 'Every new module we ship', 'Shareable certificate for LinkedIn', 'Replay any lesson, any time']
+const INCLUDED = ['All {n} lessons and {d} drills', 'Every new module we ship', 'Certificate of completion', 'Replay any lesson, any time']
 
 export function PricingCards() {
   const { plan } = useProgress()

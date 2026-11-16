@@ -145,7 +145,7 @@ export function Landing() {
             <tr><th>{t("Ears")}</th><td>{t("Rebuild loops by ear, answer A/B listening questions, fix a bad mix.")}</td></tr>
             <tr><th>{t("Music")}</th><td>{t("Every step says why: scales, chords, groove, bass and kick.")}</td></tr>
             <tr><th>{t("Progress")}</th><td>{t("XP, levels and a lit-up course map. Hints cost half the XP.")}</td></tr>
-            <tr><th>{t("Proof")}</th><td>{t("Certificate of completion for your LinkedIn profile.")}</td></tr>
+            <tr><th>{t("Proof")}</th><td>{t("Certificate of completion you can print or save as PDF.")}</td></tr>
             <tr><th>{t("Requires")}</th><td>{t("A laptop or desktop with a keyboard. No Live licence needed.")}</td></tr>
           </tbody>
         </table>
