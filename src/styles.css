@@ -632,6 +632,8 @@ kbd {
 .disp-guide { stroke: #ffffff55; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .device-body { flex: 1; display: flex; gap: 22px; justify-content: center; align-items: flex-start; padding: 12px 12px 8px; }
 .chain-arrow { display: none; }
+.sidechain { display: grid; gap: 3px; margin: 0 10px 10px; font: 700 8px/1 var(--num); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.sidechain select { height: 22px; font: 11px var(--ui); background: var(--bg); color: var(--tx); border: 1px solid var(--edge); border-radius: 5px; padding: 0 4px; }
 .chain-drop { min-width: 180px; flex: 1; display: grid; place-items: center; place-content: center; color: #6b655b; border: 1.5px dashed var(--rule); border-radius: 10px; padding: 12px; text-align: center; font-size: 12px; gap: 4px; }
 .chain-drop small { font-size: 10px; }
 

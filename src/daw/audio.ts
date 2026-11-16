@@ -96,7 +96,11 @@ function impulse(c: BaseAudioContext, seconds: number) {
 }
 
 /** `when`: the context time the settings apply from (now for the live engine, the step's time in an offline render). */
-interface DeviceNodes { in: AudioNode; out: AudioNode; update(d: Device, tempo: number, when: number): void }
+interface DeviceNodes {
+  in: AudioNode; out: AudioNode; update(d: Device, tempo: number, when: number): void
+  /** External sidechain: the source track played a sound of `level` (0..1) at time `t`. */
+  duck?(d: Device, t: number, level: number): void
+}
 
 function buildDevice(c: BaseAudioContext, d: Device): DeviceNodes {
   if (d.type === 'Auto Filter') {
@@ -106,7 +110,23 @@ function buildDevice(c: BaseAudioContext, d: Device): DeviceNodes {
   }
   if (d.type === 'Compressor') {
     const k = c.createDynamicsCompressor()
-    return { in: k, out: k, update: (d, _, when) => { k.threshold.setValueAtTime(d.p.threshold, when); k.ratio.setValueAtTime(d.p.ratio, when) } }
+    // ponytail: the Web Audio compressor has no sidechain input. With an external source the gain is turned down by
+    // the amount a compressor would apply to a signal of the trigger's level, then released. Real detection needs an AudioWorklet.
+    const duck = c.createGain()
+    k.connect(duck)
+    return {
+      in: k, out: duck,
+      update: (d, _, when) => {
+        const ext = d.p.sc >= 0
+        k.threshold.setValueAtTime(ext ? 0 : d.p.threshold, when); k.ratio.setValueAtTime(ext ? 1 : d.p.ratio, when)
+      },
+      duck: (d, t, level) => {
+        const over = 20 * Math.log10(Math.max(level, 0.001)) - d.p.threshold
+        if (over <= 0) return
+        duck.gain.setTargetAtTime(10 ** ((-over * (1 - 1 / d.p.ratio)) / 20), t, 0.004)
+        duck.gain.setTargetAtTime(1, t + 0.05, 0.08)
+      },
+    }
   }
   if (d.type === 'EQ Eight') {
     const cut = c.createBiquadFilter(), peak = c.createBiquadFilter()
@@ -172,12 +192,17 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
     const clip = arr ? arr.clip : slot === null ? null : tr.clips[slot]
     if (!clip) return
     const pos = (arr ? at - arr.start : step) % (clip.bars * STEPS_PER_BAR)
+    let loud = 0 // loudest sound this track starts on this step: what a sidechain listening to it reacts to
     for (const n of clip.notes) {
       if (n.step !== pos) continue
       const amp = n.vel / 127
       if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
       else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
+      loud = Math.max(loud, amp * (tr.kind !== 'drums' ? 0.4 : n.pitch === KICK ? 1 : n.pitch === HAT || n.pitch === OPEN_HAT ? 0.15 : 0.5))
     }
+    if (loud) s.tracks.forEach((other, j) => other.devices.filter(d => d.on).forEach((d, k) => {
+      if (j !== i && d.type === 'Compressor' && Math.round(d.p.sc) === i) strips[j]?.devices[k]?.duck?.(d, t, loud)
+    }))
   })
 }
 

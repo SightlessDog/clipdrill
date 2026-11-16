@@ -20,7 +20,7 @@ function fallback(state: DawState, ids: string[]): Target[] {
   if (state.view === 'session' && ids.some(id => /^(arr-(clip|lane|bar)|auto-)/.test(id))) return [['views', 'Press Tab']]
   if (!state.autoMode && ids.some(id => /^auto-(\d|show|lane)/.test(id))) return [['auto-mode', 'Press A']]
   if (state.detail !== 'clip' && ids.some(id => /^(cell|clip|velocity|roll)/.test(id))) return [['tab-clip', 'Open Clip view']]
-  if (state.detail !== 'devices' && ids.some(id => /^(knob|power)/.test(id))) return [['tab-devices', 'Open Device view']]
+  if (state.detail !== 'devices' && ids.some(id => /^(knob|power|sidechain)/.test(id))) return [['tab-devices', 'Open Device view']]
   return []
 }
 

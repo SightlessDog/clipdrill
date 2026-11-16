@@ -247,7 +247,7 @@ const PLAN: [title: string, free: boolean, ids: string[]][] = [
   ['Bass & Harmony', false, ['bassline', 'transpose', 'th-major-minor', 'chords', 'note-length']],
   ['Music basics', false, ['th-scales', 'th-bass-kick', 'ear-bass']],
   ['Mixing', false, ['mute-solo', 'volume', 'pan', 'ear-mix']],
-  ['Effects', false, ['filter', 'eq', 'reverb', 'delay', 'compressor', 'ear-ab']],
+  ['Effects', false, ['filter', 'eq', 'reverb', 'delay', 'compressor', 'sidechain', 'ear-ab']],
   ['Arrangement', false, ['arr-record', 'arr-edit', 'auto-fade', 'auto-filter', 'export']],
   ['Capstone', false, ['capstone']],
 ]

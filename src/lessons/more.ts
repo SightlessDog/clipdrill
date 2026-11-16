@@ -31,6 +31,9 @@ const high = (s: DawState, id: string, bar: number) => pts(s, id).some(p => Math
 const point = (id: string, bar: number, v: number): A => ({ type: 'autoPoint', t: 2, id, step: (bar - 1) * 16, v })
 const PLAY: A[] = [{ type: 'insert', step: 0 }, { type: 'togglePlay' }]
 
+const comp = (s: DawState) => device(s, 1, 'Compressor')?.p
+const SUB = clip('Sub', [n(36, 0, 16)])
+
 const STABS = clip('Chords', [...[60, 63, 67].map(p => n(p, 0, 2)), ...[65, 68, 72].map(p => n(p, 8, 2))])
 
 export const MORE: Lesson[] = [
@@ -217,6 +220,25 @@ export const MORE: Lesson[] = [
       },
     ],
   },
+  {
+    id: 'sidechain', title: 'Sidechain: room for the kick', blurb: 'Let the drums push the bass down.',
+    inLive: ['Put Compressor on the bass track and unfold its Sidechain section with the toggle in the title bar.', 'Switch Sidechain on and choose the kick or drum track under Audio From.', 'Lower the Threshold until the bass dips on every kick.'],
+    setup: rig([[0, 0, BEAT], [1, 0, SUB]], { sel: { t: 1, s: 0 } }),
+    steps: [
+      { text: 'Drag Compressor from the Browser onto the Bass track.', hint: 'Or select the Bass track and double-click Compressor in the Browser.', check: s => !!comp(s), at: () => [['browser-Compressor', 'Drag onto Bass'], 'track-1'] },
+      {
+        why: 'With a sidechain, another track decides when the compressor works. Here the drums turn the bass down, and the kick gets the low end for itself.',
+        text: 'In the Compressor, set Audio From to 1 Drums.', hint: 'The chooser is in the Sidechain section, under the knobs.',
+        check: s => Math.round(comp(s)?.sc ?? -1) === 0, at: s => onTrack(s, 1, [['sidechain-1', 'Choose 1 Drums']]),
+      },
+      {
+        why: 'The bass plays one long note. Each drum hit above the threshold pushes it down for a moment. This is the pumping sound of house music.',
+        text: 'Launch Scene 1, then pull the Threshold below -30 dB.', hint: 'A lower threshold makes more drum hits trigger the compressor.',
+        check: s => (comp(s)?.threshold ?? 0) < -30 && s.playing, at: s => (s.playing ? onTrack(s, 1, [['knob-1-threshold', 'Drag down']]) : [['scene-0', 'Click']]),
+      },
+      { text: 'Raise the Ratio above 6 for a deeper dip.', hint: 'The ratio sets how far the bass goes down.', check: s => (comp(s)?.ratio ?? 0) > 6, at: s => onTrack(s, 1, [['knob-1-ratio', 'Drag up']]) },
+    ],
+  },
 ]
 
 export const MORE_SOLUTIONS: Record<string, Move[][]> = {
@@ -243,6 +265,7 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
   'auto-fade': [[k({ type: 'autoMode' })], [point('volume', 1, 0.1)], [point('volume', 5, 0.9)], PLAY],
   'auto-filter': [[{ type: 'autoShow', t: 2, id: FREQ }], [point(FREQ, 1, 0.1)], [point(FREQ, 9, 0.9)], PLAY],
   export: [PLAY, [{ type: 'stop' }, { type: 'mark', value: 'export-open' }], [{ type: 'mark', value: 'exported' }]],
+  sidechain: [[{ type: 'addDevice', t: 1, device: 'Compressor' }], [param(1, 'sc', 0)], [{ type: 'scene', s: 0 }, param(1, 'threshold', -36)], [param(1, 'ratio', 8)]],
   eq: [[{ type: 'addDevice', t: 2, device: 'EQ Eight' }], [{ type: 'scene', s: 0 }, param(2, 'lowcut', 250)], [param(2, 'gain', 9), param(2, 'freq', 3000)], [param(2, 'gain', -4)]],
   delay: [[{ type: 'addDevice', t: 2, device: 'Delay' }], [{ type: 'scene', s: 0 }, param(2, 'time', 3)], [param(2, 'feedback', 0.7)], [param(2, 'mix', 0.25)]],
 }

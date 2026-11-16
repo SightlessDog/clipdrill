@@ -95,6 +95,8 @@ export const PARAMS: Record<DeviceType, { key: string; label: string; min: numbe
 }
 
 /** `at`: the song position while it plays, else null. Automated controls then show their envelope's value. */
+const SOURCE = 'No Input'
+
 export function DeviceChain({ t, state, at, dispatch }: { t: number; state: DawState; at: number | null; dispatch: Dispatch }) {
   const track = state.tracks[t]
   const [over, setOver] = useState(false)
@@ -120,6 +122,16 @@ export function DeviceChain({ t, state, at, dispatch }: { t: number; state: DawS
                 auto={!!state.auto[t][`${d.id}:${p.key}`]} format={p.fmt} size={PARAMS[d.type].length > 2 ? 40 : 48} onChange={v => dispatch({ type: 'param', t, id: d.id, key: p.key, value: v })} />
             ))}
           </div>
+          {d.type === 'Compressor' && (
+            // Live folds this section away behind a toggle in the device's title bar; here it is always open.
+            <label className="sidechain" data-t={`sidechain-${t}`} title="External sidechain: another track triggers this compressor, and is not heard through it">
+              <span>Sidechain · Audio From</span>
+              <select data-nav value={Math.round(d.p.sc ?? -1)} onChange={e => dispatch({ type: 'param', t, id: d.id, key: 'sc', value: +e.target.value })}>
+                <option value={-1}>{SOURCE}</option>
+                {state.tracks.map((tr, j) => (j === t ? null : <option key={j} value={j}>{tr.name}</option>))}
+              </select>
+            </label>
+          )}
           {i < track.devices.length - 1 && <span className="chain-arrow" aria-hidden>→</span>}
         </section>
       ))}

@@ -26,6 +26,10 @@ const fx = async name => { await p.dblclick(`.browser li:has-text("${name}")`); 
 const env = async (t, bar, k) => { const b = await p.locator(`[data-t="auto-${t}-${bar}-${k}"]`).boundingBox(); await p.mouse.dblclick(b.x + b.width / 2 + (bar === 1 ? 3 : 0), b.y + b.height / 2); await W() }
 
 const L = {
+  sidechain: async () => {
+    await fx('Compressor'); await p.selectOption('[data-t="sidechain-1"] select', { label: '1 Drums' }); await W(); await click('[data-t="scene-0"]')
+    await knob('Threshold', 'Shift+ArrowDown', 4); await p.screenshot({ path: `${OUT}/sidechain.png` }); await knob('Ratio', 'Shift+ArrowUp', 4)
+  },
   export: async () => {
     await click('[data-t="arr-bar-1"]'); await W(600); await key('Space'); await click('[data-t="export"]'); await p.screenshot({ path: `${OUT}/export.png` })
     const [file] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-t="export-go"]')])
