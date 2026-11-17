@@ -7,7 +7,8 @@ import { CLASSROOM } from './classroom.ts'
 import { INTROS, OUTROS } from '../lessons/intros.ts'
 
 export type Lang = 'en' | 'es' | 'de'
-export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'EN' }, { id: 'es', label: 'ES' }, { id: 'de', label: 'DE' }]
+/** `label`: the language's own name, read out for the flag button. */
+export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'es', label: 'Español' }, { id: 'de', label: 'Deutsch' }]
 
 export interface Pack {
   /** Exact English string -> translation. */

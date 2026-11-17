@@ -14,7 +14,8 @@ import {
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions'
 import { ClassError, EMULATOR, setSession, store, type PlanId, type CancelForm, type CancelReceipt, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
 import { coalesce, type Action, type DawState } from './daw/model.ts'
-import { getProgress } from './progress.ts'
+import { getProgress, onProgress, update as updateProgress } from './progress.ts'
+import { fromAccount, merge, toAccount, type Synced } from './account-progress.ts'
 
 const env = import.meta.env
 // The demo project on the local emulators: the dev server without config, or any build with VITE_FIREBASE_EMULATOR=1.
@@ -171,6 +172,30 @@ function watchPlan() {
     store.setPlan(p === 'monthly' || p === 'annual' || p === 'lifetime' ? p : null, true)
   }, quiet)
 }
+// ---- progress of an account: users/{uid}/progress, so a learner who signs in finds lessons, XP and times on any computer ----
+// Both sides only ever add (src/account-progress.ts), so two devices cannot overwrite each other. The plan is not part of it.
+let stopProgress: (() => void) | null = null
+function syncAccount() {
+  stopProgress?.(); stopProgress = null
+  const u = auth.currentUser
+  if (!u || u.isAnonymous) return
+  const at = r(`users/${u.uid}/progress`)
+  const mono = (s: Synced) => JSON.stringify({ ...toAccount(s), name: '' })
+  let server: string | null = null, timer = 0 // `server`: what the database holds, null until its first answer
+  const save = () => { timer = 0; const mine = toAccount(getProgress()); if (server !== null && JSON.stringify(mine) !== server) set(at, mine).catch(quiet) }
+  const soon = () => { clearTimeout(timer); timer = window.setTimeout(save, 1500) }
+  const offLocal = onProgress(soon)
+  const offServer = onValue(at, snap => {
+    const theirs = fromAccount(snap.val()), mine = getProgress(), m = merge(mine, theirs)
+    server = JSON.stringify(toAccount(theirs))
+    // The server knows more: take it (that change comes back through onProgress and is saved). It knows less: save.
+    // A name that differs alone starts no write: two devices with two names would answer each other for ever.
+    if (mono(m) !== mono(mine) || m.name !== mine.name) updateProgress(p => ({ ...p, ...m }))
+    else if (mono(m) !== mono(theirs)) soon()
+  }, quiet)
+  stopProgress = () => { offLocal(); offServer(); clearTimeout(timer) }
+}
+
 async function call(name: string, data: unknown): Promise<string> {
   if (!isTeacher()) throw new ClassError('auth')
   try {
@@ -388,6 +413,7 @@ function bind(s: Session) {
     owner = String(m.owner)
     if (s.role === 'student') follow(store.status().presenting)
   })
+  on(`${C}/pro`, snap => store.setStatus({ pro: snap.val() === true }))
 
   if (s.role === 'teacher') {
     let members: Record<string, any> = {}, progress: Record<string, any> = {}, presence: Record<string, any> = {}
@@ -663,6 +689,7 @@ onAuthStateChanged(auth, u => {
   authReady = true
   store.setAuth({ ready: true, user: account(u) })
   watchPlan()
+  syncAccount()
   listClasses()
   reconcile()
 })

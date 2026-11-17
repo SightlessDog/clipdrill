@@ -13,7 +13,7 @@ const FREE = MODULES.filter(m => m.free).flatMap(m => m.lessons)
 const PLANS: { id: PlanId; name: string; price: string; per: string; note: string; tag?: string; color: string }[] = [
   { id: 'monthly', name: 'Monthly', price: '€19.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)' },
   { id: 'annual', name: 'Annual', price: '€59.99', per: '/ year', note: 'About €5 a month, billed yearly.', tag: 'Most popular · save 75%', color: 'var(--signal)' },
-  { id: 'lifetime', name: 'Lifetime', price: '€199', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
+  { id: 'lifetime', name: 'Lifetime', price: '€129', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
 ]
 
 /** Payments are switched on by the build (VITE_BILLING=1) once Stripe is set up: until then nobody can start a purchase that cannot finish. */
@@ -72,7 +72,7 @@ export function PricingCards() {
       <div className="assure">
         <span><b>{t('Try first')}</b> {t('Modules 01 and 02 are free, no sign-up.')}</span>
         <span><b>{t('Cancel')}</b> {t('from your account in two clicks.')}</span>
-        <span><b>{t('Teachers:')}</b> {t('free access for your students.')} <a href="mailto:hello@clipdrill.app">{t('Email us')}</a>.</span>
+        <span><b>{t('Teachers:')}</b> {t('every lesson for your class on request.')} <a href="mailto:hello@clipdrill.app">{t('Email us')}</a>.</span>
       </div>
       {err && <p className="cls-err" role="alert">{err}</p>}
       <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. Subscriptions renew by themselves until you cancel.')} <a href="#/terms">{t('Terms and withdrawal')}</a> · <a href="#/cancel">{t('Cancel contracts here')}</a></p>
@@ -94,7 +94,7 @@ export function PricingPage() {
         <span className="tag">{t('CLASSROOM BETA')}</span>
         <div>
           <h2>{t('For teachers')}</h2>
-          <p>{t('Classroom mode is free to try during the beta, and class members get every lesson. Per-seat pricing for classes comes later.')}</p>
+          <p>{t('Classroom mode is free during the beta. Class members get the free modules and the Studio. For every lesson for your class, write to hello@clipdrill.app.')}</p>
         </div>
         <a className="btn btn-ink" href="#/teach">{t('Create a class')} →</a>
       </div>

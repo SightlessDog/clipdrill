@@ -1,13 +1,14 @@
-// Learner progress. ponytail: localStorage only; move to a DB keyed by user id once auth exists.
+// Learner progress, kept in this browser. For a signed-in account src/firebase.ts also keeps lessons, XP, times and the
+// name under users/{uid}/progress (src/account-progress.ts), so they follow the learner to another computer.
 import { useSyncExternalStore } from 'react'
 import type { Lang } from './i18n/index.ts'
 
 export type Plan = 'monthly' | 'annual' | 'lifetime'
-export interface Progress { done: string[]; xp: number; plan: Plan | null; name: string; guide: boolean; lang: Lang; voice: boolean; best: Record<string, number> } // best: fastest speed run per lesson, in seconds
+export interface Progress { done: string[]; xp: number; plan: Plan | null; name: string; guide: boolean; lang: Lang; voice: boolean; /** Voice-over speed, 1 = as recorded. */ rate: number; best: Record<string, number> } // best: fastest speed run per lesson, in seconds
 
 const KEY = 'clipdrill:v1'
 const browserLang = (typeof navigator !== 'undefined' ? navigator.language : 'en').slice(0, 2)
-const EMPTY: Progress = { done: [], xp: 0, plan: null, name: '', guide: true, lang: browserLang === 'es' || browserLang === 'de' ? browserLang : 'en', voice: true, best: {} }
+const EMPTY: Progress = { done: [], xp: 0, plan: null, name: '', guide: true, lang: browserLang === 'es' || browserLang === 'de' ? browserLang : 'en', voice: true, rate: 1, best: {} }
 
 function read(): Progress {
   try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return EMPTY }
@@ -34,3 +35,5 @@ export function level(xp: number) {
 }
 
 export const getProgress = () => current
+/** Every change of the progress, also from another tab. For the account sync. */
+export const onProgress = (f: () => void) => (subs.add(f), () => void subs.delete(f))

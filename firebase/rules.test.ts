@@ -216,6 +216,20 @@ await test('locked and present: owner writes true or deletes; members read; othe
   await ok(set(tA, C('locked'), null))
 })
 
+await test('pro: nobody writes it from a browser; members and the owner read it', async () => {
+  await no(set(tA, C('pro'), true)) // the owner of the class is not the owner of Clipdrill
+  await no(set(s1, C('pro'), true))
+  await no(update(tA, { [C('pro')]: true, [C('locked')]: true })) // not inside a multi-path update either
+  await no(update(tB, { [`classes/${NEW}/meta`]: { name: 'New class', teacher: 'Teach', owner: 'tB', code: 'NNNNNNNN', created: SV }, 'codes/NNNNNNNN': NEW, [`teachers/tB/classes/${NEW}`]: true, [`classes/${NEW}/pro`]: true })) // nor while creating the class
+  await admin((db) => db.ref(C('pro')).set(true))
+  await ok(get(s1, C('pro')))
+  await ok(get(tA, C('pro')))
+  await no(get(s3, C('pro')))
+  await no(get(tB, C('pro')))
+  await no(get(nobody, C('pro')))
+  await no(set(tA, C('pro'), null)) // and the teacher cannot remove it either: it is not theirs
+})
+
 await test('seen: the owner writes server time; only the owner reads it', async () => {
   await ok(set(tA, C('seen'), SV))
   await ok(get(tA, C('seen')))
@@ -605,6 +619,44 @@ await test('saved sets: own account, teacher accounts only, 20 slots, bounded si
 })
 
 // ================= paid plans
+await test('cancellation requests and their rate limit: no browser reads or writes them', async () => {
+  await admin((db) => db.ref().update({ 'cancellations/-Nabc': { email: 'x@school.de', kind: 'ordinary' }, 'cancelThrottle/abc123/ordinary-any': 1 }))
+  for (const c of [tA, s1, nobody]) {
+    await no(get(c, 'cancellations'))
+    await no(get(c, 'cancellations/-Nabc'))
+    await no(get(c, 'cancelThrottle/abc123'))
+    await no(set(c, 'cancellations/-Nxyz', { email: 'y@school.de' }))
+    await no(set(c, 'cancelThrottle/abc123/ordinary-any', null))
+    await no(set(c, 'cancelThrottle/def456/ordinary-any', 1))
+  }
+})
+
+await test('account progress: the account writes its own, bounded; plan and customer stay closed', async () => {
+  const p = (o: Record<string, unknown> = {}) => ({ done: 'transport,views', xp: 120, best: '{"views":41.5}', name: 'Ann', ...o })
+  await ok(set(tA, 'users/tA/progress', p()))
+  await ok(set(tA, 'users/tA/progress', p({ done: '', best: '{}', name: '' })))
+  await ok(get(tA, 'users/tA/progress'))
+  await no(get(tB, 'users/tA/progress'))
+  await no(get(nobody, 'users/tA/progress'))
+  await no(set(tB, 'users/tA/progress', p()))
+  await no(set(nobody, 'users/tA/progress', p()))
+  await no(set(s1, 'users/s1/progress', p())) // an anonymous class student has no account
+  await no(set(tA, 'users/tA/progress', p({ plan: 'lifetime' })))
+  await no(set(tA, 'users/tA/progress', { done: '', xp: 0 })) // every field, so a reader never meets half a record
+  await no(set(tA, 'users/tA/progress/done', 'Not An Id'))
+  await no(set(tA, 'users/tA/progress/done', 'a'.repeat(8201)))
+  await no(set(tA, 'users/tA/progress/xp', 100001))
+  await no(set(tA, 'users/tA/progress/xp', 1.5))
+  await no(set(tA, 'users/tA/progress/best', { views: 41 }))
+  await no(set(tA, 'users/tA/progress/best', '{' + ' '.repeat(14000) + '}'))
+  await no(set(tA, 'users/tA/progress/name', 'x'.repeat(81)))
+  // The write right ends at progress: the plan next to it is still the server's.
+  await no(update(tA, { 'users/tA/progress': p(), 'users/tA/plan': { plan: 'lifetime' } }))
+  await no(set(tA, 'users/tA', { progress: p(), plan: { plan: 'lifetime' } }))
+  await no(set(tA, 'users/tA/customer', 'cus_x'))
+  await ok(set(tA, 'users/tA/progress', null)) // the learner may delete it
+})
+
 await test('plan: the owner reads it, nobody writes it', async () => {
   await admin((db) => db.ref('users/tA').set({ plan: { plan: 'annual', sub: 'sub_1' }, customer: 'cus_1' }))
   await ok(get(tA, 'users/tA/plan'))

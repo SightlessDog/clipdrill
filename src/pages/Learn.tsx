@@ -1,14 +1,13 @@
 import { LESSONS, MODULES } from '../lessons.ts'
 import { level, useProgress } from '../progress.ts'
 import { useT } from '../i18n/useT.ts'
-import { useClass, usePlan, useSession } from '../classroom.ts'
+import { useClassPro, usePlan } from '../classroom.ts'
 
 export function CourseGrid({ compact = false }: { compact?: boolean }) {
   const p = useProgress()
   const t = useT()
   const nextId = LESSONS.find(l => !p.done.includes(l.id))?.id
-  const session = useSession(), { lost } = useClass()
-  const inClass = !!session && !lost, plan = usePlan()
+  const inClass = useClassPro(), plan = usePlan()
   return (
     <div className={`seq ${compact ? 'compact' : ''}`}>
       {MODULES.map(m => (

@@ -80,13 +80,11 @@ function Flow() {
   const t = useT()
   return (
     <div className="flow">
-      <svg className="cables" viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden>
-        <path d="M167 100 C 200 -10, 467 -10, 500 100" />
-        <path d="M500 100 C 533 -10, 800 -10, 833 100" />
-      </svg>
       {nodes.map((n, i) => (
         <div key={n.k} className="flow-node">
           <span className="jack" aria-hidden />
+          {/* A cable from this jack to the next one: it lives in the node, so it ends on both jacks at any width. */}
+          {i < nodes.length - 1 && <svg className="cable" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden><path d="M0 60 C 12 -18, 88 -18, 100 60" /></svg>}
           <span className="flow-k">{String(i + 1).padStart(2, '0')} / {n.k}</span>
           <h3>{t(n.t)}</h3>
           <p>{t(n.d)}</p>
@@ -116,7 +114,6 @@ export function Landing() {
             <div><dt>{t('Lessons')}</dt><dd>{LESSONS.length}</dd></div>
             <div><dt>{t('Drills')}</dt><dd>{drills}</dd></div>
             <div><dt>{t('Free lessons')}</dt><dd>{freeLessons}</dd></div>
-            <div><dt>{t('Installs')}</dt><dd>0</dd></div>
           </dl>
         </div>
         <div className="hero-toy">
@@ -145,7 +142,7 @@ export function Landing() {
         <div>
           <span className="tag">{t('SET CHECK')}</span>
           <h2>{t('Stuck in the 8-bar loop?')}<br />{t('Clipdrill shows what your song is missing.')}</h2>
-          <p>{t('Most producers have folders full of loops and no finished songs. The set check reads your arrangement, devices and faders, names the next fix and links the lesson that teaches it. A video cannot see your project. Clipdrill can.')}</p>
+          <p>{t('Most producers have folders full of loops and no finished songs. The set check reads your arrangement, devices and faders, names the next fix and links the lesson that teaches it. It works on the songs you build in the Clipdrill Studio.')}</p>
           <a className="btn btn-ink" href="#/studio">{t('Try it in the Studio')} →</a>
         </div>
         <SetCheckDemo />

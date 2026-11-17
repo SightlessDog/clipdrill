@@ -13,7 +13,7 @@ export interface Student { id: string; name: string; online: boolean; done: stri
 /** Pointer position as fractions of the control `t` it is over (or of the whole simulator), so it lands right at any window size. `d`: button down. */
 export interface Cursor { x: number; y: number; t?: string; d?: boolean }
 export interface Live { from: string; lesson: string | null; step: number; state: DawState; cursor: Cursor | null }
-export interface ClassStatus { connected: boolean; roster: Student[]; watched: boolean; control: boolean; presenting: boolean; /** The teacher closed the class to new students. */ locked: boolean; /** This class, or this member, no longer exists. */ lost: boolean }
+export interface ClassStatus { connected: boolean; roster: Student[]; watched: boolean; control: boolean; presenting: boolean; /** The teacher closed the class to new students. */ locked: boolean; /** Clipdrill gave this class every lesson (classes/{id}/pro: no teacher or student can write it). */ pro: boolean; /** This class, or this member, no longer exists. */ lost: boolean }
 export interface Account { uid: string; email: string | null; anonymous: boolean; verified: boolean; name: string | null }
 /** `link`: state of an e-mail sign-in link opened in this browser ('busy', 'ask' for the e-mail, or a ClassError reason). */
 export interface AuthState { ready: boolean; user: Account | null; link: string | null; /** The Firebase part did not load (offline, blocked). */ failed: boolean }
@@ -31,7 +31,7 @@ export const EMULATOR = import.meta.env.VITE_FIREBASE_EMULATOR === '1'
 export const CONFIGURED = !!import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.DEV || EMULATOR
 
 const KEY = 'clipdrill:class:v2'
-const IDLE: ClassStatus = { connected: false, roster: [], watched: false, control: false, presenting: false, locked: false, lost: false }
+const IDLE: ClassStatus = { connected: false, roster: [], watched: false, control: false, presenting: false, locked: false, pro: false, lost: false }
 
 function stored(): Session | null {
   try {
@@ -65,6 +65,8 @@ let plan: PlanId | null = hasAccount() ? (['monthly', 'annual', 'lifetime'] as c
 export const useSession = () => useSyncExternalStore(sub, () => session)
 export const useClass = () => useSyncExternalStore(sub, () => status)
 export const useAccount = () => useSyncExternalStore(sub, () => auth)
+/** This browser is in a class that has every lesson. Being in a class alone unlocks nothing: anyone can create one. */
+export const useClassPro = () => { const s = useSession(), c = useClass(); return !!s && !c.lost && c.pro }
 /**
  * The plan this person has paid for, or null. The server is the only source (users/{uid}/plan, written by the Stripe
  * webhook). The last answer is kept in this browser so that a paying learner does not see the paywall for a moment
@@ -170,7 +172,8 @@ export const deleteSet = async (id: string) => (await start()).deleteSet(id)
 export const checkout = async (p: PlanId, terms: string) => (await start()).checkout(p, terms)
 /** What the cancellation page sends, and what the server confirms. */
 export interface CancelForm { name: string; email: string; contract: 'monthly' | 'annual' | 'any'; kind: 'ordinary' | 'extraordinary'; reason: string }
-export interface CancelReceipt { id: string; at: string; found: number }
+/** The same for every request: the server never says whether the address has a subscription. */
+export interface CancelReceipt { id: string; at: string }
 /** Cancellation without signing in. Rejects with a ClassError: 'invalid' | 'network' | 'config'. */
 export const requestCancel = async (d: CancelForm) => (await start()).requestCancel(d)
 /** Address of Stripe's customer portal: invoices, card, cancel. */

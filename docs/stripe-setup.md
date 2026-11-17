@@ -14,7 +14,7 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
    behaviour "inclusive":
    - 19.99, recurring, monthly
    - 59.99, recurring, yearly
-   - 199.00, one-off
+   - 129.00, one-off
 
    These must be the prices on the pricing page (`PLANS` in `src/pages/Pricing.tsx`). Copy the three price ids (`price_…`).
 3. **Customer portal.** Settings > Billing > Customer portal: allow "Cancel subscriptions" and "Invoice history",
@@ -64,8 +64,8 @@ refund of the lifetime payment ends the access.
 ## Known limits
 
 - Lesson content ships in the site's JavaScript. The paywall stops normal use, not a person who reads the code.
-- A class member gets every lesson, and any Google account can create a class. Until the teacher plan exists this is
-  a free way around the paywall.
+- A class unlocks the Pro lessons only with `classes/{classId}/pro = true`, which only the project owner can set
+  (docs/firebase-setup.md). Until the teacher plan exists, that flag is given by hand to pilot teachers.
 - Not tested against Stripe: no key was available when the code was written. Step 9 is the first real test.
 - A refund of a subscription payment does not end the subscription: cancel it in the dashboard too.
 

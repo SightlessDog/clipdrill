@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react'
+import { Component, StrictMode, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Fonts are served from our own origin: no request to Google Fonts (GDPR).
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
@@ -28,6 +28,13 @@ import { EMULATOR, useAccount, useClass, usePlan, useSession } from './classroom
 
 const useHash = () =>
   useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
+
+/** Flags for the language switch, drawn here: emoji flags do not render on Windows. */
+const FLAG = {
+  en: <svg viewBox="0 0 60 40" aria-hidden><path fill="#012169" d="M0 0h60v40H0z" /><path stroke="#fff" strokeWidth="8" d="M0 0l60 40M60 0L0 40" /><path stroke="#c8102e" strokeWidth="3" d="M0 0l60 40M60 0L0 40" /><path stroke="#fff" strokeWidth="13" d="M30 0v40M0 20h60" /><path stroke="#c8102e" strokeWidth="7" d="M30 0v40M0 20h60" /></svg>,
+  es: <svg viewBox="0 0 60 40" aria-hidden><path fill="#aa151b" d="M0 0h60v40H0z" /><path fill="#f1bf00" d="M0 10h60v20H0z" /></svg>,
+  de: <svg viewBox="0 0 60 40" aria-hidden><path d="M0 0h60v40H0z" /><path fill="#d00" d="M0 13.3h60V40H0z" /><path fill="#ffce00" d="M0 26.7h60V40H0z" /></svg>,
+}
 
 export function Logo() {
   return (
@@ -60,7 +67,7 @@ function Nav({ path }: { path: string }) {
       </div>
       <div className="nav-right">
         <div className="lang" role="group" aria-label={t('Course language')} title={t('Course language')}>
-          {LANGS.map(l => <button key={l.id} aria-pressed={p.lang === l.id} onClick={() => update(x => ({ ...x, lang: l.id }))}>{l.label}</button>)}
+          {LANGS.map(l => <button key={l.id} aria-pressed={p.lang === l.id} aria-label={l.label} title={l.label} onClick={() => update(x => ({ ...x, lang: l.id }))}>{FLAG[l.id]}</button>)}
         </div>
         {p.xp > 0 && (
           <a href="#/learn" className="xp-chip" title={`${lv.title}: ${lv.into}/${lv.span} XP to next level`}>
@@ -99,6 +106,17 @@ function Footer() {
   )
 }
 
+/** A page that throws must not leave a blank screen: progress is saved, so a reload brings the learner back. */
+class Crash extends Component<{ children: ReactNode; text: string; reload: string }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(e: unknown) { console.error(e) }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <div className="page-pad" role="alert"><h1>{this.props.text}</h1><button className="btn btn-signal" onClick={() => location.reload()}>{this.props.reload}</button></div>
+  }
+}
+
 function App() {
   const path = useHash()
   const { lang } = useProgress()
@@ -132,7 +150,7 @@ function App() {
     <>
       <Nav path={path} />
       {paid && <div className="paid-note" role="status">{plan ? t('Payment received. Thank you! Every lesson is unlocked.') : t('Payment received. Thank you! Your lessons unlock in a few seconds.')} <button className="link-btn" onClick={() => setPaid(false)}>{t('Close')}</button></div>}
-      <main className={isLesson ? 'main-lesson' : ''}>{page}</main>
+      <main className={isLesson ? 'main-lesson' : ''}><Crash key={path} text={t('Something went wrong. Your progress is saved.')} reload={t('Reload the page')}>{page}</Crash></main>
       {!isLesson && <Footer />}
       {EMULATOR && <div className="emulator-mark" role="note">EMULATOR</div>}
     </>

@@ -3,9 +3,10 @@
 //
 // Setup (docs/stripe-setup.md): secrets STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET, and the price ids below in
 // functions/.env.<project>. Card data never reaches this code: Stripe hosts the payment page and the customer portal.
+import { createHash } from 'node:crypto'
 import { getDatabase } from 'firebase-admin/database'
 import { logger } from 'firebase-functions'
-import { defineSecret, defineString } from 'firebase-functions/params'
+import { defineBoolean, defineSecret, defineString } from 'firebase-functions/params'
 import * as v1 from 'firebase-functions/v1'
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https'
 import Stripe from 'stripe'
@@ -23,6 +24,8 @@ const PRICE: Record<PlanId, ReturnType<typeof defineString>> = {
 const SITE = defineString('SITE_URL', { default: 'https://clipdrill.app' })
 /** '1' once Stripe Tax is set up in the Stripe account: Checkout then works out the VAT. */
 const TAX = defineString('STRIPE_TAX', { default: '0' })
+/** true once App Check is on for the site (docs/firebase-setup.md): the open cancellation form then refuses calls that do not come from it. */
+const APPCHECK = defineBoolean('APPCHECK_ENFORCE', { default: false })
 
 const stripe = () => new Stripe(KEY.value())
 const user = (uid: string) => getDatabase().ref(`users/${uid}`)
@@ -89,29 +92,42 @@ const text = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slic
  * ends subscriptions at the end of the term (a stranger can at worst stop a renewal, which the owner can undo in the
  * portal). Every request is stored under cancellations/ for the record and for the cases a person must handle:
  * extraordinary cancellation, annual plans after their first year, no subscription found.
+ *
+ * Open to the internet, so:
+ * - The answer is the same for every request (a reference and the time): it never says whether the address has a
+ *   subscription, or whether this call was throttled.
+ * - One request per address, kind and contract per hour (cancelThrottle/{sha256 of the address}): a repeat does
+ *   nothing. At most six requests per address and hour reach Stripe, and a person's second, different request (an
+ *   extraordinary one after an ordinary one) is still stored.
+ * - maxInstances bounds what a flood of made-up addresses can cost; APPCHECK_ENFORCE=true refuses calls from outside the site.
  */
-export const cancelRequest = onCall({ region, secrets: [KEY] }, async (req) => {
+const HOUR = 3_600_000
+export const cancelRequest = onCall({ region, secrets: [KEY], enforceAppCheck: APPCHECK, maxInstances: 3, timeoutSeconds: 60 }, async (req) => {
   const name = text(req.data?.name, 120), email = text(req.data?.email, 200).toLowerCase(), reason = text(req.data?.reason, 2000)
   const contract: unknown = req.data?.contract, kind: unknown = req.data?.kind
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['monthly', 'annual', 'any'].includes(contract as string) || !['ordinary', 'extraordinary'].includes(kind as string)) throw new HttpsError('invalid-argument', 'form')
-  const at = new Date().toISOString()
+  const now = Date.now(), at = new Date(now).toISOString()
+  const ref = getDatabase().ref('cancellations').push() // a reference number, also for a call that stores nothing
+  const receipt = { id: ref.key!, at }
+  const gate = await getDatabase().ref(`cancelThrottle/${createHash('sha256').update(email).digest('hex')}/${kind}-${contract}`)
+    .transaction((last: number | null) => (typeof last === 'number' && now - last < HOUR ? undefined : now))
+  if (!gate.committed) return receipt
   const ended: string[] = [], manual: string[] = []
   if (kind === 'ordinary') {
-    const yearAgo = Date.now() / 1000 - 365 * 86400
+    const yearAgo = now / 1000 - 365 * 86400
     for (const c of (await stripe().customers.list({ email, limit: 10 })).data) {
       for (const s of (await stripe().subscriptions.list({ customer: c.id, status: 'all', limit: 20 })).data) {
         if (!['active', 'trialing', 'past_due'].includes(s.status) || (contract !== 'any' && s.metadata.plan !== contract)) continue
         // Annual after the first year: one month's notice and a refund of the rest (terms § 5). A person does that.
         if (s.metadata.plan === 'annual' && s.start_date < yearAgo) { manual.push(s.id); continue }
-        await stripe().subscriptions.update(s.id, { cancel_at_period_end: true, metadata: { cancel_request: at } })
+        if (!s.cancel_at_period_end) await stripe().subscriptions.update(s.id, { cancel_at_period_end: true, metadata: { cancel_request: at } })
         ended.push(s.id)
       }
     }
   }
-  const ref = getDatabase().ref('cancellations').push()
   await ref.set({ at, name, email, contract, kind, reason, ended, manual, done: kind === 'ordinary' && manual.length === 0 && ended.length > 0 })
   logger.info('cancel request', { id: ref.key, kind, ended: ended.length, manual: manual.length })
-  return { id: ref.key!, at, found: ended.length + manual.length }
+  return receipt
 })
 
 /** Apply one change to a user's plan. A transaction: two webhook deliveries at once cannot overwrite each other. */

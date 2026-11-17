@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Daw } from '../daw/Daw.tsx'
 import { initialState, pack, reduce, reduceRemote, unpack, type Action, type DawState, type Dispatch } from '../daw/model.ts'
-import { ClassError, STUDIO, deleteSet, listSets, onAct, reportProgress, saveSet, useAccount, useClass, usePlan, useSession, type SavedSet } from '../classroom.ts'
+import { ClassError, STUDIO, deleteSet, listSets, onAct, reportProgress, saveSet, useAccount, useClass, useClassPro, usePlan, useSession, type SavedSet } from '../classroom.ts'
 import { review } from '../coach.ts'
 import { lessonById } from '../lessons.ts'
 import { useBroadcast } from './Live.tsx'
@@ -108,11 +108,11 @@ export function Studio() {
   )
 }
 
-/** What a teacher would point at first in this set. Updates while the learner fixes things. Free: the first finding; Pro and class members: all. */
+/** What a teacher would point at first in this set. Updates while the learner fixes things. Free: the first finding; Pro and classes with every lesson: all. */
 function SetCheck({ state, close }: { state: DawState; close: () => void }) {
   const t = useT()
-  const session = useSession(), { lost } = useClass(), plan = usePlan()
-  const all = review(state), pro = !!plan || (!!session && !lost)
+  const plan = usePlan(), classPro = useClassPro()
+  const all = review(state), pro = !!plan || classPro
   const shown = pro ? all : all.slice(0, 1)
   const empty = !state.tracks.some((tr, i) => tr.clips.some(c => c?.notes.length) || state.arr[i].length)
   return (

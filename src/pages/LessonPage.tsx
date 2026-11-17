@@ -9,12 +9,13 @@ import { update, useProgress } from '../progress.ts'
 import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
 import { useT } from '../i18n/useT.ts'
-import { hasVoice, speak, stopSpeaking, voiceCount } from '../vo.ts'
-import { onAct, reportProgress, useClass, usePlan, useSession } from '../classroom.ts'
+import { hasVoice, setVoiceRate, speak, stopSpeaking, voiceCount } from '../vo.ts'
+import { onAct, reportProgress, useClass, useClassPro, usePlan } from '../classroom.ts'
 import { useBroadcast } from './Live.tsx'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const KEY_LABEL: Record<string, string> = isMac ? { Cmd: '⌘', Shift: '⇧' } : { Cmd: 'Ctrl' }
+const RATES = [0.75, 1, 1.25, 1.5]
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
 /** Running time of a speed run. */
@@ -42,8 +43,7 @@ export function LessonPage({ id }: { id: string }) {
   const lesson = lessonById(id)
   const progress = useProgress()
   const t = useT()
-  const session = useSession(), { lost } = useClass(), plan = usePlan()
-  const inClass = !!session && !lost // ponytail: class members get every lesson; tie this to a paid teacher plan when billing exists
+  const plan = usePlan(), inClass = useClassPro()
   if (!lesson) return <div className="page-pad"><h1>{t('Lesson not found')}</h1><a href="#/learn">{t('Back to the course')}</a></div>
   const locked = !lesson.module.free && !plan && !inClass
   return locked ? <Locked title={t(lesson.title)} module={t(lesson.module.title)} /> : <Player id={id} />
@@ -205,6 +205,7 @@ function Player({ id }: { id: string }) {
   const [anyVoice, setAnyVoice] = useState(false)
   const introSaid = useRef(false)
   useEffect(() => { voiceCount(progress.lang).then(n => setAnyVoice(n > 0)) }, [progress.lang])
+  useEffect(() => { setVoiceRate(RATES.includes(progress.rate) ? progress.rate : 1) }, [progress.rate])
   useEffect(() => {
     let live = true
     Promise.all([hasVoice(progress.lang, why), hasVoice(progress.lang, intro)]).then(([w, i]) => { if (live) setVoiced({ why: w, intro: i }) })
@@ -314,6 +315,11 @@ function Player({ id }: { id: string }) {
             <label className="guide-toggle">
               <input type="checkbox" checked={progress.voice} onChange={e => update(p => ({ ...p, voice: e.target.checked }))} />
               <span className="switch" aria-hidden />{t('Voice-over')}
+              {progress.voice && (
+                <select className="voice-rate" aria-label={t('Voice-over speed')} title={t('Voice-over speed')} value={progress.rate} onChange={e => update(p => ({ ...p, rate: Number(e.target.value) }))}>
+                  {RATES.map(r => <option key={r} value={r}>{r}×</option>)}
+                </select>
+              )}
             </label>
           )}
           <button className="link-btn" onClick={restart}>{t('Reset lesson')}</button>

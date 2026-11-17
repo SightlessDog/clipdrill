@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, coalesce, initialState, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
 import { LESSONS, MODULES, lessonById } from './lessons.ts'
 import { COACH_STRINGS, review } from './coach.ts'
+import { fromAccount, merge, toAccount } from './account-progress.ts'
 import { UI_STRINGS, isCovered, translate, type Lang } from './i18n/index.ts'
 import { SOLUTIONS as ALL } from './lessons/solutions.ts'
 
@@ -200,6 +201,22 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
     { type: 'velocityBy', delta: 5 }, { type: 'velocityBy', delta: -1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }])
   const play = (list: Action[]) => list.reduce((s, a) => reduce(s, a), LESSONS.find(l => l.id === 'velocity')!.setup!())
   assert.deepEqual({ ...play(coalesce(drag)), log: [] }, { ...play(drag), log: [] }, 'coalesced actions give another state')
+}
+
+// ---- account progress: merging two devices loses nothing, converges, and never trusts what the database holds ----
+{
+  const a = { done: ['views', 'transport'], xp: 90, best: { views: 40, transport: 12 }, name: 'Ann' }
+  const b = { done: ['transport', 'backbeat'], xp: 120, best: { views: 55, backbeat: 30 }, name: 'Bob' }
+  const m = merge(a, b)
+  assert.deepEqual([...m.done].sort(), ['backbeat', 'transport', 'views'])
+  assert.deepEqual([m.xp, m.best, m.name], [120, { views: 40, transport: 12, backbeat: 30 }, 'Ann'])
+  assert.equal(merge({ ...a, name: '' }, b).name, 'Bob', 'an empty local name takes the account\'s')
+  assert.deepEqual({ ...toAccount(merge(a, b)), name: '' }, { ...toAccount(merge(b, a)), name: '' }, 'the order of the devices changes the result')
+  assert.deepEqual(toAccount(merge(m, b)), toAccount(m), 'merging again changes the result')
+  assert.deepEqual(fromAccount(toAccount(m)), { ...m, done: [...m.done].sort() }, 'the stored form does not read back')
+  assert.deepEqual(fromAccount({ done: 'views,<script>,views', xp: 'NaN', best: '{"views":-1,"x y":3,"ok":2,"__proto__":1}', name: 7, plan: 'lifetime' }), { done: ['views'], xp: 0, best: { ok: 2 }, name: '' })
+  assert.deepEqual(fromAccount(null), { done: [], xp: 0, best: {}, name: '' })
+  assert.deepEqual(fromAccount({ best: 'not json', xp: 1e9 }), { done: [], xp: 100000, best: {}, name: '' })
 }
 
 console.log(`ok: ${LESSONS.length} lessons, ${LESSONS.reduce((n, l) => n + l.steps.length, 0)} steps`)

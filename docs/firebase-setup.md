@@ -204,3 +204,9 @@ A signed-in teacher saves sets from the Studio (`#/studio`) under `teachers/{uid
 200 000 characters each, so at most 4 MB per account. The rule is in `database.rules.json`, the test in
 `firebase/rules.test.ts`. Deleting the account removes the sets. After a change to the rules, deploy them:
 `npx firebase deploy --only database --project clipdrill-e36a2`. Until then the production database refuses saved sets.
+
+## Every lesson for a class (pilot teachers)
+
+A class gives its members the Pro lessons only when `classes/{classId}/pro` is `true`. No browser can write it: set it
+in the Firebase console (Realtime Database > `classes` > the class id, which is in `teachers/{uid}/classes` > add child
+`pro` = `true`), and delete the child to end the access. Students see the change without a reload.

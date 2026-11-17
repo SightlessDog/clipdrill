@@ -10,6 +10,9 @@ const load = (): Promise<Manifest> => (manifest ??= fetch(BASE + 'manifest.json'
 
 let current: HTMLAudioElement | null = null
 let finish: ((completed: boolean) => void) | null = null
+let rate = 1
+/** Voice-over speed (1 = as recorded). Also changes the line that is playing. The browser keeps the pitch. */
+export const setVoiceRate = (r: number) => { rate = r; if (current) current.playbackRate = r }
 let turn = 0 // bumped by every speak/stop, so a request that was overtaken while loading never starts
 
 export const hasVoice = async (lang: Lang, text: string) => !!(await load())[lang]?.[hashText(text)]
@@ -33,6 +36,7 @@ export async function speak(lang: Lang, text: string): Promise<boolean> {
   return new Promise(resolve => {
     const a = new Audio(`${BASE}${lang}/${file}.mp3`)
     current = a
+    a.playbackRate = rate
     finish = resolve
     const end = (ok: boolean) => { if (current !== a) return; current = null; finish = null; duck(false); resolve(ok) }
     a.onended = () => end(true)
