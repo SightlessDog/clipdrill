@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, coalesce, initialState, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
-import { LESSONS, MODULES } from './lessons.ts'
+import { LESSONS, MODULES, lessonById } from './lessons.ts'
+import { COACH_STRINGS, review } from './coach.ts'
 import { UI_STRINGS, isCovered, translate, type Lang } from './i18n/index.ts'
 import { SOLUTIONS as ALL } from './lessons/solutions.ts'
 
@@ -111,6 +112,45 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
     const missing = [...strings].filter(s => translate(lang, s) === s && !isCovered(lang, s))
     if (process.env.I18N_DUMP) console.log(lang, JSON.stringify(missing, null, 1)); else assert.deepEqual(missing, [], `${lang}: page strings without a translation`)
   }
+}
+
+// ---- set check: each rule fires on the problem and goes quiet once it is fixed ----
+{
+  const ids = (s: DawState) => review(s).map(f => f.id).sort().join()
+  assert.equal(ids(initialState()), '', 'an empty set has no findings')
+  for (const lang of ['es', 'de'] as const) assert.deepEqual(COACH_STRINGS.filter(x => !isCovered(lang, x)), [], `${lang}: set check strings without a translation`)
+  for (const l of LESSONS) for (const f of review(l.setup?.() ?? initialState())) assert.ok(lessonById(f.lesson), `set check links to a missing lesson: ${f.lesson}`)
+
+  // A loop: drums with flat hats, a bass, keys. Nothing in the Arrangement.
+  const BAR = 16, beat = { name: 'Beat', bars: 1, notes: [KICK, HAT, HAT, HAT, HAT].map((p, i) => ({ pitch: p, step: i * 4 % 16, len: 1, vel: 100 })) }
+  const line = (pitch: number) => ({ name: 'Line', bars: 1, notes: [{ pitch, step: 0, len: 4, vel: 100 }] })
+  let s = initialState()
+  s.tracks[0].clips[0] = beat; s.tracks[1].clips[0] = line(36); s.tracks[2].clips[0] = line(48)
+  assert.equal(ids(s), 'duck,hats,loop,lowcut')
+
+  // Into an 8-bar Arrangement where everything starts at once.
+  s = { ...s, arr: s.tracks.map(tr => [{ start: 0, len: 8 * BAR, clip: tr.clips[0]! }]) }
+  assert.equal(ids(s), 'duck,hats,lowcut,short,start')
+  // 64 bars, every section the same, no automation.
+  s = { ...s, arr: s.tracks.map(tr => [{ start: 0, len: 64 * BAR, clip: tr.clips[0]! }]) }
+  assert.equal(ids(s), 'duck,hats,lowcut,same,start,static')
+
+  // Fix it: drums enter after 8 bars, a filter is automated, sidechain on the bass, low cut on the keys, softer offbeat hats.
+  s.arr[0] = [{ start: 8 * BAR, len: 56 * BAR, clip: s.tracks[0].clips[0]! }]
+  s = reduce(s, { type: 'autoPoint', t: 2, id: 'volume', step: 0, v: 0.5 })
+  s = reduce(s, { type: 'addDevice', t: 1, device: 'Compressor' })
+  s = reduce(s, { type: 'param', t: 1, id: s.tracks[1].devices[0].id, key: 'sc', value: 0 })
+  s = reduce(s, { type: 'addDevice', t: 2, device: 'EQ Eight' })
+  s = reduce(s, { type: 'param', t: 2, id: s.tracks[2].devices[0].id, key: 'lowcut', value: 200 })
+  s.arr[0][0].clip = s.tracks[0].clips[0] = { ...beat, notes: beat.notes.map((n, i) => ({ ...n, vel: i % 2 ? 70 : 100 })) }
+  assert.equal(ids(s), '', 'a fixed set passes')
+
+  // Mix slips: a hot fader, a wet reverb, a forgotten solo.
+  s = reduce(s, { type: 'volume', t: 2, db: 4 })
+  s = reduce(s, { type: 'addDevice', t: 2, device: 'Reverb' })
+  s = reduce(s, { type: 'param', t: 2, id: s.tracks[2].devices[1].id, key: 'mix', value: 0.7 })
+  s = reduce(s, { type: 'solo', t: 1 })
+  assert.equal(ids(s), 'hot,reverb,solo')
 }
 
 // ---- a learner who duplicated or moved the working clip is not stuck ----

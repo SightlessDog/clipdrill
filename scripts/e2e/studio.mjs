@@ -29,6 +29,22 @@ ok('no account: no save buttons, a note that the set stays in this browser', awa
 // A broken stored set must not break the page.
 await p.evaluate(() => localStorage.setItem('clipdrill:studio:v1', '{"state":{"tracks":"x"},"name":5}')); await p.reload(); await p.waitForSelector('.daw')
 ok('a damaged stored set gives an empty set, not an error', await p.locator('.session .track-name').count() === 4)
+// Set check: reads the learner's own set, updates live, free learners see the first finding.
+await p.click('button:has-text("Check my set")')
+ok('set check on an empty set asks for a clip', /Your set is empty/.test(await p.textContent('.set-check')))
+await p.dblclick('[data-t="slot-0-0"]'); await p.dblclick('button[aria-label^="Kick step 1"]')
+await p.dblclick('[data-t="slot-1-0"]'); await p.dblclick('button[aria-label^="C1 step 1"]')
+await p.waitForTimeout(100)
+ok('set check names the loop first and links its lesson', await p.locator('.set-check li').count() === 1
+  && /still a loop/.test(await p.textContent('.set-check li')) && await p.locator('.set-check a[href="#/lesson/arr-record"]').count() === 1)
+ok('free learner: the other findings are counted, with a link to Pro', /1 more findings/.test(await p.textContent('.set-check')))
+await p.waitForTimeout(700) // the Studio autosaves 400 ms after the last change
+await p.evaluate(() => localStorage.setItem('clipdrill:v1', JSON.stringify({ ...JSON.parse(localStorage.getItem('clipdrill:v1') ?? '{}'), plan: 'annual' })))
+await p.reload(); await p.waitForSelector('.daw'); await p.click('button:has-text("Check my set")')
+ok('Pro: every finding, kick and bass clash included', await p.locator('.set-check li').count() === 2 && /Kick and bass/.test(await p.textContent('.set-check')))
+await p.screenshot({ path: (process.argv[2] ?? '.') + '/set-check.png' })
+await p.click('.set-check button:has-text("Close")')
+ok('Close hides the set check', await p.locator('.set-check').count() === 0)
 ok('a solo learner loads nothing from Firebase', google.length === 0)
 if (google.length) console.log(google.slice(0, 3).join('\n'))
 await p.screenshot({ path: (process.argv[2] ?? '.') + '/studio.png' })

@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Daw } from '../daw/Daw.tsx'
 import { initialState, pack, reduce, reduceRemote, unpack, type Action, type DawState, type Dispatch } from '../daw/model.ts'
-import { ClassError, STUDIO, deleteSet, listSets, onAct, reportProgress, saveSet, useAccount, useClass, useSession, type SavedSet } from '../classroom.ts'
+import { ClassError, STUDIO, deleteSet, listSets, onAct, reportProgress, saveSet, useAccount, useClass, usePlan, useSession, type SavedSet } from '../classroom.ts'
+import { review } from '../coach.ts'
+import { lessonById } from '../lessons.ts'
 import { useBroadcast } from './Live.tsx'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
@@ -54,6 +56,7 @@ export function Studio() {
   const teacher = !!account.user && !account.user.anonymous
   const [sets, setSets] = useState<SavedSet[]>([])
   const [note, setNote] = useState('')
+  const [checking, setChecking] = useState(false)
   const failed = (e: unknown) => setNote(t((e instanceof ClassError && WHY[e.message]) || 'That did not work. Try again.'))
   const refresh = useCallback(() => listSets().then(setSets, () => {}), [])
   useEffect(() => { if (teacher) refresh() }, [teacher, refresh])
@@ -93,6 +96,8 @@ export function Studio() {
           </>
         ) : <span className="studio-hint">{t('Your set is kept in this browser.')} {!session && <a href="#/teach">{t('Teachers: sign in to save sets to your account.')}</a>}</span>}
         <span className="studio-note" role="status">{note}</span>
+        <button className="btn btn-signal" aria-expanded={checking} onClick={() => setChecking(!checking)}>{t('Check my set')}</button>
+        {checking && <SetCheck state={state} close={() => setChecking(false)} />}
       </div>
       <section className="stage" ref={stage}>
         {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
@@ -100,5 +105,33 @@ export function Studio() {
         <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>
       </section>
     </div>
+  )
+}
+
+/** What a teacher would point at first in this set. Updates while the learner fixes things. Free: the first finding; Pro and class members: all. */
+function SetCheck({ state, close }: { state: DawState; close: () => void }) {
+  const t = useT()
+  const session = useSession(), { lost } = useClass(), plan = usePlan()
+  const all = review(state), pro = !!plan || (!!session && !lost)
+  const shown = pro ? all : all.slice(0, 1)
+  const empty = !state.tracks.some((tr, i) => tr.clips.some(c => c?.notes.length) || state.arr[i].length)
+  return (
+    <aside className="set-check" aria-label={t('Set check')}>
+      <header><b>{t('Set check')}</b><button className="link-btn" onClick={close}>{t('Close')}</button></header>
+      {empty ? <p>{t('Your set is empty. Make a clip, then check again.')}</p>
+        : !all.length ? <p>{t('Nothing to fix. Your set passes every check.')}</p>
+        : <ol>{shown.map(f => {
+            const lesson = lessonById(f.lesson)
+            return (
+              <li key={f.id}>
+                <b>{fill(t(f.title), f.vars)}</b>
+                <p>{fill(t(f.body), f.vars)}</p>
+                {lesson && <a href={`#/lesson/${lesson.id}`}>{t('Learn how')}: {t(lesson.title)} →</a>}
+              </li>
+            )
+          })}</ol>}
+      {shown.length < all.length && <p className="set-check-more">{fill(t('{n} more findings in your set.'), { n: all.length - shown.length })} <a href="#/pricing">{t('See them all with Pro')}</a></p>}
+      <p className="set-check-note">{t('The check reads your arrangement, devices and faders. It cannot judge your taste.')}</p>
+    </aside>
   )
 }
