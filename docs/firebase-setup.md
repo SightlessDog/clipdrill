@@ -82,6 +82,12 @@ This writes `.firebaserc`. Commit it.
 
 ## 7. CSP: add the database host
 
+**Since 2026-11-17 the site uses WebSockets only** (`forceWebSockets()` in `src/firebase.ts`). Reason: after one
+failed socket the SDK switched to long polling on an `s-...` server host that this policy blocks, and the database
+stayed dead in that browser (found when a paid plan did not show after the return from Stripe). A school network
+that blocks WebSockets must allow `wss://*.firebasedatabase.app`. The rest of this section explains long polling
+and applies only if that decision is reversed.
+
 The Content Security Policy in `firebase.json` allows WebSocket connections to any `*.firebasedatabase.app` host in
 `connect-src`. That is enough when WebSockets work.
 

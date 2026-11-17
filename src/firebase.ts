@@ -11,6 +11,7 @@ import {
   connectDatabaseEmulator, get, getDatabase, onChildAdded, onDisconnect, onValue, push, ref, remove, serverTimestamp, set,
   update, type DataSnapshot, type Unsubscribe,
 } from 'firebase/database'
+import { forceWebSockets } from 'firebase/database'
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions'
 import { ClassError, EMULATOR, setSession, store, type PlanId, type CancelForm, type CancelReceipt, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
 import { coalesce, type Action, type DawState } from './daw/model.ts'
@@ -28,6 +29,11 @@ if (!emulate && env.VITE_APPCHECK_SITE_KEY) initializeAppCheck(app, { provider: 
 // No popup resolver here: getAuth() would attach it, and on Safari it then loads an iframe from <project>.firebaseapp.com
 // and apis.google.com at page load. Google is contacted only when the teacher clicks "Sign in with Google".
 const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
+// WebSockets only. After one failed socket (a page that navigates away while it connects, as the redirect to the
+// payment page does) the SDK remembers it and starts with long polling, which loads script from a server host
+// (s-….firebasedatabase.app) that the Content Security Policy does not allow: the database then stayed dead in that
+// browser, and a paid plan never showed. A network that blocks WebSockets must allow wss://*.firebasedatabase.app.
+forceWebSockets()
 const db = getDatabase(app)
 const fns = getFunctions(app, 'europe-west1')
 if (emulate) {
