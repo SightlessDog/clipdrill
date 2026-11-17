@@ -4,9 +4,11 @@ The imprint, privacy policy, terms and withdrawal information (`src/legal.ts`, p
 `#/terms`), the consent box on the pricing page and the cancellation page (`#/cancel`) were drafted without a
 lawyer on 2026-11-17. Check these points first.
 
-1. **Seller of record.** Stripe Managed Payments is on by default in the Stripe account: Link (Stripe) then sells
-   the access as reseller. The terms (§ 3) and the privacy policy (§ 7) cover both cases. Decide which one applies,
-   then fix who the contract party is for the purchase, the withdrawal and the invoices.
+1. **Seller of record.** Decided 2026-11-17: Stripe Managed Payments stays on, so Link (Stripe) sells
+   the access as reseller and issues the invoice (terms § 3, privacy § 7). Open: the withdrawal information (terms
+   § 6) still names Clipdrill as the party to notify and to refund. Who is the right party under Link's terms, and
+   do our consent box and withdrawal text still fit? The owner is a Kleinunternehmer (§ 19 UStG): check how the
+   sales to Stripe count for the turnover limit.
 2. **Withdrawal.** Lifetime is treated as digital content (§ 356 (5) BGB: the right ends at the start of access
    after consent, acknowledgement and confirmation). Subscriptions are treated as a digital service (§ 356 (4),
    value compensation under § 357a (2) BGB). Is that classification right for an interactive course?

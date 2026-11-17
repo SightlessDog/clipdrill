@@ -5,14 +5,12 @@ import type { Lang } from './i18n/index.ts'
 import { fill } from './i18n/index.ts'
 
 export const OWNER = {
-  name: '[Full legal name]',
+  name: 'Elyess Eleuch',
   street: '[Street and number]',
   city: '[Postcode and city], Germany',
   email: 'hello@clipdrill.app',
-  /** USt-IdNr., or the note for a small business under § 19 UStG. */
-  vat: '[VAT ID (USt-IdNr.) or: Small business under § 19 UStG, no VAT ID]',
   /** Data protection authority of the owner's federal state. */
-  authority: '[Data protection authority of your federal state]',
+  authority: 'Berliner Beauftragte für Datenschutz und Informationsfreiheit, Alt-Moabit 59–61, 10555 Berlin',
 }
 /** Date of the terms in force. The checkout stores it with the buyer's consent. */
 export const TERMS_VERSION = '2026-11-17'
@@ -33,7 +31,7 @@ const IMPRINT: Record<Lang, Doc> = {
   de: { title: 'Impressum', blocks: [
     { h: 'Angaben gemäß § 5 DDG' }, '{name}', '{street}', '{city}',
     { h: 'Kontakt' }, 'E-Mail: {email}',
-    { h: 'Umsatzsteuer' }, '{vat}',
+    { h: 'Umsatzsteuer' }, 'Kleinunternehmer gemäß § 19 UStG.',
     { h: 'Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV' }, '{name}, {address}',
     { h: 'Verbraucherstreitbeilegung' }, 'Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.',
     { h: 'Marken' }, 'Clipdrill ist ein unabhängiges Lernangebot und steht in keiner Verbindung zur Ableton AG. Ableton und Ableton Live sind Marken der Ableton AG.',
@@ -41,7 +39,7 @@ const IMPRINT: Record<Lang, Doc> = {
   en: { title: 'Legal notice', blocks: [
     { h: 'Information under § 5 DDG (German Digital Services Act)' }, '{name}', '{street}', '{city}',
     { h: 'Contact' }, 'E-mail: {email}',
-    { h: 'VAT' }, '{vat}',
+    { h: 'VAT' }, 'Small business under § 19 UStG (German VAT Act).',
     { h: 'Responsible for the content under § 18 (2) MStV' }, '{name}, {address}',
     { h: 'Consumer dispute resolution' }, 'We are not willing and not obliged to take part in dispute resolution proceedings before a consumer arbitration board.',
     { h: 'Trademarks' }, 'Clipdrill is an independent learning tool and is not affiliated with Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.',
@@ -49,7 +47,7 @@ const IMPRINT: Record<Lang, Doc> = {
   es: { title: 'Aviso legal', blocks: [
     { h: 'Información según el § 5 DDG (ley alemana de servicios digitales)' }, '{name}', '{street}', '{city}',
     { h: 'Contacto' }, 'Correo electrónico: {email}',
-    { h: 'IVA' }, '{vat}',
+    { h: 'IVA' }, 'Pequeña empresa según el § 19 UStG (ley alemana del IVA).',
     { h: 'Responsable del contenido según el § 18 (2) MStV' }, '{name}, {address}',
     { h: 'Resolución de litigios de consumo' }, 'No estamos dispuestos ni obligados a participar en procedimientos de resolución de litigios ante una junta arbitral de consumo.',
     { h: 'Marcas' }, 'Clipdrill es una herramienta de aprendizaje independiente y no tiene relación con Ableton AG. Ableton y Ableton Live son marcas de Ableton AG.',
@@ -66,7 +64,7 @@ const PRIVACY: Record<Lang, Doc> = {
     { h: '4. Daten in deinem Browser' }, 'Dein Lernfortschritt, deine Sprache, deine Studio-Projekte und dein Anmeldestatus werden im Speicher deines Browsers (localStorage, IndexedDB) abgelegt. Das ist für den Dienst, den du aufrufst, unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG). Diese Daten verlassen deinen Browser nicht, solange du dich nicht anmeldest oder einer Klasse beitrittst. Du löschst sie, indem du die Website-Daten in deinem Browser löschst.',
     { h: '5. Konto' }, 'Wenn du dich anmeldest (mit Google oder per E-Mail-Link), verarbeiten wir über Firebase Authentication (Google) deine E-Mail-Adresse, bei Google-Anmeldung auch Name und Google-Konto-ID, sowie Anmeldezeitpunkte. Zweck: dein Konto und dein Tarif. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO (Vertrag). Wir speichern die Daten, bis du dein Konto löschst.',
     { h: '6. Klassen' }, 'Schülerinnen und Schüler treten einer Klasse ohne Konto bei. Dabei verarbeiten wir eine zufällige Kennung, den Anzeigenamen, den sie selbst eingeben, und den Fortschritt in der Klasse. Die Daten liegen in der Firebase Realtime Database in der Region europe-west1 (Belgien). Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO gegenüber der Lehrkraft, die die Klasse betreibt, und Art. 6 Abs. 1 lit. f DSGVO. Klassen werden gelöscht, wenn die Lehrkraft sie löscht, spätestens aber nach 180 Tagen ohne Aktivität.',
-    { h: '7. Bezahlung' }, 'Zahlungen wickelt Stripe ab (Stripe Payments Europe, Limited, 1 Grand Canal Street Lower, Dublin 2, Irland). Wir übermitteln deine E-Mail-Adresse und deine Nutzerkennung. Deine Zahlungsdaten gibst du direkt bei Stripe ein; wir sehen keine Kartennummern. Wenn die Bezahlseite Link (Stripe) als Verkäufer nennt, verarbeitet Stripe deine Daten für den Kauf als eigener Verantwortlicher. Wir speichern deine Stripe-Kundennummer, deinen Tarif und die Abo-Kennung. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO; für Buchungsbelege Art. 6 Abs. 1 lit. c DSGVO mit einer Aufbewahrungsfrist von bis zu 10 Jahren (§ 147 AO, § 257 HGB).',
+    { h: '7. Bezahlung' }, 'Zahlungen wickelt Stripe ab (Stripe Payments Europe, Limited, 1 Grand Canal Street Lower, Dublin 2, Irland). Wir übermitteln deine E-Mail-Adresse und deine Nutzerkennung. Deine Zahlungsdaten gibst du direkt bei Stripe ein; wir sehen keine Kartennummern. Link (Stripe) verkauft den Zugang als Wiederverkäufer und verarbeitet deine Daten für den Kauf als eigener Verantwortlicher. Wir speichern deine Stripe-Kundennummer, deinen Tarif und die Abo-Kennung. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO; für Buchungsbelege Art. 6 Abs. 1 lit. c DSGVO mit einer Aufbewahrungsfrist von bis zu 10 Jahren (§ 147 AO, § 257 HGB).',
     { h: '8. E-Mail' }, 'Nachrichten an {email} leitet Namecheap, Inc. (USA) an unser Postfach weiter. Wir verwenden deine Nachricht nur, um sie zu beantworten. Rechtsgrundlage: Art. 6 Abs. 1 lit. b und f DSGVO.',
     { h: '9. Übermittlung in Drittländer' }, 'Google, Stripe und Namecheap können Daten in den USA verarbeiten. Die Übermittlung stützt sich auf den Angemessenheitsbeschluss zum EU-US Data Privacy Framework, soweit der Anbieter zertifiziert ist, sonst auf EU-Standardvertragsklauseln.',
     { h: '10. Deine Rechte' }, 'Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21 DSGVO). Schreib uns an {email}. Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel bei: {authority}.',
@@ -80,7 +78,7 @@ const PRIVACY: Record<Lang, Doc> = {
     { h: '4. Data in your browser' }, 'Your progress, language, Studio projects and sign-in state are kept in your browser\'s storage (localStorage, IndexedDB). This is strictly necessary for the service you request (§ 25 (2) no. 2 TDDDG). The data stays in your browser unless you sign in or join a class. You delete it by clearing this site\'s data in your browser.',
     { h: '5. Account' }, 'When you sign in (with Google or with an e-mail link), we process through Firebase Authentication (Google) your e-mail address, with Google sign-in also your name and Google account id, and sign-in times. Purpose: your account and your plan. Legal basis: Art. 6 (1) (b) GDPR (contract). We keep the data until you delete your account.',
     { h: '6. Classes' }, 'Students join a class without an account. We process a random id, the display name they type in, and their progress in the class. The data is stored in the Firebase Realtime Database in region europe-west1 (Belgium). Legal basis: Art. 6 (1) (b) GDPR towards the teacher who runs the class, and Art. 6 (1) (f) GDPR. A class is deleted when the teacher deletes it, and at the latest after 180 days without activity.',
-    { h: '7. Payment' }, 'Payments are handled by Stripe (Stripe Payments Europe, Limited, 1 Grand Canal Street Lower, Dublin 2, Ireland). We send your e-mail address and your user id. You enter your payment details on Stripe\'s page; we never see card numbers. If the payment page names Link (Stripe) as the seller, Stripe processes your data for the purchase as an independent controller. We store your Stripe customer id, your plan and the subscription id. Legal basis: Art. 6 (1) (b) GDPR; for accounting records Art. 6 (1) (c) GDPR, kept for up to 10 years (§ 147 AO, § 257 HGB).',
+    { h: '7. Payment' }, 'Payments are handled by Stripe (Stripe Payments Europe, Limited, 1 Grand Canal Street Lower, Dublin 2, Ireland). We send your e-mail address and your user id. You enter your payment details on Stripe\'s page; we never see card numbers. Link (Stripe) sells the access as reseller and processes your data for the purchase as an independent controller. We store your Stripe customer id, your plan and the subscription id. Legal basis: Art. 6 (1) (b) GDPR; for accounting records Art. 6 (1) (c) GDPR, kept for up to 10 years (§ 147 AO, § 257 HGB).',
     { h: '8. E-mail' }, 'Messages to {email} are forwarded to our inbox by Namecheap, Inc. (USA). We use your message only to answer it. Legal basis: Art. 6 (1) (b) and (f) GDPR.',
     { h: '9. Transfers outside the EU' }, 'Google, Stripe and Namecheap may process data in the USA. Transfers rely on the adequacy decision for the EU-US Data Privacy Framework where the provider is certified, and on the EU standard contractual clauses otherwise.',
     { h: '10. Your rights' }, 'You have the right of access, rectification, erasure, restriction, data portability and objection (Art. 15 to 21 GDPR). Write to {email}. You can complain to a data protection authority, for example: {authority}.',
@@ -94,7 +92,7 @@ const PRIVACY: Record<Lang, Doc> = {
     { h: '4. Datos en tu navegador' }, 'Tu progreso, tu idioma, tus proyectos del Studio y tu estado de sesión se guardan en el almacenamiento de tu navegador (localStorage, IndexedDB). Es estrictamente necesario para el servicio que solicitas (§ 25.2.2 TDDDG). Estos datos no salen de tu navegador salvo que inicies sesión o te unas a una clase. Los borras eliminando los datos de este sitio en tu navegador.',
     { h: '5. Cuenta' }, 'Si inicias sesión (con Google o con un enlace por correo), tratamos mediante Firebase Authentication (Google) tu correo electrónico, con Google también tu nombre y el id de tu cuenta de Google, y las horas de inicio de sesión. Finalidad: tu cuenta y tu plan. Base jurídica: art. 6.1.b RGPD (contrato). Conservamos los datos hasta que borres tu cuenta.',
     { h: '6. Clases' }, 'Los alumnos se unen a una clase sin cuenta. Tratamos un id aleatorio, el nombre visible que escriben y su progreso en la clase. Los datos se guardan en Firebase Realtime Database en la región europe-west1 (Bélgica). Base jurídica: art. 6.1.b RGPD frente al profesor que gestiona la clase, y art. 6.1.f RGPD. Una clase se borra cuando el profesor la borra y, como muy tarde, tras 180 días sin actividad.',
-    { h: '7. Pago' }, 'Los pagos los gestiona Stripe (Stripe Payments Europe, Limited, 1 Grand Canal Street Lower, Dublín 2, Irlanda). Enviamos tu correo electrónico y tu id de usuario. Introduces tus datos de pago en la página de Stripe; nunca vemos números de tarjeta. Si la página de pago indica Link (Stripe) como vendedor, Stripe trata tus datos para la compra como responsable independiente. Guardamos tu id de cliente de Stripe, tu plan y el id de la suscripción. Base jurídica: art. 6.1.b RGPD; para la contabilidad, art. 6.1.c RGPD, con conservación de hasta 10 años (§ 147 AO, § 257 HGB).',
+    { h: '7. Pago' }, 'Los pagos los gestiona Stripe (Stripe Payments Europe, Limited, 1 Grand Canal Street Lower, Dublín 2, Irlanda). Enviamos tu correo electrónico y tu id de usuario. Introduces tus datos de pago en la página de Stripe; nunca vemos números de tarjeta. Link (Stripe) vende el acceso como revendedor y trata tus datos para la compra como responsable independiente. Guardamos tu id de cliente de Stripe, tu plan y el id de la suscripción. Base jurídica: art. 6.1.b RGPD; para la contabilidad, art. 6.1.c RGPD, con conservación de hasta 10 años (§ 147 AO, § 257 HGB).',
     { h: '8. Correo electrónico' }, 'Los mensajes a {email} los reenvía a nuestro buzón Namecheap, Inc. (EE. UU.). Usamos tu mensaje solo para responderte. Base jurídica: art. 6.1.b y 6.1.f RGPD.',
     { h: '9. Transferencias fuera de la UE' }, 'Google, Stripe y Namecheap pueden tratar datos en EE. UU. Las transferencias se basan en la decisión de adecuación del Marco de Privacidad de Datos UE-EE. UU. cuando el proveedor está certificado y, si no, en las cláusulas contractuales tipo de la UE.',
     { h: '10. Tus derechos' }, 'Tienes derecho de acceso, rectificación, supresión, limitación, portabilidad y oposición (arts. 15 a 21 RGPD). Escríbenos a {email}. Puedes reclamar ante una autoridad de protección de datos, por ejemplo: {authority}.',
@@ -108,7 +106,7 @@ const TERMS: Record<Lang, Doc> = {
     'Stand: {date}',
     { h: '1. Geltungsbereich und Anbieter' }, 'Diese Bedingungen gelten für Clipdrill (clipdrill.app), angeboten von {name}, {address} („wir“). Sie gelten für Verbraucherinnen und Verbraucher und für Unternehmen. Die AGB gibt es auf Deutsch, Englisch und Spanisch; maßgeblich ist die deutsche Fassung.',
     { h: '2. Leistung' }, 'Clipdrill ist ein interaktiver Online-Kurs zur Musikproduktion in einem Simulator im Browser. Die Module 01 und 02 und das Studio sind kostenlos und ohne Konto nutzbar. Clipdrill Pro schaltet alle Lektionen, künftige Lektionen und das Abschlusszertifikat frei. Clipdrill enthält keine Ableton-Software und steht in keiner Verbindung zur Ableton AG. Du brauchst einen aktuellen Browser und für die Übungen eine Tastatur.',
-    { h: '3. Vertragsschluss' }, 'Die Preisseite ist kein bindendes Angebot. Mit dem Klick auf „Upgrade“ und dem Bestätigen der Zahlung auf der Bezahlseite von Stripe gibst du ein Angebot ab. Der Vertrag kommt zustande, wenn die Zahlung bestätigt ist und wir Pro freischalten. Wenn die Bezahlseite Link (Stripe) als Verkäufer nennt, verkauft dir Link den Zugang als Wiederverkäufer; für Zahlung, Rechnung und Erstattung gelten dann die Bedingungen von Link, für die Nutzung von Clipdrill gelten diese AGB.',
+    { h: '3. Vertragsschluss' }, 'Die Preisseite ist kein bindendes Angebot. Mit dem Klick auf „Upgrade“ und dem Bestätigen der Zahlung auf der Bezahlseite von Stripe gibst du ein Angebot ab. Der Vertrag kommt zustande, wenn die Zahlung bestätigt ist und wir Pro freischalten. Den Kauf wickelt Link (ein Dienst von Stripe) als Wiederverkäufer ab: Link verkauft dir den Zugang, stellt die Rechnung aus und führt die Umsatzsteuer ab. Für Zahlung, Rechnung und Erstattung gelten zusätzlich die Bedingungen von Link, für die Nutzung von Clipdrill gelten diese AGB.',
     { h: '4. Preise und Zahlung' }, 'Es gelten die Preise auf der Preisseite zum Zeitpunkt der Bestellung, einschließlich Umsatzsteuer. Abonnements werden für jeden Zeitraum im Voraus abgerechnet. Die Zahlung läuft über Stripe.',
     { h: '5. Laufzeit und Kündigung' },
     { list: [
@@ -152,7 +150,7 @@ const TERMS: Record<Lang, Doc> = {
     'Version: {date}. Translation for information; the German version binds.',
     { h: '1. Scope and provider' }, 'These terms apply to Clipdrill (clipdrill.app), offered by {name}, {address} ("we"). They apply to consumers and to businesses.',
     { h: '2. Service' }, 'Clipdrill is an interactive online course in music production, in a simulator in the browser. Modules 01 and 02 and the Studio are free and need no account. Clipdrill Pro unlocks every lesson, future lessons and the certificate of completion. Clipdrill contains no Ableton software and is not affiliated with Ableton AG. You need an up-to-date browser and, for the drills, a keyboard.',
-    { h: '3. Contract' }, 'The pricing page is not a binding offer. When you click "Upgrade" and confirm the payment on Stripe\'s payment page, you make an offer. The contract is made when the payment is confirmed and we unlock Pro. If the payment page names Link (Stripe) as the seller, Link sells you access as a reseller; Link\'s terms then apply to payment, invoice and refund, and these terms apply to the use of Clipdrill.',
+    { h: '3. Contract' }, 'The pricing page is not a binding offer. When you click "Upgrade" and confirm the payment on Stripe\'s payment page, you make an offer. The contract is made when the payment is confirmed and we unlock Pro. The purchase is handled by Link (a Stripe service) as reseller: Link sells you access, issues the invoice and pays the VAT. Link\'s terms also apply to payment, invoice and refund; these terms apply to the use of Clipdrill.',
     { h: '4. Prices and payment' }, 'The prices on the pricing page at the time of the order apply, VAT included. Subscriptions are charged in advance for each period. Payment runs through Stripe.',
     { h: '5. Term and cancellation' },
     { list: [
@@ -196,7 +194,7 @@ const TERMS: Record<Lang, Doc> = {
     'Versión: {date}. Traducción informativa; vincula la versión alemana.',
     { h: '1. Ámbito y proveedor' }, 'Estas condiciones se aplican a Clipdrill (clipdrill.app), ofrecido por {name}, {address} («nosotros»). Se aplican a consumidores y a empresas.',
     { h: '2. Servicio' }, 'Clipdrill es un curso interactivo en línea de producción musical, en un simulador en el navegador. Los módulos 01 y 02 y el Studio son gratuitos y no necesitan cuenta. Clipdrill Pro desbloquea todas las lecciones, las lecciones futuras y el certificado. Clipdrill no contiene software de Ableton y no tiene relación con Ableton AG. Necesitas un navegador actual y, para los ejercicios, un teclado.',
-    { h: '3. Contrato' }, 'La página de precios no es una oferta vinculante. Al pulsar «Upgrade» y confirmar el pago en la página de Stripe, haces una oferta. El contrato se celebra cuando se confirma el pago y desbloqueamos Pro. Si la página de pago indica Link (Stripe) como vendedor, Link te vende el acceso como revendedor; las condiciones de Link se aplican al pago, la factura y el reembolso, y estas condiciones al uso de Clipdrill.',
+    { h: '3. Contrato' }, 'La página de precios no es una oferta vinculante. Al pulsar «Upgrade» y confirmar el pago en la página de Stripe, haces una oferta. El contrato se celebra cuando se confirma el pago y desbloqueamos Pro. La compra la gestiona Link (un servicio de Stripe) como revendedor: Link te vende el acceso, emite la factura y paga el IVA. Al pago, la factura y el reembolso se aplican también las condiciones de Link; estas condiciones se aplican al uso de Clipdrill.',
     { h: '4. Precios y pago' }, 'Se aplican los precios de la página de precios en el momento del pedido, IVA incluido. Las suscripciones se cobran por adelantado en cada periodo. El pago se realiza a través de Stripe.',
     { h: '5. Duración y cancelación' },
     { list: [
