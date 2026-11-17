@@ -3,6 +3,9 @@ import { useEngine } from '../daw/Daw.tsx'
 import { Knob } from '../daw/Knob.tsx'
 import { CLAP, HAT, KICK, OPEN_HAT, initialState, reduce, type DawState } from '../daw/model.ts'
 import { LESSONS, MODULES } from '../lessons.ts'
+import { BASS, BEAT, KEYS, rig } from '../lessons/kit.ts'
+import { review } from '../coach.ts'
+import { fill } from '../i18n/index.ts'
 import { CourseGrid } from './Learn.tsx'
 import { Faq, PricingCards } from './Pricing.tsx'
 import { useT } from '../i18n/useT.ts'
@@ -51,6 +54,23 @@ function HeroMachine() {
   )
 }
 
+/** The real set check, run on a typical first song: a loop copied over 32 bars with every part from bar 1. */
+const DEMO = (() => {
+  const s = rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]])()
+  return review({ ...s, arr: s.tracks.map(tr => [{ start: 0, len: 32 * 16, clip: tr.clips[0]! }]) })
+})(), SHOWN = 3
+
+function SetCheckDemo() {
+  const t = useT()
+  return (
+    <aside className="set-check set-check-demo" aria-label={t('Set check')}>
+      <header><b>{t('Set check')}</b></header>
+      <ol>{DEMO.slice(0, SHOWN).map(f => <li key={f.id}><b>{t(f.title)}</b><p>{fill(t(f.body), f.vars)}</p></li>)}</ol>
+      {DEMO.length > SHOWN && <p className="set-check-more">{fill(t('{n} more findings in your set.'), { n: DEMO.length - SHOWN })}</p>}
+    </aside>
+  )
+}
+
 function Flow() {
   const nodes = [
     { k: 'IN', t: 'Read one task', d: '“Duplicate the clip with ⌘D.” One skill per step, no 40-minute video.' },
@@ -87,7 +107,7 @@ export function Landing() {
         <div className="hero-copy">
           <span className="tag">{t("INTERACTIVE ABLETON LIVE COURSE")}</span>
           <h1>{h1a}<mark>{h1mark}</mark>{h1b}</h1>
-          <p className="lede">{t("Bite-size drills in a browser simulator of Live. Launch clips, program beats, mix and add effects with the real shortcuts. You move on only when you can do it.")}</p>
+          <p className="lede">{t("Bite-size drills in a browser simulator of Live, checked as you work. Learn the real shortcuts, then turn your loop into a finished song with feedback on your own set.")}</p>
           <div className="hero-ctas">
             <a className="btn btn-signal btn-lg" href={`#/lesson/${LESSONS[0].id}`}>{t('Start the first lesson')} →</a>
             <a className="btn btn-ghost btn-lg" href="#/learn">{t("See the course")}</a>
@@ -108,7 +128,7 @@ export function Landing() {
       <div className="band-wrap"><section className="band">
         <div className="band-track" aria-hidden>
           {Array.from({ length: 2 }, (_, k) => (
-            <span key={k}>Session View · Clip launching · ⌘⇧M · Four on the floor · Ghost notes · Piano roll · Transpose · Gain staging · Auto Filter · Reverb · Compressor · Scenes · </span>
+            <span key={k}>Session View · Clip launching · ⌘⇧M · Four on the floor · Ghost notes · Piano roll · Gain staging · Sidechain · Arrangement · Automation · Set check · Export · </span>
           ))}
         </div>
       </section></div>
@@ -121,13 +141,23 @@ export function Landing() {
         <Flow />
       </section>
 
+      <section className="page-pad section feedback">
+        <div>
+          <span className="tag">{t('SET CHECK')}</span>
+          <h2>{t('Stuck in the 8-bar loop?')}<br />{t('Clipdrill shows what your song is missing.')}</h2>
+          <p>{t('Most producers have folders full of loops and no finished songs. The set check reads your arrangement, devices and faders, names the next fix and links the lesson that teaches it. A video cannot see your project. Clipdrill can.')}</p>
+          <a className="btn btn-ink" href="#/studio">{t('Try it in the Studio')} →</a>
+        </div>
+        <SetCheckDemo />
+      </section>
+
       <section className="page-pad section">
         <header className="section-head row">
           <div>
             <span className="tag">{t("THE COURSE")}</span>
             <h2>{MODULES.length} {t('modules. One pattern.')}</h2>
           </div>
-          <p>{t("From pressing play to a finished loop: the tool, your ears and the music behind it. Modules 01 and 02 are free, no sign-up.")}</p>
+          <p>{t("From pressing play to an exported song: the tool, your ears and the music behind it. Modules 01 and 02 are free, no sign-up.")}</p>
         </header>
         <CourseGrid compact />
       </section>
@@ -141,7 +171,7 @@ export function Landing() {
           <tbody>
             <tr><th>{t("Format")}</th><td>{t("Interactive drills in the browser. Real shortcuts, real sound.")}</td></tr>
             <tr><th>{t("Pace")}</th><td>{t("Three to four drills per lesson. About five minutes each.")}</td></tr>
-            <tr><th>{t("Feedback")}</th><td>{t("Instant. Every step checks what you did, not what you watched.")}</td></tr>
+            <tr><th>{t("Feedback")}</th><td>{t("Instant. Every step checks what you did, not what you watched. The set check reviews the songs you make yourself.")}</td></tr>
             <tr><th>{t("Ears")}</th><td>{t("Rebuild loops by ear, answer A/B listening questions, fix a bad mix.")}</td></tr>
             <tr><th>{t("Music")}</th><td>{t("Every step says why: scales, chords, groove, bass and kick.")}</td></tr>
             <tr><th>{t("Progress")}</th><td>{t("XP, levels and a lit-up course map. Hints cost half the XP.")}</td></tr>

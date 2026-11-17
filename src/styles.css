@@ -806,6 +806,10 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .set-check a { font-weight: 600; }
 .set-check-more { margin: 12px 0 0; font-weight: 600; }
 .set-check-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-2); }
+.feedback { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+.feedback p { color: var(--ink-2); max-width: 52ch; margin: 16px 0 24px; }
+.set-check-demo { position: static; width: auto; max-height: none; }
+@media (max-width: 860px) { .feedback { grid-template-columns: 1fr; } }
 .demo-bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 2px solid var(--ink); background: var(--paper); }
 .demo-sections { flex: 1; display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
 .demo-sections li { flex-basis: 0; display: flex; justify-content: space-between; align-items: baseline; padding: 8px 10px; border: 1.5px solid var(--ink); border-radius: 8px; font-weight: 700; font-size: 14px; }

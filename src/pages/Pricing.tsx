@@ -19,7 +19,7 @@ const PLANS: { id: PlanId; name: string; price: string; per: string; note: strin
 /** Payments are switched on by the build (VITE_BILLING=1) once Stripe is set up: until then nobody can start a purchase that cannot finish. */
 const SELLING = import.meta.env.VITE_BILLING === '1' || import.meta.env.DEV
 
-const INCLUDED = ['All {n} lessons and {d} drills', 'Every new module we ship', 'Certificate of completion', 'Replay any lesson, any time']
+const INCLUDED = ['All {n} lessons and {d} drills', 'The full set check in the Studio', 'Every new module we ship', 'Certificate of completion', 'Replay any lesson, any time']
 
 export function PricingCards() {
   const plan = usePlan(), acct = useAccount()
@@ -107,6 +107,7 @@ const FAQ = [
   ['Do I need Ableton Live installed?', 'No. Every lesson runs in a browser simulator that behaves like Live: same views, same shortcuts, same workflow. When you open the real thing, your hands already know where to go.'],
   ['Which version of Live does this teach?', 'The core workflow shared by Live 11 and Live 12: Session View, clips, MIDI editing, mixer and audio effects. Intro, Standard and Suite all have these.'],
   ['Is the free tier a trial?', 'No. Modules 01 and 02 stay free forever. Your progress saves in this browser.'],
+  ['How does the set check work?', 'It reads your set the way a teacher would: arrangement, notes, devices and faders. It names problems such as a song that never leaves the loop or a bass that fights the kick, and links the lesson with the fix. It does not listen to the audio, and it cannot judge your taste.'],
   ['Does it work on a phone?', 'The course pages do. The simulator needs a keyboard, so lessons work best on a laptop or desktop.'],
   ['Can I get a refund?', 'Try the free modules first: they show exactly how the course works. You have the legal right of withdrawal. With Lifetime it ends when you start using Pro, because you agree to that at checkout. If you withdraw from a subscription within 14 days, we refund the payment minus the days you used.'],
 ]
