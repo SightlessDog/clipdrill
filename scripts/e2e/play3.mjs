@@ -26,6 +26,28 @@ const fx = async name => { await p.dblclick(`.browser li:has-text("${name}")`); 
 const env = async (t, bar, k) => { const b = await p.locator(`[data-t="auto-${t}-${bar}-${k}"]`).boundingBox(); await p.mouse.dblclick(b.x + b.width / 2 + (bar === 1 ? 3 : 0), b.y + b.height / 2); await W() }
 
 const L = {
+  subtract: async () => {
+    await click('[data-t="arr-clip-0-0"]'); await key('Delete'); await click('[data-t="arr-clip-1-0"]'); await key('Delete')
+    await click('[data-t="arr-clip-0-1"]'); await key('Delete') // bars 17 to 24: the second Drums clip left
+    await p.screenshot({ path: `${OUT}/subtract.png` }); await click('[data-t="arr-bar-1"]')
+  },
+  finish: async () => {
+    // 1. Mix: sidechain on the bass, low cut on the keys, one softer hat.
+    await click('[data-t="track-1"]'); await fx('Compressor'); await p.selectOption('[data-t="sidechain-1"] select', { label: '1 Drums' }); await W()
+    await click('[data-t="track-2"]'); await fx('EQ Eight'); await knob('Low Cut', 'Shift+ArrowUp', 6)
+    await click('[data-t="slot-0-0"]'); await click('[data-t="tab-clip"]'); await click('button[aria-label^="Closed Hat step 3"]'); await repeat('Meta+ArrowDown', 3)
+    // 2. Record 8 bars of Scene 1, then copy every track's clip three times: 32 bars.
+    await click('[data-t="arr-rec"]'); await click('[data-t="scene-0"]'); await W(16600); await key('Space'); await key('Tab')
+    for (const t of [0, 1, 2]) { await click(`[data-t="arr-clip-${t}-0"]`); await repeat('Meta+d', 3) }
+    // 3. Sections: no drums in the intro and in the third block.
+    await click('[data-t="arr-clip-0-2"]'); await key('Delete'); await click('[data-t="arr-clip-0-0"]'); await key('Delete')
+    // 4. Automation: a fade on the keys.
+    await key('a'); await env(2, 1, 'lo'); await env(2, 5, 'hi')
+    await p.screenshot({ path: `${OUT}/finish.png` })
+    // 5. Listen, then export.
+    await click('[data-t="arr-bar-1"]'); await W(600); await key('Space'); await click('[data-t="export"]')
+    await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('[data-t="export-go"]')])
+  },
   'add-track': async () => {
     await click('[data-t="cat-Instruments"]'); await p.dragAndDrop('[data-t="browser-Keys"]', '[data-t="track-drop"]'); await W()
     await p.dblclick('[data-t="slot-3-0"]'); await W()

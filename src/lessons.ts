@@ -248,8 +248,8 @@ const PLAN: [title: string, free: boolean, ids: string[]][] = [
   ['Music basics', false, ['th-scales', 'th-bass-kick', 'ear-bass', 'add-track']],
   ['Mixing', false, ['mute-solo', 'volume', 'pan', 'ear-mix']],
   ['Effects', false, ['filter', 'eq', 'reverb', 'delay', 'compressor', 'sidechain', 'ear-ab']],
-  ['Arrangement', false, ['arr-record', 'arr-edit', 'auto-fade', 'auto-filter', 'export']],
-  ['Capstone', false, ['capstone']],
+  ['Arrangement', false, ['arr-record', 'arr-edit', 'subtract', 'auto-fade', 'auto-filter', 'export']],
+  ['Capstone', false, ['capstone', 'finish']],
 ]
 const WRITTEN = [...[...CORE, ...THEORY, ...EAR].flatMap(m => m.lessons), ...MORE]
 const unplaced = WRITTEN.filter(l => PLAN.filter(p => p[2].includes(l.id)).length !== 1).map(l => l.id)

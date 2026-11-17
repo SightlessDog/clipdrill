@@ -2,17 +2,17 @@
 // Every rule looks at the project state only (clips, arrangement, devices, faders), never at the audio.
 import { HAT, KICK, STEPS_PER_BAR, type Clip, type DawState } from './daw/model.ts'
 
-/** English title and body per rule, with {placeholders}. Translate first, then fill in the finding's `vars`. */
+/** English title and body per rule. Titles are fixed (lessons show them as progress); bodies have {placeholders}: translate first, then fill in the finding's `vars`. */
 const TEXT = {
   loop: ['Your idea is still a loop', 'Nothing is in the Arrangement yet. Record your scenes into it one after the other to turn the loop into a song.'],
-  short: ['Your song is {bars} bars long', 'Most dance tracks run 64 bars or more. Duplicate your best section, then change the copies: take parts out, bring new ones in.'],
+  short: ['Your song is too short', 'It is {bars} bars long. Most dance tracks run 64 bars or more. Duplicate your best section, then change the copies: take parts out, bring new ones in.'],
   start: ['Everything starts at once', 'All tracks start on the first bar, so the song has no intro. Let one or two parts play alone first and bring the others in every 8 bars.'],
   same: ['Every section sounds the same', 'The same tracks play in every 8-bar section. Take the drums out for a breakdown, or the bass before a drop, so the return hits harder.'],
   static: ['Nothing moves over time', 'No control changes during the song. Automate a filter sweep or a fade into a new section.'],
   duck: ['Kick and bass fight for the low end', 'Both play in the same low range. Put a Compressor on {track} and set Audio From to the drums, so the bass ducks on each kick.'],
   lowcut: ['Keys crowd the bass', '{track} has no low cut, so its low notes sit on top of the bass. Add EQ Eight and raise Low Cut to about 200 Hz.'],
   hot: ['A fader is above 0 dB', '{track} is at +{db} dB. Turn the other tracks down instead, so the Main output keeps headroom.'],
-  reverb: ['Too much reverb on {track}', 'Dry/Wet is at {pct} %. Above about 30 % the sound moves far back and smears the mix. Try 15 to 30 %.'],
+  reverb: ['Too much reverb', 'Dry/Wet on {track} is at {pct} %. Above about 30 % the sound moves far back and smears the mix. Try 15 to 30 %.'],
   hats: ['Your hi-hats sound like a machine', 'All closed hi-hats in the clip {clip} have the same velocity. Make the offbeats softer so the groove breathes.'],
   solo: ['Solo is still on', '{track} is soloed, so you hear nothing else. Switch Solo off before you judge the mix or export.'],
 } as const
