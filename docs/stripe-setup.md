@@ -91,6 +91,6 @@ Clipdrill is independent and not affiliated with Ableton AG.
 **Product name:** Clipdrill Pro · **Product description:** Every lesson of the Clipdrill course, all future lessons
 and the certificate of completion.
 
-**Refund policy:** Full refund on request, for any reason. E-mail us and we refund the payment.
+**Refund policy:** Statutory right of withdrawal under EU law (14 days). For the lifetime purchase it ends when access starts, because the buyer agrees to the immediate start at checkout. A buyer who withdraws from a subscription within 14 days gets the payment back minus the days used. Details: https://clipdrill.app/#/terms
 
 **Delivery:** Digital, immediately after payment. No physical goods.

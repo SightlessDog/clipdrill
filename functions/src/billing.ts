@@ -48,11 +48,15 @@ export const createCheckout = onCall({ region, secrets: [KEY] }, async (req) => 
   const { uid, email } = buyer(req)
   const plan: unknown = req.data?.plan
   if (!isPlan(plan)) throw new HttpsError('invalid-argument', 'plan')
+  // The buyer ticked the box on the pricing page: terms accepted, access starts at once (withdrawal, § 356 BGB).
+  const terms: unknown = req.data?.terms
+  if (req.data?.consent !== true || typeof terms !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(terms)) throw new HttpsError('failed-precondition', 'consent')
   const cur: Stored | null = (await user(uid).child('plan').get()).val()
   // No second purchase next to a running one. A subscriber who wants another plan changes it in the customer portal.
   if (cur) throw new HttpsError('already-exists', 'plan')
   const tax = TAX.value() === '1'
-  const meta = { uid, plan }
+  // Stored with the payment: the proof of consent if a withdrawal is disputed.
+  const meta = { uid, plan, terms, consent_at: new Date().toISOString() }
   const session = await stripe().checkout.sessions.create({
     mode: plan === 'lifetime' ? 'payment' : 'subscription',
     customer: await customerOf(uid, email),
@@ -76,6 +80,38 @@ export const billingPortal = onCall({ region, secrets: [KEY] }, async (req) => {
   if (typeof customer !== 'string') throw new HttpsError('not-found', 'customer')
   const session = await stripe().billingPortal.sessions.create({ customer, return_url: `${SITE.value()}/#/account` })
   return { url: session.url }
+})
+
+const text = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '')
+
+/**
+ * The cancellation page (§ 312k BGB): works without signing in, so it trusts nothing but the e-mail address. It only
+ * ends subscriptions at the end of the term (a stranger can at worst stop a renewal, which the owner can undo in the
+ * portal). Every request is stored under cancellations/ for the record and for the cases a person must handle:
+ * extraordinary cancellation, annual plans after their first year, no subscription found.
+ */
+export const cancelRequest = onCall({ region, secrets: [KEY] }, async (req) => {
+  const name = text(req.data?.name, 120), email = text(req.data?.email, 200).toLowerCase(), reason = text(req.data?.reason, 2000)
+  const contract: unknown = req.data?.contract, kind: unknown = req.data?.kind
+  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['monthly', 'annual', 'any'].includes(contract as string) || !['ordinary', 'extraordinary'].includes(kind as string)) throw new HttpsError('invalid-argument', 'form')
+  const at = new Date().toISOString()
+  const ended: string[] = [], manual: string[] = []
+  if (kind === 'ordinary') {
+    const yearAgo = Date.now() / 1000 - 365 * 86400
+    for (const c of (await stripe().customers.list({ email, limit: 10 })).data) {
+      for (const s of (await stripe().subscriptions.list({ customer: c.id, status: 'all', limit: 20 })).data) {
+        if (!['active', 'trialing', 'past_due'].includes(s.status) || (contract !== 'any' && s.metadata.plan !== contract)) continue
+        // Annual after the first year: one month's notice and a refund of the rest (terms § 5). A person does that.
+        if (s.metadata.plan === 'annual' && s.start_date < yearAgo) { manual.push(s.id); continue }
+        await stripe().subscriptions.update(s.id, { cancel_at_period_end: true, metadata: { cancel_request: at } })
+        ended.push(s.id)
+      }
+    }
+  }
+  const ref = getDatabase().ref('cancellations').push()
+  await ref.set({ at, name, email, contract, kind, reason, ended, manual, done: kind === 'ordinary' && manual.length === 0 && ended.length > 0 })
+  logger.info('cancel request', { id: ref.key, kind, ended: ended.length, manual: manual.length })
+  return { id: ref.key!, at, found: ended.length + manual.length }
 })
 
 /** Apply one change to a user's plan. A transaction: two webhook deliveries at once cannot overwrite each other. */

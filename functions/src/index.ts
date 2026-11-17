@@ -92,4 +92,4 @@ export const dailyCleanup = onSchedule(
   async () => { await cleanup() },
 )
 
-export { billingPortal, createCheckout, stripeWebhook, userDeleted } from './billing.ts'
+export { billingPortal, cancelRequest, createCheckout, stripeWebhook, userDeleted } from './billing.ts'

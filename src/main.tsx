@@ -17,6 +17,8 @@ import { Join } from './pages/Join.tsx'
 import { Demo } from './pages/Demo.tsx'
 import { Studio } from './pages/Studio.tsx'
 import { AFTER_SIGN_IN, Account } from './pages/Account.tsx'
+import { CancelPage, LegalPage } from './pages/Legal.tsx'
+import { isDocId } from './legal.ts'
 import { level, useProgress } from './progress.ts'
 import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
@@ -89,7 +91,8 @@ function Footer() {
       <div className="footer-mark">clipdrill</div>
       <div className="footer-cols">
         <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href={`#/lesson/${LESSONS[0].id}`}>{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
-        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="#/account">{t('Account and cancellation')}</a><a href="mailto:hello@clipdrill.app">{t('Contact')}</a></div>
+        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="#/account">{t('Your account')}</a><a href="mailto:hello@clipdrill.app">{t('Contact')}</a></div>
+        <div><b>{t('Legal')}</b><a href="#/imprint">{t('Legal notice')}</a><a href="#/privacy">{t('Privacy policy')}</a><a href="#/terms">{t('Terms and withdrawal')}</a><a href="#/cancel">{t('Cancel contracts here')}</a></div>
         <p className="footer-legal">{t('Clipdrill is an independent learning tool and is not affiliated with, sponsored or endorsed by Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.')}</p>
       </div>
     </footer>
@@ -121,6 +124,8 @@ function App() {
     route === 'pricing' ? <PricingPage /> :
     route === 'account' ? <Account /> :
     route === 'certificate' ? <Certificate /> :
+    isDocId(route) ? <LegalPage key={route} id={route} /> :
+    route === 'cancel' ? <CancelPage /> :
     <Landing />)
   const isLesson = route === 'lesson' || !!live
   return (

@@ -12,7 +12,7 @@ import {
   update, type DataSnapshot, type Unsubscribe,
 } from 'firebase/database'
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions'
-import { ClassError, EMULATOR, setSession, store, type PlanId, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
+import { ClassError, EMULATOR, setSession, store, type PlanId, type CancelForm, type CancelReceipt, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
 import { coalesce, type Action, type DawState } from './daw/model.ts'
 import { getProgress } from './progress.ts'
 
@@ -182,7 +182,14 @@ async function call(name: string, data: unknown): Promise<string> {
   }
 }
 /** Address of Stripe's payment page for a plan. */
-export const checkout = (plan: PlanId) => call('createCheckout', { plan })
+export const checkout = (plan: PlanId, terms: string) => call('createCheckout', { plan, consent: true, terms })
+/** Cancellation without signing in (§ 312k BGB). Anyone can send one: the server only ends subscriptions at the end of the period. */
+export async function requestCancel(d: CancelForm): Promise<CancelReceipt> {
+  try { return (await httpsCallable<CancelForm, CancelReceipt>(fns, 'cancelRequest')(d)).data } catch (e) {
+    const code = String((e as { code?: string })?.code ?? '')
+    throw new ClassError(code === 'functions/invalid-argument' ? 'invalid' : code === 'functions/unavailable' || code === 'functions/deadline-exceeded' ? 'network' : 'config')
+  }
+}
 /** Address of Stripe's customer portal. */
 export const billingPortal = () => call('billingPortal', {})
 

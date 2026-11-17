@@ -167,7 +167,12 @@ export const listSets = async () => (await start()).listSets()
 export const saveSet = async (id: string | null, name: string, json: string) => (await start()).saveSet(id, name, json)
 export const deleteSet = async (id: string) => (await start()).deleteSet(id)
 /** Address of Stripe's payment page for a plan. Rejects with a ClassError: 'auth' | 'network' | 'exists' | 'config'. */
-export const checkout = async (p: PlanId) => (await start()).checkout(p)
+export const checkout = async (p: PlanId, terms: string) => (await start()).checkout(p, terms)
+/** What the cancellation page sends, and what the server confirms. */
+export interface CancelForm { name: string; email: string; contract: 'monthly' | 'annual' | 'any'; kind: 'ordinary' | 'extraordinary'; reason: string }
+export interface CancelReceipt { id: string; at: string; found: number }
+/** Cancellation without signing in. Rejects with a ClassError: 'invalid' | 'network' | 'config'. */
+export const requestCancel = async (d: CancelForm) => (await start()).requestCancel(d)
 /** Address of Stripe's customer portal: invoices, card, cancel. */
 export const billingPortal = async () => (await start()).billingPortal()
 /** Teacher: make one of their classes the active one. */

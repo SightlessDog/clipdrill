@@ -3,6 +3,7 @@ import { ClassError, checkout, useAccount, usePlan, type PlanId } from '../class
 import { AFTER_SIGN_IN } from './Account.tsx'
 import { LESSONS, MODULES } from '../lessons.ts'
 import { fill } from '../i18n/index.ts'
+import { TERMS_VERSION } from '../legal.ts'
 import { useT } from '../i18n/useT.ts'
 
 const DRILLS = LESSONS.reduce((n, l) => n + l.steps.length, 0)
@@ -25,6 +26,8 @@ export function PricingCards() {
   const t = useT()
   const [busy, setBusy] = useState<PlanId | null>(null)
   const [err, setErr] = useState('')
+  // Consent before the payment page: terms, and the start of access within the withdrawal period (§ 356 BGB).
+  const [agreed, setAgreed] = useState(false)
   // Stripe hosts the payment page. A plan belongs to an account, so the buyer signs in first and comes back here.
   const buy = async (id: PlanId) => {
     if (!acct.user || acct.user.anonymous) {
@@ -32,8 +35,9 @@ export function PricingCards() {
       location.hash = '#/account'
       return
     }
+    if (!agreed) { setErr(t('Tick the box above the plans first.')); return }
     setBusy(id); setErr('')
-    try { location.assign(await checkout(id)) } catch (e) {
+    try { location.assign(await checkout(id, TERMS_VERSION)) } catch (e) {
       const why = e instanceof ClassError ? e.message : ''
       setErr(why === 'exists' ? t('You have a plan already. Open your account to change it.') : why === 'network' ? t('No connection to the server. Try again.') : t('The payment page could not be opened. Try again in a moment.'))
       setBusy(null)
@@ -41,6 +45,14 @@ export function PricingCards() {
   }
   return (
     <>
+      {SELLING && (
+        <label className="consent">
+          <input type="checkbox" checked={agreed} onChange={e => { setAgreed(e.target.checked); setErr('') }} />
+          <span>
+            {t('I accept the')} <a href="#/terms">{t('terms')}</a>. {t('I ask that my access starts at once. I know that with Lifetime my right of withdrawal ends when access starts, and that if I withdraw from a subscription I pay for the time I used.')}
+          </span>
+        </label>
+      )}
       <div className="carts">
         {PLANS.map(p => (
           <article key={p.id} className={`cart ${p.tag ? 'hot' : ''}`} style={{ '--cc': p.color } as React.CSSProperties}>
@@ -58,12 +70,12 @@ export function PricingCards() {
         ))}
       </div>
       <div className="assure">
-        <span><b>{t('100% refund')}</b> {t('if you are unhappy for any reason.')}</span>
+        <span><b>{t('Try first')}</b> {t('Modules 01 and 02 are free, no sign-up.')}</span>
         <span><b>{t('Cancel')}</b> {t('from your account in two clicks.')}</span>
         <span><b>{t('Teachers:')}</b> {t('free access for your students.')} <a href="mailto:hello@clipdrill.app">{t('Email us')}</a>.</span>
       </div>
       {err && <p className="cls-err" role="alert">{err}</p>}
-      <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. Subscriptions renew by themselves until you cancel in your account.')} <a href="#/account">{t('Your account')}</a></p>
+      <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. Subscriptions renew by themselves until you cancel.')} <a href="#/terms">{t('Terms and withdrawal')}</a> · <a href="#/cancel">{t('Cancel contracts here')}</a></p>
     </>
   )
 }
@@ -96,7 +108,7 @@ const FAQ = [
   ['Which version of Live does this teach?', 'The core workflow shared by Live 11 and Live 12: Session View, clips, MIDI editing, mixer and audio effects. Intro, Standard and Suite all have these.'],
   ['Is the free tier a trial?', 'No. Modules 01 and 02 stay free forever. Your progress saves in this browser.'],
   ['Does it work on a phone?', 'The course pages do. The simulator needs a keyboard, so lessons work best on a laptop or desktop.'],
-  ['Can I get a refund?', 'Yes. If you are unhappy for any reason, email us and we refund 100%.'],
+  ['Can I get a refund?', 'Try the free modules first: they show exactly how the course works. You have the legal right of withdrawal. With Lifetime it ends when you start using Pro, because you agree to that at checkout. If you withdraw from a subscription within 14 days, we refund the payment minus the days you used.'],
 ]
 
 export function Faq() {
