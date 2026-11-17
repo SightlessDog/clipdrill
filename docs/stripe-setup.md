@@ -71,7 +71,7 @@ refund of the lifetime payment ends the access.
 
 ## Before real money (Germany): not legal advice, ask a lawyer
 
-- Impressum and privacy policy on the site. The contact address in the footer is still `hello@example.com`.
+- Impressum and privacy policy on the site. Contact address: `hello@clipdrill.app` (Namecheap e-mail forwarding).
 - Terms (AGB) and withdrawal information. For digital content the buyer must agree that delivery starts at once
   and that the right of withdrawal ends with it; Stripe Checkout can show a terms checkbox (Settings > Checkout).
 - A cancellation button that is easy to find (§ 312k BGB). The footer links "Account and cancellation".

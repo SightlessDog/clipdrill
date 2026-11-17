@@ -60,7 +60,7 @@ export function PricingCards() {
       <div className="assure">
         <span><b>{t('100% refund')}</b> {t('if you are unhappy for any reason.')}</span>
         <span><b>{t('Cancel')}</b> {t('from your account in two clicks.')}</span>
-        <span><b>{t('Teachers:')}</b> {t('free access for your students.')} <a href="mailto:hello@example.com">{t('Email us')}</a>.</span>
+        <span><b>{t('Teachers:')}</b> {t('free access for your students.')} <a href="mailto:hello@clipdrill.app">{t('Email us')}</a>.</span>
       </div>
       {err && <p className="cls-err" role="alert">{err}</p>}
       <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. Subscriptions renew by themselves until you cancel in your account.')} <a href="#/account">{t('Your account')}</a></p>

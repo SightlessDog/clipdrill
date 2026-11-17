@@ -20,7 +20,7 @@ const PRICE: Record<PlanId, ReturnType<typeof defineString>> = {
   lifetime: defineString('STRIPE_PRICE_LIFETIME'),
 }
 /** Where Stripe sends the buyer back to. No slash at the end. */
-const SITE = defineString('SITE_URL', { default: 'https://clipdrill-e36a2.web.app' })
+const SITE = defineString('SITE_URL', { default: 'https://clipdrill.app' })
 /** '1' once Stripe Tax is set up in the Stripe account: Checkout then works out the VAT. */
 const TAX = defineString('STRIPE_TAX', { default: '0' })
 
