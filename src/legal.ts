@@ -6,8 +6,8 @@ import { fill } from './i18n/index.ts'
 
 export const OWNER = {
   name: 'Elyess Eleuch',
-  street: 'Grellstraße 10F',
-  city: '10409 Berlin, Germany',
+  street: '[Street and number]',
+  city: '[Postcode] Berlin, Germany',
   email: 'hello@clipdrill.app',
   /** Data protection authority of the owner's federal state. */
   authority: 'Berliner Beauftragte für Datenschutz und Informationsfreiheit, Alt-Moabit 59–61, 10555 Berlin',
