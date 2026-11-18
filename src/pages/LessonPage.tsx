@@ -5,7 +5,8 @@ import { initialState, reduce, reduceRemote, type Action, type DawState, type Di
 import { fill } from '../i18n/index.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
 import { SOLUTIONS } from '../lessons/solutions.ts'
-import { update, useProgress } from '../progress.ts'
+import { getProgress, level, update, useProgress } from '../progress.ts'
+import { rewardSound } from '../sfx.ts'
 import { XpBurst } from './XpBurst.tsx'
 import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
@@ -138,6 +139,8 @@ function Player({ id }: { id: string }) {
     shown.current = false; clearInterval(demoTimer.current); setDemo(false)
     const last = stepIdx === lesson.steps.length - 1
     if (last && fresh) setBonus(true)
+    const gain = xp + (last && fresh ? XP_PER_LESSON : 0), before = getProgress()
+    if (gain > 0 && before.sfx) rewardSound(level(before.xp + gain).n > level(before.xp).n ? 'level' : last ? 'lesson' : 'step')
     update(p => ({
       ...p,
       xp: p.xp + xp + (last && fresh ? XP_PER_LESSON : 0),
@@ -247,7 +250,7 @@ function Player({ id }: { id: string }) {
         {!finished && (
           <div className="task">
             <span className="task-label">{run ? <>{t('Speed run')} · <Clock from={run.from} /></> : t('Now')}</span>
-            {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash ? ` · +${flash} XP` : ''}{flash > 0 && <XpBurst />}</div>}
+            {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash > 0 && <> · <span className="flash-xp">+{flash} XP<XpBurst /></span></>}</div>}
             <p className="task-text"><Instr text={t(step.text)} /></p>
             {step.target && (
               <button className={`listen ${sounding === 't' ? 'on' : ''}`} onClick={() => listen('t', step.target!)}>{sounding === 't' ? `■ ${t('Stop')}` : `▶ ${t('Hear the target')}`}</button>
@@ -323,6 +326,10 @@ function Player({ id }: { id: string }) {
               )}
             </label>
           )}
+          <label className="guide-toggle" title={t('A short chime when you collect XP')}>
+            <input type="checkbox" checked={progress.sfx} onChange={e => update(p => ({ ...p, sfx: e.target.checked }))} />
+            <span className="switch" aria-hidden />{t('Reward sounds')}
+          </label>
           <button className="link-btn" onClick={restart}>{t('Reset lesson')}</button>
           {alreadyDone && !run && !finished && <button className="link-btn" onClick={speedRun} title={t('Do the lesson again from memory: no hints, no rings, against the clock.')}>⏱ {t('Speed run')}{progress.best[id] !== undefined && ` · ${clock(progress.best[id])}`}</button>}
           <span>{t('Mouse or keyboard both work.')} <kbd>?</kbd> {t('lists shortcuts')} · <kbd>Esc</kbd> {t('steps out')}</span>

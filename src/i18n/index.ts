@@ -54,7 +54,7 @@ export const UI_STRINGS = [
   'Module', 'Now', 'Show hint', '(half XP)', 'Why', 'Hear the target', 'Stop', 'Play', 'It is',
   'Not that one. Listen again and compare.', 'Correct', 'Lesson complete', 'XP lesson bonus.',
   'No XP for repeats, but repetition builds speed.', 'Next', 'Get your certificate', 'Replay', 'Reset lesson',
-  'Show me where', 'Voice-over', 'Play the explanation again', 'Now do it in Live', 'Mouse or keyboard both work.', 'lists shortcuts', 'steps out',
+  'Show me where', 'Voice-over', 'Reward sounds', 'A short chime when you collect XP', 'Play the explanation again', 'Now do it in Live', 'Mouse or keyboard both work.', 'lists shortcuts', 'steps out',
   'The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.',
   'Lesson not found', 'Back to the course', 'PRO LESSON', 'is part of Clipdrill Pro.',
   'You finished the free modules or skipped ahead. Unlock every lesson, every future lesson and the certificate.',
