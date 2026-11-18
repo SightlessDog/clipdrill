@@ -208,8 +208,8 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
     for (const n of clip.notes) {
       if (n.step !== pos) continue
       const amp = n.vel / 127
-      if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
-      else if (sample?.(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur)) { /* a library instrument plays it */ }
+      if (sample?.(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur)) { /* a library instrument plays it */ }
+      else if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
       else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
       loud = Math.max(loud, amp * (tr.kind !== 'drums' ? 0.4 : n.pitch === KICK ? 1 : n.pitch === HAT || n.pitch === OPEN_HAT ? 0.15 : 0.5))
     }
@@ -361,12 +361,13 @@ export class Engine {
     c.resume()
     const st = this.strips[t]
     if (!st) return
-    if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
-    else if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, 0.2)) { /* a library instrument plays it */ }
+    if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, 0.2)) { /* a library instrument plays it */ }
+    else if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
     else tone(c, st.input, kind, pitch, c.currentTime + 0.01, 0.2, 0.8)
   }
 
   dispose() {
+    if (!this.timer) return // an audition is disposed by its timer and again by its stop function: give the block back once
     clearInterval(this.timer)
     this.timer = 0
     if (this.base >= 0) freeBlocks.push(this.base)
@@ -420,7 +421,7 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
       for (const ch of new Set(mine.map(n => n.ch))) route(ch, strips[ch].input)
     } catch (e) {
       console.warn('A library instrument is not available for the export, using the built-in sound.', e)
-      for (const n of mine) tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
+      for (const n of mine) n.kind === 'drums' ? drum(c, strips[n.ch].input, n.pitch, n.t, n.vel / 127) : tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
     }
   }
   return c.startRendering()
@@ -439,3 +440,7 @@ export function wav(buf: AudioBuffer, normalize: boolean): Blob {
   for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) v.setInt16(44 + i * 4 + k * 2, Math.max(-1, Math.min(1, ch[k][i] * gain)) * 32767, true)
   return new Blob([v], { type: 'audio/wav' })
 }
+
+// These modules hold the audio context and the loaded instruments. A hot update would leave the page with two copies
+// of that state (seen: a silent instrument until the next reload), so a change here reloads the page in development.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())

@@ -26,7 +26,7 @@ publish its own source. Licences were read from GitHub on 2026-11-18.
 
 | Track kind | develop | spike branches | Source | Polyphony |
 |---|---|---|---|---|
-| Drums | built-in | built-in | none | n/a |
+| Drums | built-in (noise and sine) | 808/909 kit: 909 kick, 808 snare, clap, closed and open hat | `src/daw/sampler.ts` | full; the closed hat cuts the open hat |
 | Bass | built-in (saw + low-pass) | Tone.js `MonoSynth` voices | `src/daw/tonejs.ts` | 6 notes |
 | Keys | built-in (triangle + sine) | General MIDI program 0, Grand Piano | `src/daw/sampler.ts` | full |
 
@@ -86,14 +86,17 @@ the export (tested by blocking the files).
   fails and the built-in sound stays. The library versions are pinned exactly in `package.json` for this reason.
 - The library's reverb, chorus and MIDI file player are not used.
 - MIDI channel 10 is a drum kit by default. It is switched to a normal channel after load.
-- `PROGRAM` maps a track kind to a General MIDI program. `TRIM` (3) is the gain of a sampled channel.
+- `PROGRAM` maps a track kind to a program in our file. `TRIM` is the gain of a sampled channel per kind (3 for both).
 - **Export:** the library renders offline only from a MIDI sequence that it receives before the render starts.
   `offlineSampler` builds that sequence from the collected notes (480 ticks per quarter note, the set's tempo,
   `skipToFirstNoteOn: false`). The built sequence is written to bytes and read back, because the builder object
   cannot be posted to the worklet.
-- **SoundFont:** `src/daw/clipdrill.sf2`, 2.2 MB, one preset. It is imported, so the build gives it a hashed name under
+- **SoundFont:** `src/daw/clipdrill.sf2`, 2.3 MB, two presets: program 0 is the Grand Piano, program 1 the drum kit.
+  The kit is stored as a normal preset, not as a General MIDI drum kit, so any channel plays it after a program change
+  and several drum tracks need no drum-channel setup. Only the zones of the five drum notes are kept (0.1 MB).
+  A drum note is held 0.6 s so its sample rings out. It is imported, so the build gives it a hashed name under
   `/assets/`, served with `immutable` caching (tested). `node scripts/sf.ts <GeneralUser-GS.sf2>` cuts it from
-  GeneralUser GS 2.0.3 (32 MB). To add an instrument, add its program number to `KEEP` in that script and to `PROGRAM`.
+  GeneralUser GS 2.0.3 (32 MB). To add an instrument, add an entry to `KEEP` in that script and its program to `PROGRAM`.
 - **CSP:** `script-src` gained `'wasm-unsafe-eval'`. The library compiles a WebAssembly Vorbis decoder when it loads
   and throws without it. The value allows WebAssembly, not JavaScript `eval`.
 
@@ -115,13 +118,16 @@ Package `tone` 15.1.22, MIT. Only instrument classes are used. Four rules, each 
   picks the voice: a free one, else a new one, else the one that ends first. It does not use `PolySynth` (section 7,
   finding 1). The same code picks voices live and in the export.
 - `PATCH` maps a track kind to a patch. A patch is the plain options object of the voice (`Patch` type), so it is
-  data, not code. `LEVEL_DB` (-6) is the voice level.
+  data, not code. `LEVEL_DB` (-4) is the voice level. The bass patch is a plucked saw: the filter opens to about 2 kHz on
+  each note and settles near 500 Hz, so the note also carries on small speakers. A first, darker patch had 50 to 70% of
+  the built-in bass's level above 200 Hz, and the owner reported the bass as silent in the Studio (2026-11-18); the
+  silence itself was not reproduced (finding 10).
 - **Export:** a Tone.js `OfflineContext` wraps the engine's `OfflineAudioContext`. All notes are scheduled before the
   render. The engine renders as before.
 
 ## 6. Measured results
 
-`scripts/e2e/sounds.mjs`: one note at step 4 at 120 BPM (0.5 s), 21 checks. All pass in headless Chromium 143,
+`scripts/e2e/sounds.mjs`: one note at step 4 at 120 BPM (0.5 s), 30 checks over drums, keys and bass. All pass in headless Chromium 143,
 Firefox 159 and WebKit 27.2 (Playwright builds, on macOS).
 
 | Check (Chromium) | Keys, SpessaSynth | Bass, Tone.js |
@@ -145,7 +151,7 @@ Cost, production build:
 | Tone.js chunks | 215 kB, 55 kB gzip | when a simulator appears |
 | SpessaSynth library | 847 kB, 264 kB gzip | when a simulator appears |
 | SpessaSynth worklet | 816 kB | when a simulator appears |
-| Piano SoundFont | 2.2 MB | when a simulator appears |
+| SoundFont (piano and drum kit) | 2.3 MB | when a simulator appears |
 
 Other suites on this branch, all passing: lesson replay (39 lessons, 144 steps), `play.mjs` (19), `play2.mjs` (8),
 `play3.mjs` (12), `studio.mjs` (13), the classroom suite on the emulators, and the hosting suite under the real CSP
@@ -175,6 +181,15 @@ SoundFont is served `immutable`, and the landing page requests neither library n
    Tone.js, its three dependencies, SpessaSynth and the SoundFont. It does not list React, Firebase or the fonts;
    those were shipped without a notices file before this work.
 9. **Voice-over and translations** are not affected: no text changed.
+10. **A silent bass, reported by the owner in the Studio on his dev server, was not reproduced.** Through the real
+    Studio UI the bass track's meter moves in headless Chromium (also on his running server), full Chrome, Firefox
+    and WebKit. Two causes were found and fixed without proof that either was his: the first bass patch was dark and
+    quiet (section 5), and a hot update of the audio modules left a page with two copies of their state, which gave a
+    silent instrument in the tests. `audio.ts`, `sampler.ts` and `tonejs.ts` now reload the page on a hot update.
+    Production has no hot updates.
+11. **An audition gave its channel block back twice** (its timer and its stop function both disposed the engine), so
+    two later engines could share a block. `dispose()` now runs once.
+12. **The drum machine on the landing page keeps the built-in drums**, because that page loads no library.
 
 ## 8. Proposal: synth device (next step, not built)
 
@@ -218,7 +233,7 @@ uses decision 4 in section 1. Lessons that teach it must say so.
 ## 10. Before this goes to `develop`
 
 Done on 2026-11-18: libraries load only where a simulator is (not on the landing page); no change of sound
-mid-song; polyphonic bass; safe channel blocks; hashed, immutable SoundFont file; exact library versions; a check
+mid-song; polyphonic bass; sampled drums; a brighter bass; safe channel blocks; hashed, immutable SoundFont file; exact library versions; a check
 of the library's internal outputs at load; licence notices; Firefox and WebKit runs; a test with the libraries blocked.
 
 Open, and none of it can be done without the owner:

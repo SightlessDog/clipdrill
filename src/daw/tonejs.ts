@@ -13,15 +13,17 @@ export type Patch = RecursivePartial<MonoSynthOptions>
 
 /** Patch per track kind. A kind that is not listed keeps its built-in sound. */
 export const PATCH: Partial<Record<Kind, Patch>> = {
+  // A plucked saw bass. The filter opens to about 2 kHz on each note and settles near 500 Hz, so the note also
+  // carries on small speakers, which play nothing below about 150 Hz.
   bass: {
     oscillator: { type: 'sawtooth' },
-    envelope: { attack: 0.005, decay: 0.25, sustain: 0.7, release: 0.08 },
-    filter: { type: 'lowpass', rolloff: -24, Q: 3 },
-    filterEnvelope: { attack: 0.002, decay: 0.18, sustain: 0.15, release: 0.1, baseFrequency: 180, octaves: 3.3 },
+    envelope: { attack: 0.004, decay: 0.3, sustain: 0.75, release: 0.08 },
+    filter: { type: 'lowpass', rolloff: -24, Q: 4 },
+    filterEnvelope: { attack: 0.002, decay: 0.2, sustain: 0.32, release: 0.1, baseFrequency: 260, octaves: 3 },
   },
 }
-/** Level of a Tone.js voice in dB. -6 gives one bass note the peak of the built-in bass (measured in scripts/e2e/sounds.mjs); nobody has tuned it by ear. */
-export const LEVEL_DB = -6
+/** Level of a Tone.js voice in dB. -4 gives a bass note the level (rms) of the built-in bass, with more of it above 200 Hz (measured 2026-11-18); nobody has tuned it by ear. */
+export const LEVEL_DB = -4
 /** Notes one track can sound at the same time. One more note takes the voice that ends first. */
 const VOICES = 6
 
@@ -101,3 +103,7 @@ export async function offlineTone(c: OfflineAudioContext, notes: SampledNote[]):
     return un
   }
 }
+
+// These modules hold the audio context and the loaded instruments. A hot update would leave the page with two copies
+// of that state (seen: a silent instrument until the next reload), so a change here reloads the page in development.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())
