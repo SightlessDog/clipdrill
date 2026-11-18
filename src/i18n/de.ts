@@ -89,6 +89,8 @@ const strings: Record<string, string> = {
   'Reset lesson': 'Lektion zurücksetzen',
   'Show me where': 'Zeig mir, wo',
   'Voice-over': 'Sprecherstimme',
+  'Reward sounds': 'Erfolgstöne',
+  'A short chime when you collect XP': 'Ein kurzer Klang, wenn du XP sammelst',
   'Play the explanation again': 'Erklärung noch mal abspielen',
   'Now do it in Live': 'Jetzt in Live',
   'Mouse or keyboard both work.': 'Maus und Tastatur funktionieren beide.',

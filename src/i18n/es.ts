@@ -37,6 +37,8 @@ export const es: Pack = {
     "Reset lesson": "Reiniciar lección",
     "Show me where": "Muéstrame dónde",
     "Voice-over": "Voz en off",
+    "Reward sounds": "Sonidos de recompensa",
+    "A short chime when you collect XP": "Un sonido breve cuando consigues XP",
     "Play the explanation again": "Volver a escuchar la explicación",
     "Now do it in Live": "Ahora hazlo en Live",
     "Mouse or keyboard both work.": "Puedes usar clics o el teclado.",

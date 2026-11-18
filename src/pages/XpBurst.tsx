@@ -32,10 +32,17 @@ export function XpBurst() {
   const [at, setAt] = useState<{ x: number; y: number; dx: number; dy: number; land: boolean } | null>(null)
   useLayoutEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const from = anchor.current?.parentElement?.getBoundingClientRect()
-    if (!from) return
+    const el = anchor.current?.parentElement
+    if (!el) return
+    // The element's own box is wrong while the box around it is still popping in (scaled about its centre): that
+    // put the sparkles 20 px beside the XP amount. The centre of the popping box does not move, and the place of
+    // the element inside it comes from the layout, which a scale does not change.
+    const host = el.offsetParent instanceof HTMLElement ? el.offsetParent : null
+    const box = (host ?? el).getBoundingClientRect()
+    const inside = (size: 'Width' | 'Height', start: 'Left' | 'Top') => (host ? host[`client${start}`] + el[`offset${start}`] + el[`offset${size}`] / 2 - host[`offset${size}`] / 2 : 0)
+    const x = box.left + box.width / 2 + inside('Width', 'Left'), y = box.top + box.height / 2 + inside('Height', 'Top')
     const to = document.querySelector('.xp-chip .xp-n')?.getBoundingClientRect()
-    const x = from.left + from.width / 2, y = from.top + from.height / 2, land = !!to && to.width > 0
+    const land = !!to && to.width > 0
     setAt({ x, y, dx: land ? to!.left + to!.width / 2 - x : 0, dy: land ? to!.top + to!.height / 2 - y : 0, land })
   }, [])
   return (

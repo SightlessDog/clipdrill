@@ -354,6 +354,7 @@ kbd {
 /* Pinned to the top-right corner of the new task card, so it is seen where the eyes go and shifts no layout. */
 .flash { position: absolute; top: -12px; right: 10px; z-index: 2; font: 700 14px/1 var(--mono); background: var(--led); color: var(--ink); border: 2px solid var(--ink); padding: 10px 14px; border-radius: 8px; animation: pop .35s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } }
+.flash-xp { display: inline-block; } /* the sparkles are centred on the XP amount, not on the whole flash */
 .complete { border: 2px solid var(--ink); border-radius: 12px; padding: 20px; background: #fffdf8; box-shadow: 5px 5px 0 var(--led); animation: pop .4s cubic-bezier(.3, 1.6, .5, 1); }
 .complete-big { font: 800 30px/1 var(--display); }
 .complete p { color: var(--ink-2); margin: 8px 0 16px; }
