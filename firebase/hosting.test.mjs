@@ -47,7 +47,7 @@ await test('hashed assets are immutable; the voice manifest is revalidated', asy
 async function open(hash, { emulators = true } = {}) {
   const page = await browser.newPage()
   const problems = [], sockets = []
-  page.on('console', (m) => { if (m.text().includes('Content Security Policy')) problems.push(`console: ${m.text()}`) })
+  page.on('console', (m) => { if (/Content Security Policy|Sampled instruments are not available/.test(m.text())) problems.push(`console: ${m.text()}`) })
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
   page.on('websocket', (ws) => sockets.push(ws.url()))
   await page.exposeFunction('__csp', (v) => problems.push(`violation: ${v}`))
@@ -79,6 +79,19 @@ for (const hash of ['', '#/teach', '#/join']) {
     } finally { await page.close() }
   })
 }
+
+// ---- the sampled instrument: its worklet script and its SoundFont load under the real CSP
+await test('/#/studio loads the sampler worklet and the SoundFont without CSP violation', async () => {
+  const { page, problems } = await open('#/studio', { emulators: false })
+  try {
+    // A failed worklet script or SoundFont ends in the console warning that `open` collects (Playwright does not report the worklet's own fetch).
+    const sf = page.waitForResponse((r) => r.url().endsWith('/sf/clipdrill.sf2'), { timeout: 10_000 })
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.equal((await sf).status(), 200)
+    await page.waitForTimeout(1500)
+    assert.deepEqual(problems, [])
+  } finally { await page.close() }
+})
 
 // ---- the reCAPTCHA paths App Check needs are allowed, and nothing next to them
 await test('CSP allows the reCAPTCHA Enterprise script and frame paths, and refuses others', async () => {

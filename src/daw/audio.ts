@@ -1,5 +1,6 @@
-// Web Audio engine. Synthesizes every sound, so no samples ship with the app.
+// Web Audio engine. It synthesizes its sounds; a sampled instrument (sampler.ts) takes over a track kind once it has loaded.
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, volumeAt, type DawState, type Device, type Kind } from './model.ts'
+import { loadSampler, offlineSampler, sampled, sampler, type SampledNote } from './sampler.ts'
 
 let ctx: AudioContext | null = null
 export const audio = () => (ctx ??= new AudioContext())
@@ -168,7 +169,7 @@ function limiter(c: BaseAudioContext) {
   return k
 }
 
-interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[] }
+interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[]; unroute?: () => void }
 type Channel = Pick<Strip, 'input' | 'vol' | 'devices'>
 
 /** Volume and device settings of one track at song step `step`. While the song runs, automated controls take their envelope's value. */
@@ -180,8 +181,12 @@ function levels(s: DawState, i: number, st: Channel, step: number, when: number,
   st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
 }
 
-/** Start every note of one 16th step at context time `t`. */
-function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, t: number, stepDur: number) {
+/** Plays one note of track `i` on a sampled instrument. */
+type Sample = (i: number, kind: Kind, pitch: number, vel: number, t: number, dur: number) => void
+const midiVel = (v: number) => Math.max(1, Math.min(127, Math.round(v)))
+
+/** Start every note of one 16th step at context time `t`. With `sample`, track kinds that have a sampled instrument go there. */
+function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, t: number, stepDur: number, sample?: Sample) {
   s.tracks.forEach((tr, i) => {
     const slot = s.playingSlot[i], st = strips[i]
     if (!st) return
@@ -197,6 +202,7 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
       if (n.step !== pos) continue
       const amp = n.vel / 127
       if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
+      else if (sample && sampled(tr.kind)) sample(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur)
       else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
       loud = Math.max(loud, amp * (tr.kind !== 'drums' ? 0.4 : n.pitch === KICK ? 1 : n.pitch === HAT || n.pitch === OPEN_HAT ? 0.15 : 0.5))
     }
@@ -206,8 +212,14 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
   })
 }
 
+// ponytail: the sampler has 16 channels and a set has up to 8 tracks, so the simulator's engine takes channels 0-7 and
+// every other engine (a "hear the target" audition) takes 8-15. Two auditions at once would share channels; give each
+// engine its own block if that ever happens.
+let engines = 0
+
 export class Engine {
   private strips: Strip[] = []
+  private base = engines++ ? 8 : 0
   private master: GainNode
   private timer = 0
   private nextTime = 0
@@ -223,6 +235,13 @@ export class Engine {
     this.master.gain.value = 0.8
     this.master.connect(limiter(c)).connect(bus())
     this.timer = window.setInterval(() => this.tick(), 25)
+    void loadSampler(c).then(() => this.route())
+  }
+
+  /** Connect the sampler's channel of every track to the track's input, once the sampler has loaded. */
+  private route() {
+    const sf = sampler()
+    if (sf && this.timer) this.strips.forEach((st, i) => { st.unroute ??= sf.route(this.base + i, st.input) })
   }
 
   /** Current 16th-step position for playhead drawing, or -1 when stopped. */
@@ -248,13 +267,14 @@ export class Engine {
         let node: AudioNode = input
         for (const d of devices) { node.connect(d.in); node = d.out }
         node.connect(vol)
-        st = this.strips[i] = { input, vol, pan, meter, shape, devices }
+        st = this.strips[i] = { input, vol, pan, meter, shape, devices, unroute: st?.unroute }
       }
       levels(s, i, st, this.step, c.currentTime, s.playing)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
     })
     // Channels of deleted tracks stay silent until a new track takes their place.
     this.strips.slice(s.tracks.length).forEach(st => st.vol.gain.setTargetAtTime(0, c.currentTime, 0.01))
+    this.route()
     if (s.playing) c.resume()
   }
 
@@ -288,7 +308,8 @@ export class Engine {
       o.frequency.value = step % STEPS_PER_BAR === 0 ? 1760 : 1320
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.05)
     }
-    playStep(c, s, this.strips, step, t, stepDur)
+    const sf = sampler()
+    playStep(c, s, this.strips, step, t, stepDur, sf ? (i, ...note) => sf.note(this.base + i, ...note) : undefined)
   }
 
   private buf = new Float32Array(512)
@@ -308,12 +329,17 @@ export class Engine {
     c.resume()
     const st = this.strips[t]
     if (!st) return
+    const sf = sampler()
     if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
+    else if (sf && sampled(kind)) sf.note(this.base + t, kind, pitch, 100, c.currentTime + 0.01, 0.2)
     else tone(c, st.input, kind, pitch, c.currentTime + 0.01, 0.2, 0.8)
   }
 
   dispose() {
     clearInterval(this.timer)
+    this.timer = 0
+    engines--
+    this.strips.forEach(st => st.unroute?.())
     this.master.disconnect()
   }
 }
@@ -349,7 +375,17 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
     levels(s, i, st, 0, 0, true)
     return st
   })
-  for (let step = 0; step < steps; step++) playStep(c, s, strips, step, step * stepDur, stepDur)
+  const notes: SampledNote[] = []
+  for (let step = 0; step < steps; step++) playStep(c, s, strips, step, step * stepDur, stepDur, (ch, kind, pitch, vel, t, dur) => notes.push({ ch, kind, pitch, vel, t, dur }))
+  if (notes.length) {
+    try {
+      const route = await offlineSampler(c, notes, s.tempo)
+      for (const ch of new Set(notes.map(n => n.ch))) route(ch, strips[ch].input)
+    } catch (e) {
+      console.warn('Sampled instruments are not available for the export, using the built-in sounds.', e)
+      for (const n of notes) tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
+    }
+  }
   return c.startRendering()
 }
 

@@ -1,0 +1,95 @@
+// Sampled instruments. SpessaSynth (Apache-2.0) plays a SoundFont in an AudioWorklet; each MIDI channel comes out
+// dry on its own output, so a track's sound still runs through the simulator's own devices, fader and export.
+// The library and the SoundFont load on first use and are never part of the main bundle.
+// SPIKE: one instrument (Keys = piano). `?synth=old` in the address switches it off, to compare by ear.
+import type { WorkletSynthesizer } from 'spessasynth_lib'
+import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url'
+import type { Kind } from './model.ts'
+
+/** General MIDI program per track kind (bank 0). A kind that is not listed keeps its synthesized sound. */
+export const PROGRAM: Partial<Record<Kind, number>> = { keys: 0 }
+/** Level of a sampled track against the synthesized ones. 3 gives one piano note the peak of one synthesized note (measured in scripts/e2e/sampler.mjs); nobody has tuned it by ear. */
+export const TRIM = 3
+
+export const sampled = (kind: Kind) => PROGRAM[kind] !== undefined && new URLSearchParams(location.search).get('synth') !== 'old'
+
+export interface Sampler {
+  /** Send the dry sound of MIDI channel `ch` into `to`. Returns the function that takes it out again. */
+  route(ch: number, to: AudioNode): () => void
+  note(ch: number, kind: Kind, pitch: number, vel: number, t: number, dur: number): void
+}
+
+/** One note for an offline render, in seconds from the start. */
+export interface SampledNote { ch: number; kind: Kind; pitch: number; vel: number; t: number; dur: number }
+
+let bank: Promise<ArrayBuffer> | null = null
+const soundBank = () => (bank ??= fetch(`${import.meta.env.BASE_URL}sf/clipdrill.sf2`).then(r => {
+  if (!r.ok) throw new Error(`SoundFont: HTTP ${r.status}`)
+  return r.arrayBuffer()
+}))
+
+// The per-channel outputs are not in the library's public types: output 0 is the mix with its own effects,
+// outputs 2..17 are the 16 channels without them (see `getMergedOutput` in spessasynth_lib).
+const worklet = (s: WorkletSynthesizer) => (s as unknown as { worklet: AudioWorkletNode }).worklet
+
+function router(c: BaseAudioContext, synth: WorkletSynthesizer) {
+  return (ch: number, to: AudioNode) => {
+    const g = c.createGain()
+    g.gain.value = TRIM
+    worklet(synth).connect(g, ch + 2)
+    g.connect(to)
+    return () => { worklet(synth).disconnect(g, ch + 2); g.disconnect() }
+  }
+}
+
+let live: Sampler | null = null
+let loading: Promise<Sampler | null> | null = null
+/** The sampler of the live audio context, once it has loaded. */
+export const sampler = () => live
+
+/** Load the library and the SoundFont once. Resolves to null when either fails: the engine then keeps its synthesized sound. */
+export function loadSampler(c: AudioContext): Promise<Sampler | null> {
+  return (loading ??= (async () => {
+    try {
+      const [{ WorkletSynthesizer }, sf] = await Promise.all([import('spessasynth_lib'), soundBank(), c.audioWorklet.addModule(processorUrl)])
+      const synth = new WorkletSynthesizer(c)
+      await synth.soundBankManager.addSoundBank(sf.slice(0), 'main')
+      await synth.isReady
+      synth.midiChannels[9].setDrums(false) // General MIDI makes channel 10 a drum kit; here every channel is a track
+      const set = new Map<number, Kind>()
+      live = {
+        route: router(c, synth),
+        note(ch, kind, pitch, vel, t, dur) {
+          if (set.get(ch) !== kind) { synth.programChange(ch, PROGRAM[kind]!, { time: t }); set.set(ch, kind) }
+          synth.noteOn(ch, pitch, vel, { time: t })
+          synth.noteOff(ch, pitch, { time: t + dur })
+        },
+      }
+    } catch (e) {
+      console.warn('Sampled instruments are not available, using the built-in sounds.', e)
+    }
+    return live
+  })())
+}
+
+const TICKS = 480 // per quarter note
+
+/**
+ * Sampled notes inside an offline render. The library renders offline only from a MIDI sequence that it gets
+ * before the render starts (Chromium drops later messages to an offline worklet), so the notes arrive as one list.
+ */
+export async function offlineSampler(c: OfflineAudioContext, notes: SampledNote[], tempo: number): Promise<Sampler['route']> {
+  const [{ WorkletSynthesizer }, { MIDIBuilder, BasicMIDI }, sf] = await Promise.all([import('spessasynth_lib'), import('spessasynth_core'), soundBank(), c.audioWorklet.addModule(processorUrl)])
+  const ticks = (seconds: number) => Math.round((seconds * tempo * TICKS) / 60)
+  const midi = new MIDIBuilder({ timeDivision: TICKS, initialTempo: tempo })
+  const events = notes.flatMap(n => [{ at: ticks(n.t), on: true, n }, { at: Math.max(ticks(n.t) + 1, ticks(n.t + n.dur)), on: false, n }])
+    .sort((a, b) => a.at - b.at || Number(a.on) - Number(b.on))
+  for (const [ch, kind] of new Map(notes.map(n => [n.ch, n.kind]))) midi.programChange(0, 0, ch, PROGRAM[kind]!)
+  for (const { at, on, n } of events) on ? midi.noteOn(at, 0, n.ch, n.pitch, n.vel) : midi.noteOff(at, 0, n.ch, n.pitch)
+  midi.flush()
+  // The builder holds a TextEncoder, which cannot be posted to the worklet: write the file and read it back as plain data.
+  const midiSequence = BasicMIDI.fromArrayBuffer(midi.writeMIDI())
+  const synth = new WorkletSynthesizer(c)
+  await synth.startOfflineRender({ midiSequence, loopCount: 0, soundBankList: [{ bankOffset: 0, soundBankBuffer: sf.slice(0) }], sequencerOptions: { skipToFirstNoteOn: false } })
+  return router(c, synth)
+}
