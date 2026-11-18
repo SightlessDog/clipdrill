@@ -25,7 +25,7 @@ The promise on the site: "Tutorials make you watch. Clipdrill makes you do."
 
 | Part | What the learner or teacher gets |
 |---|---|
-| Course | 39 lessons, 144 checked drills, 9 modules: first sounds, clips, beats, bass and harmony, music basics, mixing, effects, arrangement, capstone. Each drill names one action, shows where it is, says why it matters in music, and checks the result |
+| Course | 41 lessons, 162 checked drills, 9 modules: first sounds, clips, beats, bass and harmony, music basics, mixing, effects, arrangement, capstone. Each drill names one action, shows where it is, says why it matters in music, and checks the result |
 | Simulator | A browser DAW that works like Live: Session View, MIDI editing, mixer, audio effects, sidechain, Arrangement View, automation, up to 8 tracks, export to WAV |
 | Ear and theory | Hear a target and rebuild it; A/B listening questions; music basics inside the tool |
 | Studio | The simulator with no lesson around it. One set is saved in the browser |

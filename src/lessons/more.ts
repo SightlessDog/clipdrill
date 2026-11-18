@@ -1,9 +1,9 @@
 // Lessons added after the first course: skills every Live course teaches that the first version left out.
 // The course order is set in PLAN (src/lessons.ts).
 import type { Action, ArrClip, Clip, DawState } from '../daw/model.ts'
-import { HAT } from '../daw/model.ts'
+import { HAT, reduce } from '../daw/model.ts'
 import { review, type Rule } from '../coach.ts'
-import { BASS, BASS_B, BEAT, BEAT_B, KEYS, clip, device, inClip, n, onTrack, rig, used, work, type Lesson, type Move } from './kit.ts'
+import { BASS, BASS_B, BEAT, BEAT_B, KEYS, answered, clip, device, inClip, n, onTrack, rig, used, work, type Lesson, type Move } from './kit.ts'
 
 type A = Action & { via?: 'kbd' | 'mouse' }
 const k = (a: Action): A => ({ ...a, via: 'kbd' })
@@ -44,6 +44,22 @@ const songEnd = (s: DawState) => Math.max(0, ...s.arr.flat().map(c => c.start + 
 const MIX: Rule[] = ['duck', 'lowcut', 'hats', 'hot', 'reverb', 'solo'], SHAPE: Rule[] = ['loop', 'short', 'start', 'same']
 const open = (s: DawState, rules: Rule[]) => review(s).find(f => rules.includes(f.id))
 const status = (s: DawState, rules: Rule[]) => open(s, rules)?.title ?? 'All checks pass'
+
+// ---- the Arrangement Loop ----
+const B = 16
+// ---- device order: the same two devices with the same settings, in the order given ----
+const CHAIN = { Saturator: { drive: 18, output: -8 }, Reverb: { decay: 2.5, mix: 0.35 } }
+const chained = (...order: (keyof typeof CHAIN)[]) => () => {
+  let s = rig([[0, 0, BEAT]], { tempo: 124 })()
+  for (const type of order) {
+    s = reduce(s, { type: 'addDevice', t: 0, device: type })
+    const id = s.tracks[0].devices[s.tracks[0].devices.length - 1].id
+    for (const [key, value] of Object.entries(CHAIN[type])) s = reduce(s, { type: 'param', t: 0, id, key, value })
+  }
+  return s
+}
+const place = (s: DawState, type: string) => s.tracks[0].devices.findIndex(d => d.type === type)
+const idOf = (s: DawState, type: string) => device(s, 0, type)!.id
 
 const STABS = clip('Chords', [...[60, 63, 67].map(p => n(p, 0, 2)), ...[65, 68, 72].map(p => n(p, 8, 2))])
 
@@ -274,6 +290,68 @@ export const MORE: Lesson[] = [
     ],
   },
   {
+    id: 'arr-loop', title: 'Loop a section', blurb: 'Repeat one part of the song while you work on it.',
+    inLive: ['In Arrangement View, click the Arrangement Loop toggle in the Control Bar.', 'Drag the loop brace above the tracks over the section you work on. Drag its ends to change the length.', 'Select a clip and press Cmd+L (Ctrl+L on Windows): the loop brace jumps to the clip and the loop is on.'],
+    setup: rig(TWO_SCENES, { ...SONG, tempo: 124 }),
+    steps: [
+      { text: 'Switch on the Arrangement Loop. Its toggle is in the Control Bar, to the right of the Record button.', hint: 'It is the button with the arrow that runs in a circle.', check: s => s.loop, at: () => [['loop', 'Click']] },
+      {
+        why: 'You hear a detail only when the same bars come back again and again. The loop does the rewinding for you while you listen and change things.',
+        text: 'Click bar 1 in the ruler and listen. The song now repeats bars 1 to 4, the part under the loop brace.', hint: 'The loop brace is the bar above the bar numbers. The song jumps back when it reaches the end of the brace.',
+        check: s => s.loop && s.playing && s.insert === 0, at: () => [['arr-bar-1', 'Click']],
+      },
+      {
+        why: 'The brace decides which section you work on. Move it and the song follows without a stop.',
+        text: 'The second half of the song has other drums and another bassline. Drag the loop brace to the right until it starts at bar 5.', hint: 'Grab the brace in its middle. A click selects it, and then the arrow keys move it too.',
+        check: s => s.loopStart === 4 * B && s.loopLen === 4 * B, at: () => [['arr-loop', 'Drag to bar 5 →']],
+      },
+      { text: 'Make the loop shorter. Drag the right end of the brace to the left until the loop is 2 bars long.', hint: 'The pointer must be on the end of the brace, not in its middle.', check: s => s.loopLen === 2 * B, at: () => [['arr-loop-end', '← Drag this end']] },
+      {
+        why: 'A clip is often the section you want to hear. One shortcut sets the loop to the clip and switches the loop on.',
+        text: 'Loop the last two bars. Click the last Beat B clip (bars 7 to 8) to select it, then press [[Cmd+L]].', hint: 'Click the clip first, so that the keys go to the Arrangement. In Live this command is Loop Selection in the Edit menu.',
+        check: (s, log) => s.loop && s.loopStart === 6 * B && s.loopLen === 2 * B && used(log, 'loopSelection:kbd'), at: s => [[`arr-clip-0-${arrAt(s, 0, 6 * B)}`, 'Click, then ⌘L']],
+      },
+      { text: 'Switch the Arrangement Loop off again. The song plays on to its end.', hint: 'The toggle in the Control Bar. The brace stays where it is for the next time.', check: s => !s.loop, at: () => [['loop', 'Click']] },
+    ],
+  },
+  {
+    id: 'fx-order', title: 'The order of effects', blurb: 'The same devices in another order give another sound.',
+    inLive: ['Put Saturator and Reverb on one track.', 'Drag a device by its title bar and drop it on the other side of the device next to it. Listen to the change.', 'Click the title bar of a device and press Delete to remove it from the chain.'],
+    setup: rig([[0, 0, BEAT], [1, 0, BASS]], { sel: { t: 0, s: 0 }, tempo: 124 }),
+    steps: [
+      { text: 'Add Saturator to the Drums track.', hint: 'Browser, Audio Effects, Saturator. Double-click it with the Drums track selected, or drag it onto the track.', check: s => place(s, 'Saturator') >= 0, at: () => [['browser-Saturator', 'Double-click'], 'track-0'] },
+      {
+        why: 'A saturator pushes the sound into soft distortion. Drums get thicker, louder and a little dirty.',
+        text: 'Launch Scene 1, then raise the Drive to 12 dB or more.', hint: 'Drag the Drive knob up, or click it, type 12 and press Enter.',
+        check: s => (device(s, 0, 'Saturator')?.p.drive ?? 0) >= 12 && s.playing, at: s => (s.playing ? onTrack(s, 0, [['knob-0-drive', 'Drag up']]) : [['scene-0', 'Click']]),
+      },
+      {
+        why: 'The sound runs through the devices from left to right. Each device works on what the device before it sends out. Here the Reverb gets drums that are saturated already.',
+        text: 'Add Reverb to the Drums too, to the right of the Saturator.', hint: 'A double-click in the Browser puts a new device at the end of the chain.',
+        check: s => place(s, 'Saturator') >= 0 && place(s, 'Reverb') > place(s, 'Saturator'),
+        at: s => (place(s, 'Reverb') >= 0 ? onTrack(s, 0, [[`device-head-0-${place(s, 'Reverb')}`, 'Drag to the right of the Saturator →']]) : [['browser-Reverb', 'Double-click'], 'track-0']),
+      },
+      {
+        why: 'Now the Saturator works on the room too. It lifts the quiet reverb tail and makes it rough. No knob has moved, and the sound is another one.',
+        text: 'Change the order. Drag the Reverb by its title bar and drop it to the left of the Saturator.', hint: 'The title bar is the strip with the name of the device. A line shows where the device lands.',
+        check: s => place(s, 'Reverb') >= 0 && place(s, 'Reverb') < place(s, 'Saturator'), at: s => onTrack(s, 0, [[`device-head-0-${place(s, 'Reverb')}`, '← Drag by the title bar']]),
+      },
+      {
+        why: 'Before you add a device, ask where in the chain it belongs. As a start: shape the sound first, add space last.',
+        text: 'Play A and B. Both have the same Saturator and the same Reverb. In which one does the Reverb come first, so that the Saturator works on the room too?',
+        hint: 'Listen to the gaps between the drum hits. A Saturator after the Reverb makes the room loud and rough. A Saturator before the Reverb leaves the room soft and in the background.',
+        quiz: [chained('Saturator', 'Reverb'), chained('Reverb', 'Saturator')],
+        check: (_, log) => answered(log, 'b'),
+      },
+      {
+        why: 'A chain should hold only what the track needs. A device you do not miss when it is gone was not doing anything for the song.',
+        text: 'Remove the Reverb. Click its title bar to select the device, then press [[Delete]].', hint: 'The check wants the key. If the Reverb is gone already, add it again from the Browser and use Delete this time.',
+        check: (s, log) => place(s, 'Reverb') < 0 && place(s, 'Saturator') >= 0 && used(log, 'removeDevice:kbd'),
+        at: s => (place(s, 'Reverb') >= 0 ? onTrack(s, 0, [[`device-head-0-${place(s, 'Reverb')}`, 'Click, then Delete']]) : [['browser-Reverb', 'Double-click']]),
+      },
+    ],
+  },
+  {
     // The forums' cure for "stuck in the 8-bar loop": copy the loop over the whole song, then take parts out.
     id: 'subtract', title: 'Loop to song: subtract', blurb: 'Copy the loop over the whole song, then take parts out.',
     inLive: ['Record or copy your full loop over 32 bars or more in Arrangement View.', 'Delete parts in 8-bar blocks: an intro without drums, a breakdown without the beat.', 'Play the song from the start and listen to each new section arrive.'],
@@ -332,6 +410,15 @@ export const MORE: Lesson[] = [
 ]
 
 export const MORE_SOLUTIONS: Record<string, Move[][]> = {
+  'arr-loop': [
+    [{ type: 'loop' }], PLAY, [{ type: 'loopSet', start: 4 * B, len: 4 * B }], [{ type: 'loopSet', start: 4 * B, len: 2 * B }],
+    [s => ({ type: 'arrSelect', t: 0, i: arrAt(s, 0, 6 * B) }), k({ type: 'loopSelection' })], [{ type: 'loop' }],
+  ],
+  'fx-order': [
+    [{ type: 'addDevice', t: 0, device: 'Saturator' }], [{ type: 'scene', s: 0 }, param(0, 'drive', 14)], [{ type: 'addDevice', t: 0, device: 'Reverb' }],
+    [s => ({ type: 'moveDevice', t: 0, id: idOf(s, 'Reverb'), to: 0, via: 'mouse' })], [{ type: 'answer', value: 'b' }],
+    [s => k({ type: 'removeDevice', t: 0, id: idOf(s, 'Reverb') })],
+  ],
   subtract: [
     [{ type: 'arrSelect', t: 0, i: 0 }, k({ type: 'arrDelete' })],
     [{ type: 'arrSelect', t: 1, i: 0 }, k({ type: 'arrDelete' })],

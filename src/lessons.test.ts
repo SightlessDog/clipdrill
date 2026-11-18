@@ -132,6 +132,10 @@ for (const l of LESSONS) { const s = l.setup?.() ?? initialState(); l.steps.forE
   const views = LESSONS.find(l => l.id === 'views')!
   const s = reduce(initialState(), { type: 'toggleView' })
   assert.equal(views.steps[0].check(s, s.log), false)
+  // Undo by the button is not the shortcut the step teaches.
+  const draw = LESSONS.find(l => l.id === 'draw')!, undo = draw.steps.find(x => x.text.includes('[[Cmd+Z]]'))!
+  const beat = [0, 4, 8, 12].reduce((x, step) => reduce(x, { type: 'toggleNote', pitch: KICK, step }), draw.setup!())
+  assert.equal(undo.check(beat, ['toggleNote', 'undo']), false); assert.equal(undo.check(beat, ['toggleNote', 'undo:kbd']), true)
 }
 
 for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/lessons/intros.ts`)
