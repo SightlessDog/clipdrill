@@ -99,7 +99,26 @@ kbd {
 .xp-chip { display: flex; align-items: center; gap: 8px; text-decoration: none; font: 600 12px/1 var(--mono); background: var(--ink); color: var(--paper); padding: 7px 10px; border-radius: 6px; }
 .xp-lv { color: var(--amber); }
 .xp-bar { width: 48px; height: 6px; background: #3a3732; border-radius: 3px; overflow: hidden; }
-.xp-bar i { display: block; height: 100%; background: var(--led); }
+.xp-bar i { display: block; height: 100%; background: var(--led); transition: width .45s ease-out .55s; }
+.xp-n { display: inline-block; }
+.xp-n.bump { animation: xp-bump .45s cubic-bezier(.3, 1.8, .5, 1) .55s backwards; }
+@keyframes xp-bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); color: var(--led); } 100% { transform: scale(1); } }
+/* XP collected (XpBurst.tsx): sparkles, then dots that fly to the counter, then sparkles where they land. */
+.xp-burst { position: fixed; z-index: 60; width: 0; height: 0; pointer-events: none; }
+.xp-spark { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); margin: calc(var(--s) / -2); opacity: 0; fill: currentColor; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; animation: xp-spark .75s ease-out var(--d) forwards; }
+@keyframes xp-spark {
+  0% { opacity: 0; transform: translate(var(--ox), var(--oy)) scale(.2) rotate(0deg); }
+  15% { opacity: 1; }
+  55% { opacity: 1; transform: translate(calc(var(--ox) + var(--sx) * .85), calc(var(--oy) + var(--sy) * .85)) scale(1.15) rotate(calc(var(--r) * .6)); }
+  100% { opacity: 0; transform: translate(calc(var(--ox) + var(--sx)), calc(var(--oy) + var(--sy))) scale(.25) rotate(var(--r)); }
+}
+.xp-dot { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--led); border: 2px solid var(--ink); opacity: 0; animation: xp-fly .5s cubic-bezier(.5, 0, .8, .5) var(--d) forwards; }
+@keyframes xp-fly {
+  0% { opacity: 1; transform: translate(0, 0) scale(.4); }
+  25% { opacity: 1; transform: translate(var(--kx), var(--ky)) scale(1); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.5); }
+}
 .pro-badge { font: 700 11px/1 var(--mono); background: var(--signal); color: var(--on-signal); padding: 6px 8px; border-radius: 4px; letter-spacing: .1em; }
 
 /* ---------- Hero ---------- */
