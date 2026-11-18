@@ -26,6 +26,7 @@ import { LANGS } from './i18n/index.ts'
 import { useT } from './i18n/useT.ts'
 import { update } from './progress.ts'
 import { EMULATOR, useAccount, useClass, usePlan, useSession } from './classroom.ts'
+import { UiHost } from './ui.tsx'
 
 const useHash = () =>
   useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
@@ -177,6 +178,7 @@ function App() {
       <main className={isLesson ? 'main-lesson' : ''}><Crash key={path} text={t('Something went wrong. Your progress is saved.')} reload={t('Reload the page')}>{page}</Crash></main>
       {!isLesson && <Footer />}
       {EMULATOR && <div className="emulator-mark" role="note">EMULATOR</div>}
+      <UiHost />
     </>
   )
 }

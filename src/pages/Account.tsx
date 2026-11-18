@@ -44,7 +44,7 @@ export function Account() {
         {plan && plan !== 'lifetime' && <p>{t('Your subscription renews by itself until you cancel it. You cancel in two clicks, with effect at the end of the paid period.')}</p>}
         <div className="account-actions">
           {plan
-            ? <button className="btn btn-ink" disabled={busy} onClick={portal}>{plan === 'lifetime' ? t('Invoices and receipts') : t('Manage or cancel subscription')}</button>
+            ? <button className="btn btn-ink" aria-busy={busy} disabled={busy} onClick={portal}>{plan === 'lifetime' ? t('Invoices and receipts') : t('Manage or cancel subscription')}</button>
             : <a className="btn btn-signal" href="#/pricing">{t('See the plans')} →</a>}
           <button className="btn btn-ghost" onClick={() => signOutTeacher().catch(() => {})}>{t('Sign out')}</button>
         </div>

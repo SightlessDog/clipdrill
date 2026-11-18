@@ -69,7 +69,7 @@ export function Join({ code: given }: { code: string }) {
           <p>{t('When you leave the class, your data in the class and the random code are deleted. If your teacher removes you, your data is deleted too, and the class keeps the random code on a block list. A class with no activity for 180 days is deleted.')}</p>
         </div>
         {err && <p className="cls-err" role="alert">{err(t)}</p>}
-        <button className="btn btn-signal" disabled={busy || code.length !== 8 || !name.trim()}>{busy ? t('Joining…') : t('Join class')}</button>
+        <button className="btn btn-signal" aria-busy={busy} disabled={busy || code.length !== 8 || !name.trim()}>{busy ? t('Joining…') : t('Join class')}</button>
         <p className="cls-small">{t('Are you a teacher?')} <a href="#/teach">{t('Create a class')}</a></p>
       </form>
     </div>

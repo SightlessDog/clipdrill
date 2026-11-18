@@ -106,7 +106,7 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
     }
     return out
   }
-  const files = ['pages/Account.tsx', 'pages/Studio.tsx', 'pages/Teach.tsx', 'pages/Join.tsx', 'pages/Live.tsx', 'pages/LessonPage.tsx', 'pages/Landing.tsx', 'pages/Pricing.tsx', 'pages/Legal.tsx', 'main.tsx']
+  const files = ['pages/Account.tsx', 'pages/Studio.tsx', 'pages/Teach.tsx', 'pages/Join.tsx', 'pages/Live.tsx', 'pages/LessonPage.tsx', 'pages/Landing.tsx', 'pages/Pricing.tsx', 'pages/Legal.tsx', 'main.tsx', 'ui.tsx']
   const strings = new Set(files.flatMap(f => [...literalsInT(readFileSync(new URL(f, import.meta.url), 'utf8'))]))
   assert.ok(strings.has('Your teacher is watching this simulator') && strings.has('Take control'), 'page string scan finds nothing')
   for (const lang of ['es', 'de'] as const) {

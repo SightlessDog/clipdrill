@@ -5,7 +5,7 @@
 .cls-lede { font-size: 18px; color: var(--ink-2); margin: 12px 0 28px; }
 .cls-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .cls-small { font-size: 14px; color: var(--ink-2); margin: 0; }
-.cls-err { margin: 0; padding: 10px 12px; border-left: 4px solid var(--signal); background: #fff3ec; font-size: 14px; font-weight: 600; }
+.cls-err { margin: 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; box-shadow: 4px 4px 0 var(--alert); font-size: 14px; font-weight: 600; }
 .cls-actions .cls-err { flex-basis: 100%; }
 
 /* Cards and forms */
@@ -14,7 +14,7 @@
 .cls-form { display: grid; gap: 18px; align-content: start; }
 .cls-form .btn { justify-self: start; }
 .cls-field { display: grid; gap: 6px; font: 600 12px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .1em; }
-.cls-field input { font: 600 18px var(--body); letter-spacing: normal; text-transform: none; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; width: 100%; min-width: 0; }
+.cls-field input { font: 600 18px var(--body); letter-spacing: normal; text-transform: none; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; width: 100%; min-width: 0; }
 .cls-field input::placeholder { color: var(--ink-3); font-weight: 400; }
 .cls-field small { font: 400 13px/1.4 var(--body); text-transform: none; letter-spacing: normal; color: var(--ink-2); }
 .cls-field .cls-code-input { font: 700 32px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; padding: 14px 16px; max-width: 320px; }
@@ -98,8 +98,6 @@ tr.off .cls-name { color: var(--ink-2); }
 .cls-danger { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 64px; padding: 20px 22px; border: 2px dashed var(--signal); border-radius: var(--r); }
 .cls-danger h2 { font-size: 22px; }
 .cls-danger p { margin: 6px 0 0; color: var(--ink-2); font-size: 15px; max-width: 40em; }
-.cls-btn-danger { border-color: var(--signal); color: var(--signal); }
-.cls-btn-danger:hover { box-shadow: 0 4px 0 var(--signal); }
 
 /* Teacher strip (Landing, Pricing) */
 .cls-strip { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px 32px; padding: 22px 24px; border: 2px solid var(--ink); border-radius: var(--r); background: #fffdf8; }
