@@ -13,7 +13,7 @@ export function dropDevice(e: React.DragEvent, add: (t: DeviceType) => void) {
 }
 
 
-export function Session({ state, dispatch, pos, engine }: { state: DawState; dispatch: Dispatch; pos: number; engine: Engine | null }) {
+export function Session({ state, dispatch, pos, at, engine }: { state: DawState; dispatch: Dispatch; pos: number; at: number; engine: Engine | null }) {
   const [dropT, setDropT] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
   const room = state.tracks.length < MAX_TRACKS
@@ -39,7 +39,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
             <button className="stop-btn" data-t={`stoptrack-${t}`} aria-label={`Stop ${tr.name}`} title="Stop this track" onClick={() => dispatch({ type: 'stopTrack', t })} />
           </div>
           <div className="track-fill" />
-          <Mixer tr={tr} t={t} dispatch={dispatch} engine={engine} auto={!!state.auto[t].volume} db={state.playing && pos >= 0 ? volumeAt(state, t, state.insert + pos) : tr.volume} />
+          <Mixer tr={tr} t={t} dispatch={dispatch} engine={engine} auto={!!state.auto[t].volume} db={state.playing && at >= 0 ? volumeAt(state, t, at) : tr.volume} />
         </div>
       ))}
       {room && (

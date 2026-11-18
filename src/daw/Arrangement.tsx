@@ -14,22 +14,23 @@ export function BackToArr({ state, dispatch }: { state: DawState; dispatch: Disp
 }
 
 /** The song's length shown: at least 16 bars, always some empty bars after the last clip. */
-const barsShown = (s: DawState) => Math.max(16, Math.ceil((Math.max(0, ...s.arr.flat().map(c => c.start + c.len)) / STEPS_PER_BAR + 4) / 4) * 4)
+const barsShown = (s: DawState) => Math.max(16, Math.ceil((Math.max(s.loopStart + s.loopLen, ...s.arr.flat().map(c => c.start + c.len)) / STEPS_PER_BAR + 4) / 4) * 4)
 
 /**
  * Arrangement View: time runs left to right, tracks are stacked, track names sit on the right, as in Live.
  * ponytail: clips and the insert marker snap to bars, and clips stay on their track. No time selection, no automation.
  */
-export function Arrangement({ state, dispatch, pos }: { state: DawState; dispatch: Dispatch; pos: number }) {
+export function Arrangement({ state, dispatch, at }: { state: DawState; dispatch: Dispatch; at: number }) {
   const bars = barsShown(state), total = bars * STEPS_PER_BAR
   const pct = (steps: number) => `${(steps / total) * 100}%`
   const lanes = useRef<HTMLDivElement>(null)
   const stepAt = (clientX: number, el: HTMLElement) => { const r = el.getBoundingClientRect(); return ((clientX - r.left) / r.width) * total }
-  const head = state.playing && pos >= 0 ? state.insert + pos : -1
+  const head = state.playing ? at : -1
   return (
     <div className={`arrangement ${state.autoMode ? 'auto-on' : ''}`} style={{ '--bars': bars } as React.CSSProperties}>
       <div className="arr-scroll">
         <div className="arr-time" ref={lanes} style={{ minWidth: bars * 44 }}>
+          <LoopBrace state={state} dispatch={dispatch} left={pct(state.loopStart)} width={pct(state.loopLen)} stepsOf={dx => (dx / lanes.current!.getBoundingClientRect().width) * total} />
           {/* Scrub area: "Clicking anywhere in the scrub area launches playback from that point." */}
           <div className="arr-ruler" title="Click a bar to play from there">
             {Array.from({ length: bars }, (_, i) => (
@@ -76,6 +77,41 @@ export function Arrangement({ state, dispatch, pos }: { state: DawState; dispatc
         ))}
       </div>
       {!state.arr.flat().length && <p className="arr-note">The Arrangement is empty. Go to Session View (<kbd>Tab</kbd>), press the Arrangement Record button and launch scenes: they are written here.</p>}
+    </div>
+  )
+}
+
+/**
+ * The Arrangement's loop brace (manual, Arrangement View, "The Arrangement Loop"): "dragging from the left or right edge
+ * adjusts the loop start/end points, while dragging the brace bar horizontally moves the loop without changing its
+ * length", and a click selects it. It has its own row above the bar numbers, so a click on it never starts playback.
+ * ponytail: snaps to bars. No context menu (Live's has Set Song Start Time Here).
+ */
+function LoopBrace({ state, dispatch, left, width, stepsOf }: { state: DawState; dispatch: Dispatch; left: string; width: string; stepsOf: (dx: number) => number }) {
+  const drag = useRef<{ x: number; start: number; len: number; part: string } | null>(null)
+  const bar = (n: number) => n / STEPS_PER_BAR
+  return (
+    <div className="arr-loop-row">
+      <div className={`arr-loop ${state.loop ? 'on' : ''} ${state.braceSel ? 'sel' : ''}`} data-t="arr-loop" role="button" tabIndex={-1} style={{ left, width }}
+        aria-label={`Loop brace, from bar ${bar(state.loopStart) + 1}, ${bar(state.loopLen)} ${state.loopLen > STEPS_PER_BAR ? 'bars' : 'bar'} long, loop ${state.loop ? 'on' : 'off'}`}
+        title="Loop brace: click to select · drag to move · drag an end to change the length · with it selected, the arrow keys move it"
+        onPointerDown={e => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          drag.current = { x: e.clientX, start: state.loopStart, len: state.loopLen, part: (e.target as HTMLElement).dataset.part ?? '' }
+          dispatch({ type: 'loopSelect' })
+        }}
+        onPointerMove={e => {
+          const d = drag.current
+          if (!d) return
+          const by = Math.round(stepsOf(e.clientX - d.x) / STEPS_PER_BAR) * STEPS_PER_BAR, end = d.start + d.len
+          // The other end stays where it is; the brace keeps at least one bar.
+          const start = d.part === 'start' ? Math.max(0, Math.min(end - STEPS_PER_BAR, d.start + by)) : d.part === 'end' ? d.start : Math.max(0, d.start + by)
+          dispatch({ type: 'loopSet', start, len: d.part === 'start' ? end - start : d.part === 'end' ? Math.max(STEPS_PER_BAR, d.len + by) : d.len })
+        }}
+        onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
+        <i data-t="arr-loop-start" data-part="start" /><i data-t="arr-loop-end" data-part="end" />
+      </div>
     </div>
   )
 }

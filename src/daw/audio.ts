@@ -262,9 +262,9 @@ function limiter(c: BaseAudioContext) {
 interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[]; unroute: (undefined | (() => void))[] }
 type Channel = Pick<Strip, 'input' | 'vol' | 'devices'>
 
-/** Volume and device settings of one track at song step `step`. While the song runs, automated controls take their envelope's value. */
-function levels(s: DawState, i: number, st: Channel, step: number, when: number, running: boolean) {
-  const tr = s.tracks[i], at = s.insert + step
+/** Volume and device settings of one track at song position `at` (in steps). While the song runs, automated controls take their envelope's value. */
+function levels(s: DawState, i: number, st: Channel, at: number, when: number, running: boolean) {
+  const tr = s.tracks[i]
   const auto = running && Object.keys(s.auto[i]).length > 0
   tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j]?.update(auto ? deviceAt(s, i, d, at) : d, s.tempo, when))
   const audible = !tr.mute && (!s.tracks.some(t => t.solo) || tr.solo)
@@ -275,14 +275,17 @@ function levels(s: DawState, i: number, st: Channel, step: number, when: number,
 type Sample = (i: number, kind: Kind, pitch: number, vel: number, t: number, dur: number, patch: Patch | null) => boolean
 const midiVel = (v: number) => Math.max(1, Math.min(127, Math.round(v)))
 
-/** Start every note of one 16th step at context time `t`. `sample` gets each pitched note first. */
-function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, t: number, stepDur: number, sample?: Sample) {
+/**
+ * Start every note of one 16th step at context time `t`. `sample` gets each pitched note first.
+ * `step` counts the steps since playback started: Session clips loop on it. `at` is the song position: the Arrangement
+ * and automation read it. The two differ by the insert marker and by every jump of the Arrangement Loop.
+ */
+function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, at: number, t: number, stepDur: number, sample?: Sample) {
   s.tracks.forEach((tr, i) => {
     const slot = s.playingSlot[i], st = strips[i]
     if (!st) return
-    if (Object.keys(s.auto[i]).length) levels(s, i, st, step, t, true)
+    if (Object.keys(s.auto[i]).length) levels(s, i, st, at, t, true)
     // A track plays its Session clip, or, when the Session has not taken it over, the Arrangement at the song position.
-    const at = s.insert + step
     const arr = slot === null && !s.over[i] ? s.arr[i].find(e => at >= e.start && at < e.start + e.len) : undefined
     const clip = arr ? arr.clip : slot === null ? null : tr.clips[slot]
     if (!clip) return
@@ -313,7 +316,12 @@ export class Engine {
   private master: GainNode
   private timer = 0
   private nextTime = 0
-  private step = 0
+  private step = 0 // steps scheduled since playback started
+  private at = 0 // song position of the next step to schedule
+  private insert = 0 // the insert marker playback last started or jumped to
+  // Where the song position left the straight line `step + off`: at the start and at every jump. Steps are scheduled a
+  // little ahead of time, so the playhead reads the entry that holds for the step that sounds now.
+  private jumps = [{ step: 0, off: 0 }]
   private startTime = 0
   private wasPlaying = false
   private get: () => DawState
@@ -364,6 +372,38 @@ export class Engine {
     return Math.max(0, Math.floor((ctx.currentTime - this.startTime) / stepDur))
   }
 
+  /** Song position in steps of the step that sounds now, or -1 when stopped. With the Arrangement Loop on it stays inside the loop. */
+  song(): number {
+    const p = this.position()
+    if (p < 0) return -1
+    let off = this.jumps[0].off
+    for (const j of this.jumps) if (j.step <= p) off = j.off
+    return p + off
+  }
+
+  private jump(at: number) {
+    this.at = at
+    this.jumps.push({ step: this.step, off: at - this.step })
+    if (this.jumps.length > 8) this.jumps.shift()
+  }
+
+  /**
+   * Count `n` steps on. Manual, Arrangement View, "The Arrangement Loop": "To repeatedly play a section of the
+   * Arrangement, activate the Arrangement Loop". When the song position reaches the loop's end, the next step is the
+   * loop's start: the step after the last one of the loop is scheduled one step later on the same clock, so there is
+   * no gap and no step plays twice. Session clips count `step` and keep their own loop.
+   * The manual does not say what happens outside the brace. Here playback that is at or after the loop's end runs on
+   * (it started there, or the brace was moved behind it), which is what we know from Live.
+   * While Arrangement Record is on the loop is ignored: a recording is written along a song position that only moves
+   * forward, so a stretch never ends before it starts. (Live records every pass of the loop; that is not built.)
+   */
+  private advance(s: DawState, n: number) {
+    const before = this.at, end = s.loopStart + s.loopLen
+    this.step += n
+    this.at += n
+    if (s.loop && !s.rec && before < end && this.at >= end) this.jump(s.loopStart + ((this.at - end) % s.loopLen))
+  }
+
   /** Must be called whenever state changes (cheap when nothing structural changed). */
   sync(s: DawState) {
     const c = audio()
@@ -382,7 +422,7 @@ export class Engine {
         node.connect(vol)
         st = this.strips[i] = { input, vol, pan, meter, shape, devices, unroute: st?.unroute ?? [] }
       }
-      levels(s, i, st, this.step, c.currentTime, s.playing)
+      levels(s, i, st, this.at, c.currentTime, s.playing)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
     })
     // Channels of deleted tracks stay silent until a new track takes their place.
@@ -405,31 +445,35 @@ export class Engine {
     if (!this.wasPlaying) {
       this.wasPlaying = true
       this.step = 0
+      this.at = this.insert = s.insert
+      this.jumps = [{ step: 0, off: s.insert }]
       this.startTime = this.nextTime = c.currentTime + 0.06
     }
+    // The insert marker moved while the song runs (a click in the scrub area "launches playback from that point"): go on from there.
+    if (s.insert !== this.insert) this.jump(this.insert = s.insert)
     const stepDur = 60 / s.tempo / 4
     if (this.nextTime < c.currentTime) {
       const skip = Math.ceil((c.currentTime - this.nextTime) / stepDur)
-      this.step += skip
+      this.advance(s, skip)
       this.nextTime += skip * stepDur
     }
     while (this.nextTime < c.currentTime + 0.12) {
-      this.play(s, this.step, this.nextTime, stepDur)
-      this.step++
+      this.play(s, this.step, this.at, this.nextTime, stepDur)
+      this.advance(s, 1)
       this.nextTime += stepDur
     }
     // Keep position() consistent if tempo changes mid-play.
     this.startTime = this.nextTime - this.step * stepDur
   }
 
-  private play(s: DawState, step: number, t: number, stepDur: number) {
+  private play(s: DawState, step: number, at: number, t: number, stepDur: number) {
     const c = audio()
     if (s.metronome && step % 4 === 0) {
       const o = c.createOscillator(), g = env(c, t, 0.25, 0.03)
       o.frequency.value = step % STEPS_PER_BAR === 0 ? 1760 : 1320
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.05)
     }
-    playStep(c, s, this.strips, step, t, stepDur, this.sample)
+    playStep(c, s, this.strips, step, at, t, stepDur, this.sample)
   }
 
   private buf = new Float32Array(512)
@@ -479,6 +523,8 @@ export function audition(state: DawState, bars = 2): () => void {
 /**
  * Render the song to audio, faster than real time: what Live's Export Audio/Video does for the Main track
  * (manual, Managing Files and Sets: "The post-fader signal at the Main track's output").
+ * The Arrangement Loop is ignored: the song is rendered once from bar 1 over `bars` bars, the range the export dialog
+ * shows as Render Start and Render Length. (The manual names these two fields; it does not say that they follow the loop.)
  */
 export async function render(state: DawState, bars: number): Promise<AudioBuffer> {
   const s: DawState = { ...state, playing: true, insert: 0, metronome: false }
@@ -500,7 +546,7 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
   // Notes for library instruments are collected first: an offline instrument needs all of them before the render starts.
   const notes: SampledNote[] = []
   for (let step = 0; step < steps; step++) {
-    playStep(c, s, strips, step, step * stepDur, stepDur, (ch, kind, pitch, vel, t, dur, patch) => SOURCES.some(src => src.has(kind)) && notes.push({ ch, kind, pitch, vel, t, dur, patch }) > 0)
+    playStep(c, s, strips, step, step, step * stepDur, stepDur, (ch, kind, pitch, vel, t, dur, patch) => SOURCES.some(src => src.has(kind)) && notes.push({ ch, kind, pitch, vel, t, dur, patch }) > 0)
   }
   for (const src of SOURCES) {
     const mine = notes.filter(n => src.has(n.kind))

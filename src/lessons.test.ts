@@ -93,6 +93,37 @@ for (const lesson of LESSONS) {
   assert.equal(sanitize({ tracks: [{ devices: [{ id: 3, type: 'Reverb' }, { id: 3, type: 'Delay' }] }] })!.tracks[0].devices.length, 1)
 }
 
+// The Arrangement Loop: the switch, the brace on whole bars, Loop Selection, and sets from before the loop.
+{
+  const B = 16, s0 = initialState()
+  assert.deepEqual([s0.loop, s0.loopStart, s0.loopLen, s0.braceSel], [false, 0, 4 * B, false])
+  const brace = (x: DawState) => [x.loopStart / B, x.loopLen / B]
+  const on = reduce(s0, { type: 'loop' })
+  assert.equal(on.loop, true); assert.equal(reduce(on, { type: 'loop' }).loop, false)
+  let s = reduce(s0, { type: 'loopSet', start: 2 * B + 5, len: 3 * B - 7 })
+  assert.deepEqual(brace(s), [2, 3], 'the brace snaps to bars'); assert.equal(s.braceSel, true, 'a moved brace is selected')
+  assert.deepEqual(brace(reduce(s, { type: 'loopSet', start: -99, len: 0 })), [0, 1], 'not before bar 1, at least one bar')
+  assert.deepEqual(brace(reduce(s, { type: 'loopSet', start: 1e9, len: 1e9 })), [511, 1], 'not past the end of the song')
+  assert.deepEqual(brace(reduce(s, { type: 'loopSet', start: 500 * B, len: 100 * B })), [500, 12])
+  assert.equal(reduce(s, { type: 'loopSet', start: 2 * B, len: 3 * B }), s, 'the same brace changes nothing')
+  assert.equal(reduce(s, { type: 'loopSet', start: 4 * B, len: 3 * B }).log.length, s.log.length, 'one drag is one log entry')
+  assert.equal(reduce(s, { type: 'insert', step: B }).braceSel, false, 'the insert marker takes the selection')
+  assert.deepEqual(sanitize(s, s.log), s, 'sanitize changed a set with a loop')
+  // Loop Selection: the selected clip becomes the loop and the loop goes on; again switches it off; no clip: the switch.
+  s = reduce(reduce(reduce(s0, { type: 'createClip', t: 0, s: 0 }), { type: 'arrRecord', t: 0, slot: 0, start: 4 * B, len: 2 * B }), { type: 'arrSelect', t: 0, i: 0 })
+  const sel = reduce(s, { type: 'loopSelection' })
+  assert.deepEqual([sel.loop, ...brace(sel)], [true, 4, 2]); assert.equal(reduce(sel, { type: 'loopSelection' }).loop, false)
+  assert.deepEqual([reduce(s0, { type: 'loopSelection' }).loop, ...brace(reduce(s0, { type: 'loopSelection' }))], [true, 0, 4])
+  assert.equal(reduce(sel, { type: 'loopSelect' }).arrSel, null, 'the brace takes the selection from the clip')
+  // A set saved before the loop existed, and one with bad values.
+  const { loop: _a, loopStart: _b, loopLen: _c, braceSel: _d, ...old } = sel
+  const back = sanitize(JSON.parse(JSON.stringify(old)))!
+  assert.deepEqual([back.loop, back.loopStart, back.loopLen, back.braceSel], [false, 0, 4 * B, false], 'a set without the loop fields loads with the defaults')
+  const bad = sanitize({ tracks: [], loop: 'yes', loopStart: 37, loopLen: 'x' })!
+  assert.deepEqual([bad.loop, bad.loopStart, bad.loopLen], [false, 2 * B, 4 * B])
+  assert.doesNotThrow(() => reduceRemote(s0, { type: 'loopSet', start: 'a', len: null }))
+}
+
 // Every guide target function runs on the setup state without throwing.
 for (const l of LESSONS) { const s = l.setup?.() ?? initialState(); l.steps.forEach(st => st.at?.(s)) }
 

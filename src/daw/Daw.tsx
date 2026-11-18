@@ -23,22 +23,23 @@ export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(
 const MOD = isMac ? '⌘' : 'Ctrl'
 const ALT = isMac ? '⌥' : 'Alt'
 
-/** Engine bound to the latest state; also exposes the playhead step (re-renders only when the step changes). */
+/** Engine bound to the latest state; also exposes the playhead step and the song position `at` (re-renders only when a step changes). */
 export function useEngine(state: DawState) {
   const ref = useRef(state)
   ref.current = state
   const [engine, setEngine] = useState<Engine | null>(null)
   const [pos, setPos] = useState(-1)
+  const [at, setAt] = useState(-1)
   useEffect(() => {
     const e = new Engine(() => ref.current)
     setEngine(e)
     let raf = 0
-    const loop = () => { setPos(e.position()); raf = requestAnimationFrame(loop) }
+    const loop = () => { setPos(e.position()); setAt(e.song()); raf = requestAnimationFrame(loop) }
     raf = requestAnimationFrame(loop)
     return () => { cancelAnimationFrame(raf); e.dispose() }
   }, [])
   useEffect(() => { engine?.sync(state) }, [engine, state])
-  return { engine, pos }
+  return { engine, pos, at }
 }
 
 type Zone = 'session' | 'clip' | 'devices' | 'browser'
@@ -57,7 +58,7 @@ const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: 
 
 /** `synth`: false hides the synth panel (lessons, whose steps are about Live's own devices). */
 export function Daw({ state, dispatch, synth = true }: { state: DawState; dispatch: Dispatch; synth?: boolean }) {
-  const { engine, pos } = useEngine(state)
+  const { engine, pos, at: song } = useEngine(state)
   useEffect(() => { engine?.warm() }, [engine]) // library instruments: wanted wherever the whole simulator is on screen
   const root = useRef<HTMLDivElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -140,8 +141,9 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   }
   // Arrangement recording: while Record is on, every stretch of a launched Session clip is written to the timeline.
   // Stretches start and end on bar lines, which is what Live's default 1 Bar launch quantization gives.
+  // The engine does not loop while Record is on (audio.ts, `advance`), so this position only moves forward during a recording.
   const at = useRef(0) // last known song position in steps
-  if (pos >= 0) at.current = state.insert + pos
+  if (song >= 0) at.current = song
   const open = useRef<({ slot: number; start: number } | null)[]>([])
   useEffect(() => {
     const bar = (x: number) => Math.round(x / STEPS_PER_BAR) * STEPS_PER_BAR
@@ -345,6 +347,8 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         return
       }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'm') return kbd({ type: 'createClip' })
+      // Manual, Arrangement View, "The Arrangement Loop": Loop Selection is Ctrl L (Win) / Cmd L (Mac).
+      if (mod && !e.shiftKey && key === 'l' && st.view === 'arrangement' && zone === 'session') return kbd({ type: 'loopSelection' })
       // Cmd+D duplicates whatever is selected: the loop brace (Duplicate Loop) or the clip.
       if (mod && e.key.toLowerCase() === 'd') {
         // Live: Cmd+D acts on what has focus. Loop brace selected: Duplicate Loop. Session grid: duplicate the clip.
@@ -384,6 +388,19 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       if (arrow && t.tagName !== 'INPUT' && !(t.getAttribute('role') === 'slider' && arrow[1])) {
         e.preventDefault()
         const [dx, dy] = arrow
+        if (st.braceSel && st.view === 'arrangement' && zone === 'session') {
+          // Manual, "The Arrangement Loop", with the brace selected: "The left and right arrow keys nudge the loop brace
+          // to the left or right based on the current grid settings", "The up and down arrow keys shift the loop brace
+          // left or right in steps based on the loop brace length", "Ctrl (Win) / Cmd (Mac) + the left and right arrow
+          // keys shortens or lengthens the loop by the current grid settings" and "+ the up and down arrow keys doubles
+          // or halves the loop length". The grid here is one bar. The manual does not say which of up and down goes
+          // which way: up moves the brace later, as we know it from Live, and doubles. ponytail: a loop of an odd
+          // number of bars is not halved, since the brace stays on bars.
+          const B = STEPS_PER_BAR, a = st.loopStart, n = st.loopLen
+          const len = !mod ? n : dx ? n + dx * B : dy < 0 ? n * 2 : n / 2
+          if (len % B === 0) dispatch({ type: 'loopSet', start: mod ? a : a + (dx ? dx * B : -dy * n), len }, 'kbd')
+          return
+        }
         if (zone === 'clip') {
           // Cmd+Up/Down adjusts the velocity of the selected notes.
           if (mod && dy && st.selNotes.length) return dispatch({ type: 'velocityBy', delta: -dy }, 'kbd')
@@ -459,13 +476,13 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
 
   return (
     <div className="daw" ref={root} tabIndex={-1} onContextMenu={e => { if (openMenu(e.target as Element, e.clientX, e.clientY)) e.preventDefault() }}>
-      <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} can={can} onStep={step} />
+      <ControlBar state={state} dispatch={dispatch} at={song} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} can={can} onStep={step} />
       <div className="daw-main">
         <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name}
           onAdd={kind => dispatch({ type: 'addTrack', kind })} onCat={c => dispatch({ type: 'mark', value: `cat:${c}` })} full={state.tracks.length >= MAX_TRACKS} />
         {state.view === 'session'
-          ? <Session state={state} dispatch={dispatch} pos={pos} engine={engine} />
-          : <Arrangement state={state} dispatch={dispatch} pos={pos} />}
+          ? <Session state={state} dispatch={dispatch} pos={pos} at={song} engine={engine} />
+          : <Arrangement state={state} dispatch={dispatch} at={song} />}
       </div>
       <div className="detail">
         <div className="detail-tabs" role="tablist">
@@ -481,7 +498,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
           ? clip
             ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} mark={markStep} onMark={markAt} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
             : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
-          : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} synth={synth} />}
+          : <DeviceChain t={focusTrack} state={state} at={state.playing && song >= 0 ? song : null} dispatch={dispatch} synth={synth} />}
       </div>
       {menu && <Menu at={menu} onClose={closeMenu} />}
       {sheet === 'keys' && <ShortcutSheet onClose={() => setSheet(false)} />}
@@ -490,11 +507,11 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   )
 }
 
-function ControlBar({ state, dispatch, pos, onKeys, onExport, can, onStep }: { state: DawState; dispatch: Dispatch; pos: number; onKeys: () => void; onExport: () => void; can: { undo: boolean; redo: boolean }; onStep: (dir: 'undo' | 'redo') => void }) {
+function ControlBar({ state, dispatch, at, onKeys, onExport, can, onStep }: { state: DawState; dispatch: Dispatch; at: number; onKeys: () => void; onExport: () => void; can: { undo: boolean; redo: boolean }; onStep: (dir: 'undo' | 'redo') => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const drag = useRef<{ y: number; bpm: number } | null>(null)
   const commit = () => { if (draft !== null && !isNaN(+draft) && draft.trim()) dispatch({ type: 'tempo', bpm: +draft }); setDraft(null) }
-  const p = state.insert + (state.playing ? Math.max(0, pos) : 0)
+  const p = state.playing && at >= 0 ? at : state.insert
   const where = p > 0 ? `${Math.floor(p / STEPS_PER_BAR) + 1}. ${Math.floor((p % STEPS_PER_BAR) / 4) + 1}. ${(p % 4) + 1}` : '1. 1. 1'
   return (
     <div className="ctl">
@@ -530,6 +547,11 @@ function ControlBar({ state, dispatch, pos, onKeys, onExport, can, onStep }: { s
         <button className={`ctl-btn play ${state.playing ? 'on' : ''}`} data-t="play" aria-label="Play" title="Play (Space)" onClick={() => { if (!state.playing) dispatch({ type: 'togglePlay' }) }}>▶</button>
         <button className="ctl-btn" data-t="stop" aria-label="Stop" title="Stop (Space)" onClick={() => dispatch({ type: 'stop' })}>■</button>
         <button className={`ctl-btn rec ${state.rec ? 'on' : ''}`} data-t="arr-rec" aria-pressed={state.rec} aria-label="Arrangement Record" title="Arrangement Record: writes the clips you launch into the Arrangement" onClick={() => dispatch({ type: 'arrRec' })}>●</button>
+        {/* Manual, Arrangement View, "The Arrangement Loop": "activate the Arrangement Loop using the toggle in the Control Bar".
+            Live also has Loop Start and Loop Length fields there; here the loop brace alone shows and sets them. */}
+        <button className={`ctl-btn ${state.loop ? 'on' : ''}`} data-t="loop" aria-pressed={state.loop} aria-label="Arrangement Loop" title={`Arrangement Loop: the part of the Arrangement under the loop brace repeats (${MOD}+L in the Arrangement View)`} onClick={() => dispatch({ type: 'loop' })}>
+          <svg viewBox="0 0 14 12" width="13" height="11" aria-hidden><path d="M4 3h6a3 3 0 0 1 0 6H4a3 3 0 0 1 0-6zM7.5 1L10 3 7.5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
       </div>
       <div className="ctl-group views" data-t="views" role="group" aria-label="Main view">
         <button className={state.view === 'session' ? 'on' : ''} aria-pressed={state.view === 'session'} onClick={() => state.view !== 'session' && dispatch({ type: 'toggleView' })}>Session</button>
@@ -591,7 +613,7 @@ const SHEET: [string, [string, string][]][] = [
   ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Right-click', 'Context menu: the actions for a clip, track, note, device or control'], ['⇧ F10', 'Context menu of the focused element'], ['Esc', 'Back one level'], [`${MOD} Z`, 'Undo'], [isMac ? '⌘ ⇧ Z' : 'Ctrl Y', 'Redo'], [`${ALT} 0`, 'Focus the Control Bar'], [`${ALT} 1 / 2`, 'Focus the Session / Arrangement View'], [`${ALT} 3 / 4`, 'Focus the Clip / Device View'], [`${ALT} 5`, 'Focus the Browser'], ['?', 'This sheet']]],
   ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} C / X`, 'Copy / cut clip'], [`${MOD} V`, 'Paste clip into the selected empty slot'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip'], ['Home', 'First track of the scene'], ['S', 'Solo the selected track'], ['0', 'Deactivate the track (its title selected)']]],
   ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['Click the grid', 'Set the insert marker'], [`${MOD} C / X`, 'Copy / cut selected notes'], [`${MOD} V`, 'Paste notes at the insert marker'], ['Home', 'Insert marker to the start'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
-  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['Home', 'Insert marker to the start'], ['S', 'Solo the selected track'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
+  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], [`${MOD} L`, 'Loop the selected clip; again, or with no clip: loop on / off'], ['Click the loop brace', 'Select it'], ['Drag the brace / an end', 'Move the loop / change its length'], ['← → / ↑ ↓', 'Brace: move by a bar / by its length'], [`${MOD} ← → / ↑ ↓`, 'Brace: shorter, longer / double, halve'], ['Stop twice', 'Back to bar 1'], ['Home', 'Insert marker to the start'], ['S', 'Solo the selected track'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Drag', 'Knobs and faders move vertically'], ['⇧ Drag', 'Turn a knob in fine steps'], ['0-9, Enter', 'Type a knob value (Esc cancels)'], ['Double-click', 'Reset to default'], ['Delete', 'Reset the focused knob to default'], ['Click a title bar', 'Select the device'], ['Delete', 'Remove the selected device'], [`${MOD} D`, 'Duplicate the selected device'], ['Drag a title bar', 'Change the order of devices']]],
 ]
 

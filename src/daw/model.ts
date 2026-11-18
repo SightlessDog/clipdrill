@@ -42,6 +42,12 @@ export interface DawState {
   autoMode: boolean // Automation Mode (A): envelopes are shown on the Arrangement tracks
   rec: boolean // Arrangement Record button
   over: boolean[] // per track: the Session has taken over from the Arrangement, until Back to Arrangement
+  // The Arrangement Loop (manual, Arrangement View, 6.6 "The Arrangement Loop"): the switch in the Control Bar and the
+  // loop brace. Start and length in steps, always whole bars. Saved with the set; not a part of what Undo restores.
+  loop: boolean
+  loopStart: number
+  loopLen: number
+  braceSel: boolean // the Arrangement's loop brace is selected: the arrow keys act on it (`loopSel` is the clip's brace)
   log: string[] // action trail, lets lessons demand a specific technique (e.g. a shortcut)
 }
 
@@ -144,7 +150,9 @@ export function initialState(): DawState {
     tracks: [track('1 Drums', 'drums', '#ff7a3d'), track('2 Bass', 'bass', '#58c4a7'), track('3 Keys', 'keys', '#8fa8ff')],
     playingSlot: [null, null, null], sel: null, selNotes: [], draw: false, loopSel: false,
     arr: [[], [], []], arrSel: null, insert: 0, rec: false, over: [false, false, false],
-    auto: [{}, {}, {}], autoShow: ['volume', 'volume', 'volume'], autoMode: false, log: [],
+    auto: [{}, {}, {}], autoShow: ['volume', 'volume', 'volume'], autoMode: false,
+    // The manual gives no numbers for a new set's loop. Off, from bar 1, four bars long is our choice.
+    loop: false, loopStart: 0, loopLen: 4 * STEPS_PER_BAR, braceSel: false, log: [],
   }
 }
 
@@ -182,6 +190,8 @@ export type Action =
   | { type: 'arrRecord'; t: number; slot: number; start: number; len: number } // sent by the simulator while recording
   | { type: 'arrSelect'; t: number; i: number } | { type: 'arrDelete' } | { type: 'arrDuplicate' }
   | { type: 'arrMove'; t: number; i: number; start: number }
+  | { type: 'loop' } | { type: 'loopSelect' } | { type: 'loopSelection' } // the Loop switch, a click on the brace, Edit > Loop Selection
+  | { type: 'loopSet'; start: number; len: number } // the brace dragged or moved with the arrow keys
   | { type: 'autoMode' } | { type: 'autoShow'; t: number; id: string }
   | { type: 'autoPoint'; t: number; id: string; step: number; v: number }
   | { type: 'autoMove'; t: number; id: string; i: number; step: number; v: number }
@@ -235,6 +245,11 @@ const withAuto = (s: DawState, t: number, id: string, fn: (pts: Point[]) => Poin
   const { [id]: _, ...rest } = s.auto[t]
   return { ...s, auto: s.auto.map((a, i) => (i === t ? (one.length ? { ...rest, [id]: one } : rest) : a)) }
 }
+/** A loop brace on whole bars inside the song: at least one bar long. What is not a number becomes the default. */
+const loopOf = (start: unknown, len: unknown) => {
+  const loopStart = Math.round(num(start, 0, 511 * BAR, 0) / BAR) * BAR
+  return { loopStart, loopLen: clamp(Math.round(num(len, BAR, 512 * BAR, 4 * BAR) / BAR) * BAR, BAR, 512 * BAR - loopStart) }
+}
 const withArr = (s: DawState, t: number, fn: (list: ArrClip[]) => ArrClip[]): DawState => ({ ...s, arr: s.arr.map((l, i) => (i === t ? fn(l) : l)) })
 
 function apply(s: DawState, a: Action): DawState {
@@ -252,6 +267,28 @@ function apply(s: DawState, a: Action): DawState {
       const c = s.tracks[a.t]?.clips[a.slot]
       if (!c || a.len < 1 || a.start < 0) return s
       return withArr(s, a.t, l => place(l, { start: a.start, len: a.len, clip: { ...c, notes: c.notes.map(n => ({ ...n })) } }))
+    }
+    // Manual 6.6: "To repeatedly play a section of the Arrangement, activate the Arrangement Loop using the toggle in the Control Bar."
+    case 'loop': return { ...s, loop: !s.loop }
+    // "Clicking on the loop brace is a shortcut for executing the Edit menu's Select Loop command, which selects all
+    // material within the loop." ponytail: the brace itself is selected; there is no time selection here to put on the material.
+    case 'loopSelect': return s.braceSel ? s : { ...s, braceSel: true, arrSel: null }
+    // "dragging from the left or right edge adjusts the loop start/end points, while dragging the brace bar horizontally
+    // moves the loop without changing its length". ponytail: the grid is one bar.
+    case 'loopSet': {
+      const r = loopOf(a.start, a.len)
+      return r.loopStart === s.loopStart && r.loopLen === s.loopLen && s.braceSel ? s : { ...s, ...r, braceSel: true, arrSel: null }
+    }
+    case 'loopSelection': {
+      // "The Loop Selection command in the Edit menu can be used to turn on the Arrangement loop and set the loop brace
+      // to the current time selection. The corresponding shortcut for this command is Ctrl L (Win) / Cmd L (Mac), which
+      // can also be used toggle the Arrangement loop on or off when a clip or time is selected." The selection here is
+      // the selected clip, rounded to bars. Nothing selected: the switch only (Live Keyboard Shortcuts, Arrangement
+      // View: "Toggle Loop Brace"). Pressed again on a clip that is looped already, it switches the loop off.
+      const c = s.arrSel && s.arr[s.arrSel.t]?.[s.arrSel.i]
+      if (!c) return { ...s, loop: !s.loop }
+      const r = loopOf(c.start, c.len)
+      return s.loop && r.loopStart === s.loopStart && r.loopLen === s.loopLen ? { ...s, loop: false } : { ...s, ...r, loop: true }
     }
     case 'autoMode': return { ...s, autoMode: !s.autoMode }
     case 'autoShow': return s.autoShow[a.t] !== undefined && AUTO_ID.test(a.id) ? { ...s, autoShow: s.autoShow.map((x, i) => (i === a.t ? a.id : x)) } : s
@@ -496,13 +533,15 @@ function apply(s: DawState, a: Action): DawState {
   }
 }
 
-const CONTINUOUS = new Set(['arrMove', 'insert', 'autoMove', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param', 'synth'])
+const CONTINUOUS = new Set(['arrMove', 'loopSet', 'insert', 'autoMove', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param', 'synth'])
 // Selecting anything else deselects the loop brace.
 const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip', 'cutClip', 'pasteClip', 'pasteNotes'])
 
 export function reduce(s: DawState, a: Action & { via?: string }): DawState {
   let next = apply(s, a)
   if (s.loopSel && DESELECTS_LOOP.has(a.type)) next = { ...next, loopSel: false }
+  // One thing is selected at a time: a clip, a track or the insert marker takes the selection from the Arrangement's brace.
+  if (s.braceSel && (a.type === 'arrSelect' || a.type === 'insert' || a.type === 'select')) next = { ...next, braceSel: false }
   if (next === s || a.type === 'load') return next
   // Continuous controls fire many times per drag; log them once per run.
   const entry = a.type === 'answer' || a.type === 'mark' ? `${a.type}:${a.value}` : a.type + (a.via ? ':' + a.via : '')
@@ -619,6 +658,7 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
       .map(([id, pts]) => [id, (pts as unknown[]).slice(0, 128).map(obj).map(p => ({ step: int(p.step, 0, 512 * BAR, 0), v: num(p.v, 0, 1, 0) }))]))),
     autoShow: tracks.map((_, i) => { const id = (Array.isArray(s.autoShow) ? s.autoShow : [])[i]; return typeof id === 'string' && AUTO_ID.test(id) ? id : 'volume' }),
     autoMode: s.autoMode === true,
+    loop: s.loop === true, ...loopOf(s.loopStart, s.loopLen), braceSel: s.braceSel === true, // a set from before the loop: off, bar 1, four bars
     insert: int(s.insert, 0, 512 * BAR, 0), rec: s.rec === true, over: tracks.map((_, i) => (Array.isArray(s.over) ? s.over : [])[i] === true), log,
   }
 }
