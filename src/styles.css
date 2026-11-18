@@ -465,6 +465,10 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .slot.empty.sel { background: var(--slot); box-shadow: inset 0 0 0 1.5px var(--on); }
 .slot.empty.drop-ok { background: var(--slot); box-shadow: inset 0 0 0 1.5px var(--tc); }
 .slot.clip { background: var(--tc); color: var(--key); font-weight: 600; padding-right: 5px; cursor: default; }
+/* A deactivated track (Track Activator off): its clips and title go grey, as in Live, so a silent track is seen at once. */
+.track.off .slot.clip { background: color-mix(in srgb, var(--tc) 22%, var(--slot)); color: var(--dim); }
+.track.off .track-head { border-top-color: color-mix(in srgb, var(--tc) 30%, var(--edge)) !important; }
+.track.off .track-name { color: var(--dim); }
 .slot.clip.sel { box-shadow: inset 0 0 0 2px var(--on), inset 0 0 0 3px var(--key); }
 .slot-launch { width: 16px; height: 16px; margin-left: 3px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50% !important; background: var(--key) !important; color: var(--tc) !important; position: relative; z-index: 1; }
 .slot-launch::before, .scene-tri::before { content: ''; width: 5px; height: 7px; margin-left: 1px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
