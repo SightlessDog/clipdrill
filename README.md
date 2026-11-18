@@ -9,6 +9,9 @@ npm test        # replays a solution for every lesson against the reducer
 npm run build
 ```
 
+**Read `docs/identity.md` first.** It says what Clipdrill is, who it is for and which decisions of the owner bind
+future work. `docs/spec.md` describes the code as built, `docs/business-plan.md` the business.
+
 ## How it fits together
 
 - `src/daw/model.ts` is the pure state model of the simulated DAW (session grid, clips, notes, mixer, devices) and its reducer. Every user action goes through it and is logged, so a lesson can ask for a specific technique, such as a keyboard shortcut.
