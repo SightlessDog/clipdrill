@@ -1,6 +1,6 @@
 // Pure state model of the simulated DAW. No DOM, no audio: lessons check this state.
 
-export type Kind = 'drums' | 'bass' | 'keys' | 'synth'
+export type Kind = 'drums' | 'bass' | 'keys' | 'synth' | 'perc' | 'pluck' | 'strings'
 export interface Note { pitch: number; step: number; len: number; vel: number }
 export interface Clip { name: string; bars: number; notes: Note[] }
 export type DeviceType = 'Auto Filter' | 'Chorus-Ensemble' | 'Compressor' | 'Delay' | 'EQ Eight' | 'Reverb' | 'Saturator' | 'Utility'
@@ -57,12 +57,15 @@ export const MAX_TRACKS = 8
 export const BASE_TRACKS = 3
 export const INSTRUMENTS: { kind: Kind; name: string; desc: string }[] = [
   { kind: 'drums', name: 'Drum Kit', desc: 'Kick, snare, clap and hats' },
+  { kind: 'perc', name: 'Percussion', desc: 'Shaker, tambourine, congas and side stick' },
   { kind: 'bass', name: 'Bass', desc: 'A low synth bass' },
   { kind: 'keys', name: 'Keys', desc: 'A soft keyboard sound' },
   { kind: 'synth', name: 'Synth', desc: 'A synth you shape yourself: waveform, filter and envelopes' },
+  { kind: 'pluck', name: 'Kalimba', desc: 'A short, woody plucked sound for melodies' },
+  { kind: 'strings', name: 'Strings', desc: 'A soft string ensemble for long chords' },
 ]
 const TRACK_COLORS = ['#ff7a3d', '#58c4a7', '#8fa8ff', '#f2c14e', '#e58fb8', '#9bd45c', '#5cc8e8', '#c9a2ff']
-const TRACK_LABEL: Record<Kind, string> = { drums: 'Drums', bass: 'Bass', keys: 'Keys', synth: 'Synth' }
+const TRACK_LABEL: Record<Kind, string> = { drums: 'Drums', bass: 'Bass', keys: 'Keys', synth: 'Synth', perc: 'Percussion', pluck: 'Kalimba', strings: 'Strings' }
 
 /**
  * The synth: Clipdrill's own instrument, not a Live device. Its sound is a flat record of numbers (a patch), so a
@@ -100,17 +103,30 @@ export const DRUM_ROWS = [
   { pitch: 36, name: 'Kick' },
 ]
 export const KICK = 36, SNARE = 38, CLAP = 39, HAT = 42, OPEN_HAT = 46
+/** The Percussion kit. Pitches are the General MIDI percussion keys; none is a pitch of DRUM_ROWS. */
+export const PERC_ROWS = [
+  { pitch: 82, name: 'Shaker' },
+  { pitch: 54, name: 'Tambourine' },
+  { pitch: 63, name: 'High Conga' },
+  { pitch: 64, name: 'Low Conga' },
+  { pitch: 37, name: 'Side Stick' },
+]
+export const SHAKER = 82, TAMBOURINE = 54, HIGH_CONGA = 63, LOW_CONGA = 64, SIDE_STICK = 37
+/** A kit: fixed rows of separate sounds. A hit is one step long, rings out and does not transpose. */
+export const isKit = (kind: Kind) => kind === 'drums' || kind === 'perc'
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 export const noteName = (p: number) => NOTE_NAMES[p % 12] + (Math.floor(p / 12) - 2)
 
 /** The octave a fresh clip opens on. */
-export const homePitch = (kind: Kind) => (kind === 'bass' ? 42 : 66)
+export const homePitch = (kind: Kind) => (kind === 'bass' ? 42 : kind === 'pluck' ? 78 : 66)
 
 export function pitchRows(kind: Kind): { pitch: number; name: string }[] {
   if (kind === 'drums') return DRUM_ROWS
+  if (kind === 'perc') return PERC_ROWS
   // Three octaves per instrument, scrollable in the editor. Lessons use the middle one (C1.. for bass, C3.. for keys).
-  const low = kind === 'bass' ? 24 : 48 // C0 / C2 in Live's octave naming
+  // The Kalimba sits an octave above the keys: its samples are high notes (scripts/sf.ts keeps the same three octaves).
+  const low = kind === 'bass' ? 24 : kind === 'pluck' ? 60 : 48 // C0 / C3 / C2 in Live's octave naming
   return Array.from({ length: 37 }, (_, i) => low + 36 - i).map(p => ({ pitch: p, name: noteName(p) }))
 }
 
@@ -411,7 +427,7 @@ function apply(s: DawState, a: Action): DawState {
       if (!c || a.step < 0 || a.step >= c.bars * STEPS_PER_BAR) return s
       const hit = c.notes.findIndex(n => n.pitch === a.pitch && a.step >= n.step && a.step < n.step + n.len)
       if (hit >= 0) return { ...withClip(s, cl => ({ ...cl, notes: cl.notes.filter((_, i) => i !== hit) })), selNotes: [] }
-      const len = s.tracks[s.sel!.t].kind === 'drums' ? 1 : 2
+      const len = isKit(s.tracks[s.sel!.t].kind) ? 1 : 2
       const room = c.bars * STEPS_PER_BAR - a.step
       return { ...withClip(s, cl => ({ ...cl, notes: [...cl.notes, { pitch: a.pitch, step: a.step, len: Math.min(len, room), vel: 100 }] })), selNotes: [c.notes.length] }
     }
@@ -476,9 +492,9 @@ function apply(s: DawState, a: Action): DawState {
       return { ...withClip(s, cl => ({ ...cl, bars: cl.bars * 2, notes: [...cl.notes, ...cl.notes.map(n => ({ ...n, step: n.step + shift }))] })), selNotes: [] }
     }
     case 'transpose': {
-      // Like Live: arrows move the selected notes. Drum rows are fixed sounds, so drums don't transpose.
+      // Like Live: arrows move the selected notes. The rows of a kit are fixed sounds, so a kit does not transpose.
       const c = selectedClip(s)
-      if (!c || !s.selNotes.length || s.tracks[s.sel!.t].kind === 'drums') return s
+      if (!c || !s.selNotes.length || isKit(s.tracks[s.sel!.t].kind)) return s
       return withClip(s, cl => ({ ...cl, notes: cl.notes.map((n, j) => (s.selNotes.includes(j) ? { ...n, pitch: clamp(n.pitch + a.semis, 0, 127) } : n)) }))
     }
     // "Clicking on a track's mixer or device controls will display this control's envelope on the clip track."

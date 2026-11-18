@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { STEPS_PER_BAR, homePitch, pitchRows, type DawState, type Dispatch } from './model.ts'
+import { STEPS_PER_BAR, homePitch, isKit, pitchRows, type DawState, type Dispatch } from './model.ts'
 
 const EDGE = 5 // px at each end of a note that grab its edge; mirrored in .cell.on::before/::after (styles.css)
 
@@ -99,7 +99,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
   // Open each clip centred on its notes (or on the instrument's home octave), like Live's fold-to-content.
   useLayoutEffect(() => {
     const el = roll.current
-    if (!el || tr.kind === 'drums') return
+    if (!el || isKit(tr.kind)) return
     const ps = clip.notes.map(x => x.pitch)
     const mid = ps.length ? (Math.min(...ps) + Math.max(...ps)) / 2 : homePitch(tr.kind)
     const row = rows.findIndex(r => r.pitch <= mid)
@@ -136,7 +136,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
         <p className="props-tip">
           {state.draw ? <>Draw Mode: click adds, click on a note deletes</> : <>Double-click: add / delete<br />Drag: select · drag a note: move<br />Drag a note edge: length</>}<br />
           <kbd>B</kbd> Draw Mode
-          {tr.kind !== 'drums' && <><br /><kbd>↑</kbd><kbd>↓</kbd> move selection · <kbd>⇧</kbd> octave</>}
+          {!isKit(tr.kind) && <><br /><kbd>↑</kbd><kbd>↓</kbd> move selection · <kbd>⇧</kbd> octave</>}
         </p>
       </div>
       <div className={`roll ${state.draw ? 'drawing' : ''}`} ref={roll} onPointerDown={onDown} data-t="roll" role="grid" aria-label={`${clip.name} notes`}>
@@ -152,7 +152,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
             </span>
           ))}
           {rows.map((r, ri) => (
-            <Row key={r.pitch} name={r.name} black={tr.kind !== 'drums' && r.name.includes('#')}
+            <Row key={r.pitch} name={r.name} black={!isKit(tr.kind) && r.name.includes('#')}
               onPick={shift => {
                 // Clicking a key plays it and selects every note in that key track; Shift adds to the selection.
                 onPreview(r.pitch)
@@ -163,7 +163,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
                 const i = noteAt(r.pitch, step)
                 const note = i >= 0 ? clip.notes[i] : null
                 const cls = ['cell', step % 4 === 0 ? 'beat' : '', step % 16 === 0 ? 'bar' : '', step === head ? 'head' : '',
-                  tr.kind !== 'drums' && r.name.includes('#') ? 'blk' : '', tr.kind !== 'drums' && /^C-?\d/.test(r.name) ? 'oct' : '', note ? 'on' : '', note && note.step === step ? 'start' : '', note && note.step + note.len - 1 === step ? 'end' : '',
+                  !isKit(tr.kind) && r.name.includes('#') ? 'blk' : '', !isKit(tr.kind) && /^C-?\d/.test(r.name) ? 'oct' : '', note ? 'on' : '', note && note.step === step ? 'start' : '', note && note.step + note.len - 1 === step ? 'end' : '',
                   i >= 0 && state.selNotes.includes(i) ? 'picked' : ''].join(' ')
                 return (
                   <button key={step} className={cls} role="gridcell" data-t={`cell-${r.pitch}-${step}`} data-r={ri} data-c={step} tabIndex={-1}

@@ -5,7 +5,7 @@ import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
 import { Arrangement } from './Arrangement.tsx'
 import { Menu, type MenuAt, type MenuItem } from './Menu.tsx'
-import { BASE_TRACKS, INSTRUMENTS, MAX_DEVICES, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
+import { BASE_TRACKS, INSTRUMENTS, MAX_DEVICES, MAX_TRACKS, SCENES, STEPS_PER_BAR, isKit, selectedClip, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
 
 const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
 const EFFECTS: { type: DeviceType; desc: string }[] = [
@@ -417,7 +417,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
             // Shift + left/right changes the length of the selected notes (manual: "Changing Note Length").
             if (dx && e.shiftKey) return dispatch({ type: 'resizeNotes', dEnd: dx }, 'kbd')
             if (dx) return dispatch({ type: 'moveNotes', dRow: 0, dStep: dx }, 'kbd')
-            const drums = st.sel !== null && st.tracks[st.sel.t].kind === 'drums'
+            const drums = st.sel !== null && isKit(st.tracks[st.sel.t].kind)
             // Drum rows are separate sounds, so up/down moves a hit to the next row.
             return dispatch(drums ? { type: 'moveNotes', dRow: dy, dStep: 0 } : { type: 'transpose', semis: -dy * (e.shiftKey ? 12 : 1) }, 'kbd')
           }
@@ -575,7 +575,7 @@ function ControlBar({ state, dispatch, at, onKeys, onExport, can, onStep }: { st
 }
 
 /** Which instruments a Browser category lists. The other categories are shown as in Live, but hold nothing here. */
-const LISTS: Record<string, Kind[]> = { Drums: ['drums'], Instruments: ['bass', 'keys', 'synth'] }
+const LISTS: Record<string, Kind[]> = { Drums: ['drums', 'perc'], Instruments: ['bass', 'keys', 'synth', 'pluck', 'strings'] }
 
 function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceType) => void; onAdd: (kind: Kind) => void; onCat: (c: string) => void; target: string; full: boolean }) {
   const [cat, setCat] = useState('Audio Effects')
