@@ -122,17 +122,15 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-18 | Prefer existing libraries to own code (principle 7) |
 | 2026-11-18 | Tone.js is the library for synth sounds. The sampled piano stays next to it |
 | 2026-11-18 | A synth course in the style of Syntorial is planned for later |
+| 2026-11-18 | The brand colour is hot pink `#ff2e7e`. It replaces the orange, which was too close to the brand of getpress, the owner's employer. Clipdrill is a private project with no relation to getpress |
+| 2026-11-18 | Avatars are the studio crew: 2D, "cute and funny", animated. Eight pieces of studio gear with a face and one trait each |
+| 2026-11-18 | More game feel: animations when XP is collected, in the "hardware" style (direction agreed, not built) |
 
 ## 7. Where the owner wants to go
 
 In his words or close to them. None of this has a date or a plan yet.
 
 - **A synth course**, "later like syntorial": hear a sound, rebuild it on a synth. A second product for the same learner.
-- **More game feel.** Avatars that are 2D, "cute and funny"; animations when XP is collected; "we gamify the website
-  more" (2026-11-18). First ideas are in section 9 and on the design canvas (the studio crew).
-- **Away from the orange.** The owner wants the brand colour to move away from orange (2026-11-18): it is close to
-  the orange of getpress, his employer, and Clipdrill is a private project with no relation to it. The new colour is
-  not chosen; three options are on the design canvas.
 - **A simple DAW for teachers**, beyond the fixed lessons.
 - **Sample upload** for teachers and Pro users, after the engine can play audio files.
 - **A course that ends in a complete song that sounds good.** Parked until the sound of the simulator is good enough.
@@ -163,8 +161,8 @@ Live" in the headline, one hour with a trademark lawyer, and that no real learne
 |---|---|---|
 | Paper | `#efebe3` | Page background: warm, not white |
 | Ink | `#141311` | Text, dark buttons |
-| Signal | `#ff4d12` | The one loud colour: main buttons, the marked word in a headline |
-| | | *To be replaced, see section 7. In the code since the first commit of 2026-11-13* |
+| Signal | `#ff2e7e` | Hot pink, the one loud colour: main buttons, the marked word in a headline. Text on it is ink, not white (contrast 5.3 against 3.5) |
+| Signal ink | `#e0115f` | The pink as a text colour on paper, for large text only |
 | Cobalt | `#2747f5` | Second accent, used rarely |
 | LED green | `#3ee58f` | "Playing", "correct", focus in the simulator |
 | Amber | `#ffc53d` | Solo, warnings, highlights |
@@ -189,10 +187,10 @@ account). It shows these ideas:
 
 1. **Keep paper and hardware.** It is already unlike Live and unlike the purple gradients of music-software sites.
 2. **One colour per product line**, so a learner knows where they are. The first draft gave orange to the Live
-   course, cobalt to the synth course and amber to ear training and challenges; the orange is now open (section 7). Green stays the colour of "right" and "playing" everywhere.
-3. **Avatars made from the product's own shapes**, not cartoon people. Second idea, which the owner liked ("looks
-   cool"): the studio crew, eight pieces of gear with a face and one trait each (Kick, Knob, Sine, Fader, Hat, Cable,
-   Metro, Speaker). First idea: a round pad with a waveform on it (sine, saw,
+   course, cobalt to the synth course and amber to ear training and challenges; pink has now replaced the orange as the brand colour, so the colour of each line must be set again. Green stays the colour of "right" and "playing" everywhere.
+3. **Avatars: the studio crew** (decided, section 6): Kick, Knob, Sine, Fader, Hat, Cable, Metro, Speaker. Flat 2D,
+   one outline weight, dot eyes; only eyes and mouth change with the mood. They live in the lesson guide, the class
+   list, the share card and empty states, never on a control of the simulator. An earlier idea, not chosen: a round pad with a waveform on it (sine, saw,
    square, triangle, noise, pulse). A learner picks a waveform and a colour. They fit an adult hobby producer and a
    school class alike, need no image generator, stay sharp at 24 pixels, and belong to the synth course by nature.
 4. **Levels as hardware, not as badges**: a row of LEDs that light up, a counter on the LCD.
