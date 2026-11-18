@@ -42,8 +42,10 @@ const zoneOf = (el: Element): Zone =>
 
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 
-export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }) {
+/** `synth`: false hides the synth panel (lessons, whose steps are about Live's own devices). */
+export function Daw({ state, dispatch, synth = true }: { state: DawState; dispatch: Dispatch; synth?: boolean }) {
   const { engine, pos } = useEngine(state)
+  useEffect(() => { engine?.warm() }, [engine]) // library instruments: wanted wherever the whole simulator is on screen
   const root = useRef<HTMLDivElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<false | 'keys' | 'export'>(false)
@@ -241,7 +243,7 @@ export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }
           ? clip
             ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
             : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
-          : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} />}
+          : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} synth={synth} />}
       </div>
       {sheet === 'keys' && <ShortcutSheet onClose={() => setSheet(false)} />}
       {sheet === 'export' && <ExportDialog state={state} onClose={() => setSheet(false)} onDone={() => { dispatch({ type: 'mark', value: 'exported' }); setSheet(false) }} />}
@@ -303,7 +305,7 @@ function ControlBar({ state, dispatch, pos, onKeys, onExport }: { state: DawStat
 }
 
 /** Which instruments a Browser category lists. The other categories are shown as in Live, but hold nothing here. */
-const LISTS: Record<string, Kind[]> = { Drums: ['drums'], Instruments: ['bass', 'keys'] }
+const LISTS: Record<string, Kind[]> = { Drums: ['drums'], Instruments: ['bass', 'keys', 'synth'] }
 
 function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceType) => void; onAdd: (kind: Kind) => void; onCat: (c: string) => void; target: string; full: boolean }) {
   const [cat, setCat] = useState('Audio Effects')

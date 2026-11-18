@@ -80,7 +80,7 @@ export function CancelPage() {
           <label><input type="radio" name="kind" checked={f.kind === 'extraordinary'} onChange={() => setF({ ...f, kind: 'extraordinary' })} /> {t('Extraordinary cancellation for good cause')}</label>
         </fieldset>
         {f.kind === 'extraordinary' && <label className="cls-field">{t('Reason')}<textarea value={f.reason} onChange={set('reason')} maxLength={2000} rows={3} required /></label>}
-        <button className="btn btn-signal" disabled={busy}>{busy ? t('Sending…') : t('Cancel now')}</button>
+        <button className="btn btn-signal" aria-busy={busy} disabled={busy}>{busy ? t('Sending…') : t('Cancel now')}</button>
         {err && <p className="cls-err" role="alert">{err}</p>}
       </form>
     </div>

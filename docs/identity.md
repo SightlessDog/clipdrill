@@ -124,7 +124,8 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-18 | A synth course in the style of Syntorial is planned for later |
 | 2026-11-18 | The brand colour is hot pink `#ff2e7e`. It replaces the orange, which was too close to the brand of getpress, the owner's employer. Clipdrill is a private project with no relation to getpress |
 | 2026-11-18 | Avatars are the studio crew: 2D, "cute and funny", animated. Eight pieces of studio gear with a face and one trait each |
-| 2026-11-18 | More game feel: animations when XP is collected, in the "hardware" style (direction agreed, not built) |
+| 2026-11-18 | More game feel: animations when XP is collected, with sparkles and sound (built the same day) |
+| 2026-11-18 | The synth's sound is editable "like a normal synth": a synth panel on the Bass track and a Synth instrument |
 
 ## 7. Where the owner wants to go
 

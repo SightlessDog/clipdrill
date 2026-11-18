@@ -1,5 +1,13 @@
-// Web Audio engine. Synthesizes every sound, so no samples ship with the app.
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, volumeAt, type DawState, type Device, type Kind } from './model.ts'
+// Web Audio engine. It synthesizes its sounds; a library instrument (sampler.ts, tonejs.ts) takes over a track kind once it has loaded.
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, synthOf, volumeAt, type DawState, type Device, type Kind } from './model.ts'
+import { loadSampler, offlineSampler, sampled, sampler, type Patch, type SampledNote } from './sampler.ts'
+import { loadTone, offlineTone, toned, toneSynth } from './tonejs.ts'
+
+/** Library instruments. Each takes the track kinds it has a sound for; every other kind keeps the built-in sound. */
+const SOURCES = [
+  { has: sampled, live: sampler, load: loadSampler, offline: offlineSampler },
+  { has: toned, live: toneSynth, load: loadTone, offline: offlineTone },
+]
 
 let ctx: AudioContext | null = null
 export const audio = () => (ctx ??= new AudioContext())
@@ -168,7 +176,7 @@ function limiter(c: BaseAudioContext) {
   return k
 }
 
-interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[] }
+interface Strip { input: GainNode; vol: GainNode; pan: StereoPannerNode; meter: AnalyserNode; shape: string; devices: DeviceNodes[]; unroute: (undefined | (() => void))[] }
 type Channel = Pick<Strip, 'input' | 'vol' | 'devices'>
 
 /** Volume and device settings of one track at song step `step`. While the song runs, automated controls take their envelope's value. */
@@ -180,8 +188,12 @@ function levels(s: DawState, i: number, st: Channel, step: number, when: number,
   st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
 }
 
-/** Start every note of one 16th step at context time `t`. */
-function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, t: number, stepDur: number) {
+/** Plays one note of track `i` on a library instrument. False: none took it, so the built-in sound plays. */
+type Sample = (i: number, kind: Kind, pitch: number, vel: number, t: number, dur: number, patch: Patch | null) => boolean
+const midiVel = (v: number) => Math.max(1, Math.min(127, Math.round(v)))
+
+/** Start every note of one 16th step at context time `t`. `sample` gets each pitched note first. */
+function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: number, t: number, stepDur: number, sample?: Sample) {
   s.tracks.forEach((tr, i) => {
     const slot = s.playingSlot[i], st = strips[i]
     if (!st) return
@@ -196,7 +208,8 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
     for (const n of clip.notes) {
       if (n.step !== pos) continue
       const amp = n.vel / 127
-      if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
+      if (sample?.(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur, synthOf(tr))) { /* a library instrument plays it */ }
+      else if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
       else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
       loud = Math.max(loud, amp * (tr.kind !== 'drums' ? 0.4 : n.pitch === KICK ? 1 : n.pitch === HAT || n.pitch === OPEN_HAT ? 0.15 : 0.5))
     }
@@ -206,8 +219,14 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
   })
 }
 
+// The sampler has 16 channels and a set has up to 8 tracks, so two engines at a time can have library instruments:
+// the simulator's and one "hear the target" audition. A third engine at the same time plays the built-in sounds.
+const freeBlocks = [0, 8]
+
 export class Engine {
   private strips: Strip[] = []
+  private base = freeBlocks.shift() ?? -1
+  private warmed = false
   private master: GainNode
   private timer = 0
   private nextTime = 0
@@ -223,6 +242,36 @@ export class Engine {
     this.master.gain.value = 0.8
     this.master.connect(limiter(c)).connect(bus())
     this.timer = window.setInterval(() => this.tick(), 25)
+  }
+
+  /**
+   * Start loading the library instruments (several MB, once per page). The simulator and an audition call this.
+   * An engine without a simulator around it (the drum machine on the landing page) never does: it has only drums.
+   */
+  warm() {
+    if (this.warmed || this.base < 0) return
+    this.warmed = true
+    for (const src of SOURCES) void src.load(audio()).then(() => this.route())
+  }
+
+  /**
+   * Connect every loaded library instrument to the input of every track. Only while the engine is stopped:
+   * an instrument that finishes loading in the middle of a song takes over at the next start, not mid-phrase.
+   */
+  private route() {
+    if (!this.timer || this.base < 0 || this.wasPlaying) return
+    SOURCES.forEach((src, k) => {
+      const inst = src.live()
+      if (inst) this.strips.forEach((st, i) => { st.unroute[k] ??= inst.route(this.base + i, st.input) })
+    })
+  }
+
+  /** Play a note of track `i` on the library instrument of its kind, when that is connected to the track. */
+  private sample: Sample = (i, kind, ...note) => {
+    const k = SOURCES.findIndex(src => src.has(kind)), inst = SOURCES[k]?.live()
+    if (!inst || !this.strips[i]?.unroute[k]) return false
+    inst.note(this.base + i, kind, ...note)
+    return true
   }
 
   /** Current 16th-step position for playhead drawing, or -1 when stopped. */
@@ -248,19 +297,28 @@ export class Engine {
         let node: AudioNode = input
         for (const d of devices) { node.connect(d.in); node = d.out }
         node.connect(vol)
-        st = this.strips[i] = { input, vol, pan, meter, shape, devices }
+        st = this.strips[i] = { input, vol, pan, meter, shape, devices, unroute: st?.unroute ?? [] }
       }
       levels(s, i, st, this.step, c.currentTime, s.playing)
       st.pan.pan.setTargetAtTime(tr.pan / 50, c.currentTime, 0.01)
     })
     // Channels of deleted tracks stay silent until a new track takes their place.
     this.strips.slice(s.tracks.length).forEach(st => st.vol.gain.setTargetAtTime(0, c.currentTime, 0.01))
+    this.route()
+    // A turned synth knob reaches the notes that ring now, not only the next ones.
+    s.tracks.forEach((tr, i) => {
+      const patch = synthOf(tr), k = SOURCES.findIndex(src => src.has(tr.kind))
+      if (patch && this.strips[i]?.unroute[k]) SOURCES[k].live()?.tune?.(this.base + i, tr.kind, patch)
+    })
     if (s.playing) c.resume()
   }
 
   private tick() {
     const s = this.get(), c = audio()
-    if (!s.playing) { this.wasPlaying = false; return }
+    if (!s.playing) {
+      if (this.wasPlaying) { this.wasPlaying = false; this.route() }
+      return
+    }
     if (!this.wasPlaying) {
       this.wasPlaying = true
       this.step = 0
@@ -288,7 +346,7 @@ export class Engine {
       o.frequency.value = step % STEPS_PER_BAR === 0 ? 1760 : 1320
       o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.05)
     }
-    playStep(c, s, this.strips, step, t, stepDur)
+    playStep(c, s, this.strips, step, t, stepDur, this.sample)
   }
 
   private buf = new Float32Array(512)
@@ -308,12 +366,18 @@ export class Engine {
     c.resume()
     const st = this.strips[t]
     if (!st) return
-    if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
+    const tr = this.get().tracks[t]
+    if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, 0.2, tr ? synthOf(tr) : null)) { /* a library instrument plays it */ }
+    else if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
     else tone(c, st.input, kind, pitch, c.currentTime + 0.01, 0.2, 0.8)
   }
 
   dispose() {
+    if (!this.timer) return // an audition is disposed by its timer and again by its stop function: give the block back once
     clearInterval(this.timer)
+    this.timer = 0
+    if (this.base >= 0) freeBlocks.push(this.base)
+    this.strips.forEach(st => st.unroute.forEach(un => un?.()))
     this.master.disconnect()
   }
 }
@@ -323,6 +387,7 @@ export function audition(state: DawState, bars = 2): () => void {
   const first = (i: number) => { const j = state.tracks[i].clips.findIndex(Boolean); return j < 0 ? null : j }
   const s: DawState = { ...state, playing: true, metronome: false, playingSlot: state.tracks.map((_, i) => state.playingSlot[i] ?? first(i)) }
   const e = new Engine(() => s)
+  e.warm()
   e.sync(s)
   const t = window.setTimeout(() => e.dispose(), (bars * 4 * 60000) / s.tempo + 200)
   return () => { clearTimeout(t); e.dispose() }
@@ -349,7 +414,22 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
     levels(s, i, st, 0, 0, true)
     return st
   })
-  for (let step = 0; step < steps; step++) playStep(c, s, strips, step, step * stepDur, stepDur)
+  // Notes for library instruments are collected first: an offline instrument needs all of them before the render starts.
+  const notes: SampledNote[] = []
+  for (let step = 0; step < steps; step++) {
+    playStep(c, s, strips, step, step * stepDur, stepDur, (ch, kind, pitch, vel, t, dur, patch) => SOURCES.some(src => src.has(kind)) && notes.push({ ch, kind, pitch, vel, t, dur, patch }) > 0)
+  }
+  for (const src of SOURCES) {
+    const mine = notes.filter(n => src.has(n.kind))
+    if (!mine.length) continue
+    try {
+      const route = await src.offline(c, mine, s.tempo)
+      for (const ch of new Set(mine.map(n => n.ch))) route(ch, strips[ch].input)
+    } catch (e) {
+      console.warn('A library instrument is not available for the export, using the built-in sound.', e)
+      for (const n of mine) n.kind === 'drums' ? drum(c, strips[n.ch].input, n.pitch, n.t, n.vel / 127) : tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
+    }
+  }
   return c.startRendering()
 }
 
@@ -366,3 +446,7 @@ export function wav(buf: AudioBuffer, normalize: boolean): Blob {
   for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) v.setInt16(44 + i * 4 + k * 2, Math.max(-1, Math.min(1, ch[k][i] * gain)) * 32767, true)
   return new Blob([v], { type: 'audio/wav' })
 }
+
+// These modules hold the audio context and the loaded instruments. A hot update would leave the page with two copies
+// of that state (seen: a silent instrument until the next reload), so a change here reloads the page in development.
+if (import.meta.hot) import.meta.hot.accept(() => location.reload())

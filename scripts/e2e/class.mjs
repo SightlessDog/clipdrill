@@ -63,7 +63,8 @@ async function person(name, opts = {}) {
 async function tab(ctx, name) {
   const p = await ctx.newPage()
   p.on('pageerror', e => { console.log('PAGEERROR', name, String(e).slice(0, 300)); failed++ })
-  p.on('dialog', d => { p.lastDialog = d.message(); d.accept() })
+  // The confirm dialog is part of the page (src/ui.tsx): confirm it as soon as it shows, and keep its text.
+  await p.addInitScript(() => new MutationObserver(() => { const y = document.querySelector('[data-t="ask-yes"]'); if (y) { window.__lastDialog = document.querySelector('[data-t="ask"] p')?.textContent; y.click() } }).observe(document, { childList: true, subtree: true }))
   if (process.env.E2E_DEBUG) p.on('console', m => console.log(`[${name}] ${m.type()}: ${m.text().slice(0, 400)}`))
   return p
 }
@@ -489,7 +490,7 @@ async function run() {
 
   // ---- removal ----
   await T.locator('.cls-table tr', { hasText: 'Sam' }).locator('button:has-text("Remove")').click()
-  ok('remove dialog says how to keep the student out', /close the class to new students/.test(T.lastDialog ?? ''))
+  ok('remove dialog says how to keep the student out', /close the class to new students/.test(await T.evaluate(() => window.__lastDialog ?? '')))
   await S.goto(base + '#/join')
   ok('removed student is told so', await text(S, /no longer in this class/))
   // What the ban guarantees: this browser, while it keeps its identifier, cannot join again (rules refuse the uid).

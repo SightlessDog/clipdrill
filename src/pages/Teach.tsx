@@ -8,6 +8,7 @@ import { LESSONS, lessonById } from '../lessons.ts'
 import { useProgress } from '../progress.ts'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
+import { ask } from '../ui.tsx'
 
 const HELP_AFTER = 3 * 60_000
 
@@ -150,7 +151,7 @@ export function SignIn({ title, why }: { title?: string; why?: string } = {}) {
         <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" autoFocus />
       </label>
       {error}
-      <button className="btn btn-signal" disabled={busy || !email.trim()}>{t('Sign in')}</button>
+      <button className="btn btn-signal" aria-busy={busy} disabled={busy || !email.trim()}>{t('Sign in')}</button>
     </form>
   )
   if (sent) return (
@@ -165,14 +166,14 @@ export function SignIn({ title, why }: { title?: string; why?: string } = {}) {
     <div className="cls-card cls-form">
       <h2>{title ?? t('Sign in to teach')}</h2>
       <p className="cls-small">{why ?? t('Your classes stay with your account, so you find them again on any computer.')}</p>
-      <button className="btn btn-ink cls-google" disabled={busy} onClick={() => run(signInWithGoogle, t => t('Sign-in did not work. Try again.'))}>{t('Sign in with Google')}</button>
+      <button className="btn btn-ink cls-google" aria-busy={busy} disabled={busy} onClick={() => run(signInWithGoogle, t => t('Sign-in did not work. Try again.'))}>{t('Sign in with Google')}</button>
       <div className="cls-or" aria-hidden><span>{t('or')}</span></div>
       <form className="cls-form" onSubmit={send}>
         <label className="cls-field">{t('Your e-mail')}
           <input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" placeholder={t('name@school.org')} />
           <small>{t('We e-mail you a link that signs you in. No password.')}</small>
         </label>
-        <button className="btn btn-signal" disabled={busy || !email.trim()}>{t('E-mail me a sign-in link')}</button>
+        <button className="btn btn-signal" aria-busy={busy} disabled={busy || !email.trim()}>{t('E-mail me a sign-in link')}</button>
       </form>
       {error}
       {!title && <p className="cls-small">{t('Are you a student?')} <a href="#/join">{t('Join a class')}</a></p>}
@@ -233,7 +234,7 @@ function DeleteAccount() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<ErrText | null>(null)
   const del = async () => {
-    if (!confirm(t('Delete your account? This deletes all your classes, the data of every student in them and your sign-in account. This cannot be undone.'))) return
+    if (!(await ask(t('Delete your account? This deletes all your classes, the data of every student in them and your sign-in account. This cannot be undone.'), t('Delete my account')))) return
     setBusy(true); setErr(null)
     try { await deleteAccount() } catch (x) { setErr(() => errOf(x, t => t('Your account could not be deleted. Try again.'))); setBusy(false) }
   }
@@ -244,7 +245,7 @@ function DeleteAccount() {
         <p>{t('This deletes all your classes, the data of every student in them and your sign-in account.')}</p>
         {err && <p className="cls-err" role="alert">{err(t)}</p>}
       </div>
-      <button className="btn cls-btn-danger" disabled={busy} onClick={del}>{t('Delete my account')}</button>
+      <button className="btn btn-danger" aria-busy={busy} disabled={busy} onClick={del}>{t('Delete my account')}</button>
     </section>
   )
 }
@@ -270,7 +271,7 @@ function CreateClass({ name: suggested }: { name: string }) {
         <input value={teacher} onChange={e => setTeacher(e.target.value)} maxLength={40} required placeholder={t('Ms Rivera')} />
       </label>
       {err && <p className="cls-err" role="alert">{err(t)}</p>}
-      <button className="btn btn-signal" disabled={busy || !name.trim() || !teacher.trim()}>{t(busy ? 'Creating…' : 'Create class')}</button>
+      <button className="btn btn-signal" aria-busy={busy} disabled={busy || !name.trim() || !teacher.trim()}>{t(busy ? 'Creating…' : 'Create class')}</button>
     </form>
   )
 }
@@ -294,8 +295,8 @@ function StudentHere({ session }: { session: Session }) {
 export function LeaveButton({ session }: { session: Session }) {
   const t = useT()
   const [err, setErr] = useState<ErrText | null>(null)
-  const leave = () => {
-    if (!confirm(fill(t('Leave {name}? Your teacher no longer sees your progress. Your progress in this browser stays.'), { name: session.className }))) return
+  const leave = async () => {
+    if (!(await ask(fill(t('Leave {name}? Your teacher no longer sees your progress. Your progress in this browser stays.'), { name: session.className }), t('Leave class')))) return
     leaveClass().catch(x => setErr(() => errOf(x, t => t('You could not leave the class. Try again.'))))
   }
   return (
@@ -338,13 +339,13 @@ function Dashboard({ session }: { session: Session }) {
   const avg = rows.length ? rows.reduce((n, r) => n + r.done, 0) / rows.length : 0
   const helpN = rows.filter(r => r.help).length
 
-  const remove = (r: Row) => {
-    if (!confirm(fill(t('Remove {name} from the class? Their progress in this class is deleted. They can join again from another browser. To keep them out, close the class to new students first.'), { name: r.name }))) return
+  const remove = async (r: Row) => {
+    if (!(await ask(fill(t('Remove {name} from the class? Their progress in this class is deleted. They can join again from another browser. To keep them out, close the class to new students first.'), { name: r.name }), t('Remove student')))) return
     setErr(null)
     removeStudent(r.id).catch(x => setErr(() => errOf(x, t => t('This student could not be removed.'))))
   }
-  const del = () => {
-    if (!confirm(fill(t('Delete {name}? This deletes the class and the data of every student in it. This cannot be undone.'), { name: session.className }))) return
+  const del = async () => {
+    if (!(await ask(fill(t('Delete {name}? This deletes the class and the data of every student in it. This cannot be undone.'), { name: session.className }), t('Delete class')))) return
     setErr(null)
     leaveClass().catch(x => setErr(() => errOf(x, t => t('The class could not be deleted.'))))
   }
@@ -463,7 +464,7 @@ function Dashboard({ session }: { session: Session }) {
           <h2>{t('Delete class')}</h2>
           <p>{t('This deletes the class and all student data on the server. Students keep the progress in their own browsers.')}</p>
         </div>
-        <button className="btn cls-btn-danger" onClick={del}>{t('Delete class')}</button>
+        <button className="btn btn-danger" onClick={del}>{t('Delete class')}</button>
       </section>
     </div>
   )

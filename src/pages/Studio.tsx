@@ -9,6 +9,7 @@ import { lessonById } from '../lessons.ts'
 import { useBroadcast } from './Live.tsx'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
+import { ask, toast } from '../ui.tsx'
 
 const KEY = 'clipdrill:studio:v1'
 /** Why a save did not work, by ClassError code. The texts are translated in src/i18n/site.ts. */
@@ -55,27 +56,26 @@ export function Studio() {
   const account = useAccount()
   const teacher = !!account.user && !account.user.anonymous
   const [sets, setSets] = useState<SavedSet[]>([])
-  const [note, setNote] = useState('')
   const [checking, setChecking] = useState(false)
-  const failed = (e: unknown) => setNote(t((e instanceof ClassError && WHY[e.message]) || 'That did not work. Try again.'))
+  const failed = (e: unknown) => toast('error', t((e instanceof ClassError && WHY[e.message]) || 'That did not work. Try again.'))
   const refresh = useCallback(() => listSets().then(setSets, () => {}), [])
   useEffect(() => { if (teacher) refresh() }, [teacher, refresh])
 
-  const load = (s: DawState, n: string, slot: string | null) => { dispatch({ type: 'load', state: s }); setName(n); setId(slot); setNote('') }
+  const load = (s: DawState, n: string, slot: string | null) => { dispatch({ type: 'load', state: s }); setName(n); setId(slot) }
   const save = async () => {
     try {
       const slot = await saveSet(id, name || t('Untitled set'), pack(state))
       setId(slot); if (!name) setName(t('Untitled set'))
-      setNote(t('Saved to your account.')); refresh()
+      toast('done', t('Saved to your account.')); refresh()
     } catch (e) { failed(e) }
   }
   const open = (slot: string) => {
     const set = sets.find(x => x.id === slot), s = set && unpack(set.json)
-    if (set && s) load(s, set.name, set.id); else setNote(t('This set could not be opened.'))
+    if (set && s) load(s, set.name, set.id); else toast('error', t('This set could not be opened.'))
   }
   const remove = async () => {
-    if (!id || !confirm(fill(t('Delete the set "{name}" from your account?'), { name }))) return
-    try { await deleteSet(id); setId(null); setNote(t('Deleted from your account.')); refresh() } catch (e) { failed(e) }
+    if (!id || !(await ask(fill(t('Delete the set "{name}" from your account?'), { name }), t('Delete set')))) return
+    try { await deleteSet(id); setId(null); toast('done', t('Deleted from your account.')); refresh() } catch (e) { failed(e) }
   }
 
   return (
@@ -84,7 +84,7 @@ export function Studio() {
         <label className="studio-name">{t('Set')}
           <input value={name} maxLength={60} placeholder={t('Untitled set')} onChange={e => setName(e.target.value)} />
         </label>
-        <button className="btn btn-ghost" onClick={() => { if (confirm(t('Start an empty set? The set on screen is replaced.'))) load(initialState(), '', null) }}>{t('New set')}</button>
+        <button className="btn btn-ghost" onClick={async () => { if (await ask(t('Start an empty set? The set on screen is replaced.'), t('Replace set'))) load(initialState(), '', null) }}>{t('New set')}</button>
         {teacher ? (
           <>
             <button className="btn btn-ink" onClick={save}>{t(id ? 'Save' : 'Save to my account')}</button>
@@ -95,7 +95,7 @@ export function Studio() {
             {id && <button className="link-btn" onClick={remove}>{t('Delete from my account')}</button>}
           </>
         ) : <span className="studio-hint">{t('Your set is kept in this browser.')} {!session && <a href="#/teach">{t('Teachers: sign in to save sets to your account.')}</a>}</span>}
-        <span className="studio-note" role="status">{note}</span>
+        <span className="studio-note" />
         <button className="btn btn-signal" aria-expanded={checking} onClick={() => setChecking(!checking)}>{t('Check my set')}</button>
         {checking && <SetCheck state={state} close={() => setChecking(false)} />}
       </div>

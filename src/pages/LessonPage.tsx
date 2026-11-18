@@ -14,6 +14,7 @@ import { useT } from '../i18n/useT.ts'
 import { hasVoice, setVoiceRate, speak, stopSpeaking, voiceCount } from '../vo.ts'
 import { onAct, reportProgress, useClass, useClassPro, usePlan } from '../classroom.ts'
 import { useBroadcast } from './Live.tsx'
+import { toast } from '../ui.tsx'
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
 const KEY_LABEL: Record<string, string> = isMac ? { Cmd: '⌘', Shift: '⇧' } : { Cmd: 'Ctrl' }
@@ -140,7 +141,9 @@ function Player({ id }: { id: string }) {
     const last = stepIdx === lesson.steps.length - 1
     if (last && fresh) setBonus(true)
     const gain = xp + (last && fresh ? XP_PER_LESSON : 0), before = getProgress()
-    if (gain > 0 && before.sfx) rewardSound(level(before.xp + gain).n > level(before.xp).n ? 'level' : last ? 'lesson' : 'step')
+    const up = level(before.xp + gain).n > level(before.xp).n
+    if (gain > 0 && before.sfx) rewardSound(up ? 'level' : last ? 'lesson' : 'step')
+    if (up) toast('xp', fill(t('Level {n} reached.'), { n: level(before.xp + gain).n }), `+${gain} XP`)
     update(p => ({
       ...p,
       xp: p.xp + xp + (last && fresh ? XP_PER_LESSON : 0),
@@ -337,7 +340,7 @@ function Player({ id }: { id: string }) {
       </aside>
       <section className={`stage ${demo ? 'demo' : ''}`} ref={stage}>
         {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
-        <Daw state={state} dispatch={dispatch} />
+        <Daw state={state} dispatch={dispatch} synth={false} />
         {progress.guide && !run && !finished && <Guide state={state} step={step} container={stage} />}
         <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>
       </section>

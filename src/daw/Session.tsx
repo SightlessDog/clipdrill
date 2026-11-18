@@ -20,7 +20,7 @@ export function Session({ state, dispatch, pos, engine }: { state: DawState; dis
   return (
     <div className="session" style={{ gridTemplateColumns: `repeat(${state.tracks.length}, minmax(124px, 1fr)) ${room ? '104px ' : ''}116px` }}>
       {state.tracks.map((tr, t) => (
-        <div key={t} className={`track ${dropT === t ? 'drop' : ''} ${state.sel?.t === t ? 'focus' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}
+        <div key={t} className={`track ${dropT === t ? 'drop' : ''} ${state.sel?.t === t ? 'focus' : ''} ${tr.mute ? 'off' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}
           onDragOver={e => { if (!e.dataTransfer.types.includes('text/x-device')) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropT(t) }}
           onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropT(null) }}
           onDrop={e => { setDropT(null); dropDevice(e, type => dispatch({ type: 'addDevice', t, device: type })) }}>

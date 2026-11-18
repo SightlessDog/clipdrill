@@ -3,7 +3,8 @@ import { chromium } from 'playwright-core'
 const browser = await chromium.launch({ executablePath: process.env.HOME + '/Library/Caches/ms-playwright/chromium_headless_shell-1200/chrome-headless-shell-mac-arm64/chrome-headless-shell' })
 const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
 p.setDefaultTimeout(4000); p.on('pageerror', e => { console.log('PAGEERROR', String(e).slice(0, 300)); failed++ })
-p.on('dialog', d => d.accept())
+// The confirm dialog is part of the page (src/ui.tsx): confirm it as soon as it shows.
+await p.addInitScript(() => new MutationObserver(() => { const y = document.querySelector('[data-t="ask-yes"]'); if (y) { window.__lastDialog = document.querySelector('[data-t="ask"] p')?.textContent; y.click() } }).observe(document, { childList: true, subtree: true }))
 const google = []
 p.on('request', r => { if (/firebase|googleapis|gstatic|:9099|:9000/.test(r.url())) google.push(r.url()) })
 let failed = 0
