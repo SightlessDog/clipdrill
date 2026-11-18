@@ -219,14 +219,14 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
   })
 }
 
-// ponytail: the sampler has 16 channels (the Tone.js voices use the same numbers) and a set has up to 8 tracks, so the simulator's engine takes channels 0-7 and
-// every other engine (a "hear the target" audition) takes 8-15. Two auditions at once would share channels; give each
-// engine its own block if that ever happens.
-let engines = 0
+// The sampler has 16 channels and a set has up to 8 tracks, so two engines at a time can have library instruments:
+// the simulator's and one "hear the target" audition. A third engine at the same time plays the built-in sounds.
+const freeBlocks = [0, 8]
 
 export class Engine {
   private strips: Strip[] = []
-  private base = engines++ ? 8 : 0
+  private base = freeBlocks.shift() ?? -1
+  private warmed = false
   private master: GainNode
   private timer = 0
   private nextTime = 0
@@ -242,22 +242,36 @@ export class Engine {
     this.master.gain.value = 0.8
     this.master.connect(limiter(c)).connect(bus())
     this.timer = window.setInterval(() => this.tick(), 25)
-    for (const src of SOURCES) void src.load(c).then(() => this.route())
   }
 
-  /** Connect every loaded library instrument to the input of every track. */
+  /**
+   * Start loading the library instruments (several MB, once per page). The simulator and an audition call this.
+   * An engine without a simulator around it (the drum machine on the landing page) never does: it has only drums.
+   */
+  warm() {
+    if (this.warmed || this.base < 0) return
+    this.warmed = true
+    for (const src of SOURCES) void src.load(audio()).then(() => this.route())
+  }
+
+  /**
+   * Connect every loaded library instrument to the input of every track. Only while the engine is stopped:
+   * an instrument that finishes loading in the middle of a song takes over at the next start, not mid-phrase.
+   */
   private route() {
-    if (this.timer) SOURCES.forEach((src, k) => {
+    if (!this.timer || this.base < 0 || this.wasPlaying) return
+    SOURCES.forEach((src, k) => {
       const inst = src.live()
       if (inst) this.strips.forEach((st, i) => { st.unroute[k] ??= inst.route(this.base + i, st.input) })
     })
   }
 
-  /** Play a note of track `i` on the library instrument of its kind, when that has loaded. */
+  /** Play a note of track `i` on the library instrument of its kind, when that is connected to the track. */
   private sample: Sample = (i, kind, ...note) => {
-    const inst = SOURCES.find(src => src.has(kind))?.live()
-    inst?.note(this.base + i, kind, ...note)
-    return !!inst
+    const k = SOURCES.findIndex(src => src.has(kind)), inst = SOURCES[k]?.live()
+    if (!inst || !this.strips[i]?.unroute[k]) return false
+    inst.note(this.base + i, kind, ...note)
+    return true
   }
 
   /** Current 16th-step position for playhead drawing, or -1 when stopped. */
@@ -296,7 +310,10 @@ export class Engine {
 
   private tick() {
     const s = this.get(), c = audio()
-    if (!s.playing) { this.wasPlaying = false; return }
+    if (!s.playing) {
+      if (this.wasPlaying) { this.wasPlaying = false; this.route() }
+      return
+    }
     if (!this.wasPlaying) {
       this.wasPlaying = true
       this.step = 0
@@ -352,7 +369,7 @@ export class Engine {
   dispose() {
     clearInterval(this.timer)
     this.timer = 0
-    engines--
+    if (this.base >= 0) freeBlocks.push(this.base)
     this.strips.forEach(st => st.unroute.forEach(un => un?.()))
     this.master.disconnect()
   }
@@ -363,6 +380,7 @@ export function audition(state: DawState, bars = 2): () => void {
   const first = (i: number) => { const j = state.tracks[i].clips.findIndex(Boolean); return j < 0 ? null : j }
   const s: DawState = { ...state, playing: true, metronome: false, playingSlot: state.tracks.map((_, i) => state.playingSlot[i] ?? first(i)) }
   const e = new Engine(() => s)
+  e.warm()
   e.sync(s)
   const t = window.setTimeout(() => e.dispose(), (bars * 4 * 60000) / s.tempo + 200)
   return () => { clearTimeout(t); e.dispose() }

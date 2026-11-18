@@ -1,7 +1,7 @@
 // Synth voices from Tone.js (MIT). Only its instruments are used: the engine in audio.ts keeps the clock, the mixer,
 // the devices and the export, and gives every note an exact time. A voice plays into its track's input, like the sampler.
 // Tone.js loads on first use, from its inner modules: its index module makes a second AudioContext when it is imported.
-// SPIKE: one instrument (Bass = one MonoSynth, so one note at a time).
+// One instrument so far: Bass.
 import type { BaseContext } from 'tone/build/esm/core/context/BaseContext.js'
 import type { MonoSynthOptions } from 'tone/build/esm/instrument/MonoSynth.js'
 import type { RecursivePartial } from 'tone/build/esm/core/util/Interface.js'
@@ -22,6 +22,8 @@ export const PATCH: Partial<Record<Kind, Patch>> = {
 }
 /** Level of a Tone.js voice in dB. -6 gives one bass note the peak of the built-in bass (measured in scripts/e2e/sounds.mjs); nobody has tuned it by ear. */
 export const LEVEL_DB = -6
+/** Notes one track can sound at the same time. One more note takes the voice that ends first. */
+const VOICES = 6
 
 export const toned = (kind: Kind) => PATCH[kind] !== undefined && !builtInOnly()
 
@@ -31,25 +33,36 @@ const lib = () => Promise.all([
 ])
 type Lib = Awaited<ReturnType<typeof lib>>
 const hz = (p: number) => 440 * 2 ** ((p - 69) / 12)
+/** Seconds a voice still sounds after its note ends (longer than any patch's release), before another note may take it. */
+const TAIL = 0.5
 
-/** One voice per channel, made on its first note and connected to the node the channel was routed to. */
+/**
+ * Up to VOICES one-note voices per channel, each made on first need and connected to the node the channel was routed
+ * to. The engine picks the voice itself (Tone.js's PolySynth defers notes with its own timer, which does not run in
+ * the engine's offline render), so a chord sounds the same live and in the export.
+ */
 function voices(MonoSynth: Lib[3]['MonoSynth'], context: BaseContext): Sampler {
-  const out = new Map<number, AudioNode>(), made = new Map<number, { kind: Kind; synth: InstanceType<Lib[3]['MonoSynth']> }>()
+  type Voice = { synth: InstanceType<Lib[3]['MonoSynth']>; until: number }
+  const out = new Map<number, AudioNode>(), made = new Map<number, { kind: Kind; pool: Voice[] }>()
+  const drop = (ch: number) => { made.get(ch)?.pool.forEach(v => v.synth.dispose()); made.delete(ch) }
   return {
     route(ch, to) {
       out.set(ch, to)
-      return () => { out.delete(ch); made.get(ch)?.synth.dispose(); made.delete(ch) }
+      return () => { out.delete(ch); drop(ch) }
     },
     note(ch, kind, pitch, vel, t, dur) {
       const to = out.get(ch)
       if (!to) return
-      let v = made.get(ch)
-      if (v?.kind !== kind) {
-        v?.synth.dispose()
-        v = { kind, synth: new MonoSynth({ ...PATCH[kind], context, volume: LEVEL_DB } as Partial<MonoSynthOptions>) }
+      if (made.get(ch)?.kind !== kind) { drop(ch); made.set(ch, { kind, pool: [] }) }
+      const pool = made.get(ch)!.pool
+      let v = pool.find(v => v.until <= t)
+      if (!v && pool.length < VOICES) {
+        v = { synth: new MonoSynth({ ...PATCH[kind], context, volume: LEVEL_DB } as Partial<MonoSynthOptions>), until: 0 }
         v.synth.connect(to)
-        made.set(ch, v)
+        pool.push(v)
       }
+      v ??= pool.reduce((a, b) => (b.until < a.until ? b : a))
+      v.until = t + dur + TAIL
       v.synth.triggerAttackRelease(hz(pitch), dur, t, vel / 127)
     },
   }

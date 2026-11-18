@@ -1,8 +1,8 @@
 # Library instruments: specification
 
-Status: 2026-11-18. Two spike branches, not merged, not pushed, not deployed:
-`spike/spessasynth` (commit `252a531`, sampled piano) and `spike/tone` (on top of it, Tone.js bass).
-`develop` and production are unchanged: there, every sound is still synthesized by `src/daw/audio.ts`.
+Status: 2026-11-18. Branch `spike/tone` (three commits on top of `develop`: sampled piano, Tone.js bass, production
+fixes). Not merged, not pushed, not deployed. `develop` and production are unchanged: there, every sound is still
+synthesized by `src/daw/audio.ts`. What is left before a merge needs the owner (section 10).
 
 Sections 1 to 7 describe the code as built and what was measured. Sections 8 and 9 are a proposal for the next steps;
 nothing in them is built or decided. `docs/spec.md` describes the rest of the product.
@@ -27,7 +27,7 @@ publish its own source. Licences were read from GitHub on 2026-11-18.
 | Track kind | develop | spike branches | Source | Polyphony |
 |---|---|---|---|---|
 | Drums | built-in | built-in | none | n/a |
-| Bass | built-in (saw + low-pass) | Tone.js `MonoSynth` | `src/daw/tonejs.ts` | one note at a time |
+| Bass | built-in (saw + low-pass) | Tone.js `MonoSynth` voices | `src/daw/tonejs.ts` | 6 notes |
 | Keys | built-in (triangle + sine) | General MIDI program 0, Grand Piano | `src/daw/sampler.ts` | full |
 
 `?synth=old` in the address (before the `#`) keeps every built-in sound, to compare by ear:
@@ -55,26 +55,35 @@ interface Sampler {
 `audio.ts` holds the list of sources (`SOURCES`). Each entry has four functions: `has(kind)`, `live()` (the loaded
 instance or null), `load(context)` and `offline(context, notes, tempo)`. To add a source, add an entry.
 
-**Channels.** A channel is one track of one engine. The simulator's engine uses channels 0 to 7. Every other engine
-(a "hear the target" audition) uses 8 to 15. SpessaSynth has 16 channels, which sets this limit. Two auditions at the
-same time would share channels; this does not happen today and is marked in the code.
+**Channels.** A channel is one track of one engine. SpessaSynth has 16 channels and a set has up to 8 tracks, so
+two engines at a time get a block of 8: the simulator's and one "hear the target" audition. A third engine at the
+same time gets no block and plays the built-in sounds. A block returns to the pool when its engine is disposed.
 
-**Live path.** `new Engine()` starts `load()` of every source. When a source has loaded, the engine routes each
-track's channel to the track input. `playStep` offers every pitched note to the source of its track kind. If the
-source has not loaded, or has failed, the built-in sound plays that note.
+**Loading.** `Engine.warm()` starts `load()` of every source, once per page. The `Daw` component calls it when it
+appears, and so does an audition. The drum machine on the landing page uses an engine without `Daw` and never calls
+it, so the landing page loads no library (tested). Both libraries and the SoundFont are separate files, not part of
+the main bundle.
+
+**Live path.** When a source has loaded, the engine routes each track's channel to the track input, **but only
+while it is stopped**. A source that finishes loading in the middle of a song takes over at the next start, so the
+sound never changes mid-phrase. `playStep` offers every pitched note to the source of its track kind; a note goes to
+the source only when that source is routed to the note's track. Otherwise the built-in sound plays it.
 
 **Export path.** `render()` first collects all notes for sources, then asks each source for an offline instance in
-the engine's own `OfflineAudioContext`, routes it, and renders with the browser's `startRendering()`. If a source
+the engine's own `OfflineAudioContext`, routes it, and renders with the browser's `startRendering()`. A source is
+used in the export only when it loaded for live playback, so the file has the sound the learner heard. If a source
 fails here, its notes are rendered with the built-in sound and a warning is logged.
 
-**Loading.** Both libraries and the SoundFont are loaded with dynamic imports and are not in the main bundle.
+**Failure.** A library or the SoundFont that fails to load logs one warning. Every sound stays built-in, live and in
+the export (tested by blocking the files).
 
 ## 4. Source: SpessaSynth (`sampler.ts`)
 
 - Packages `spessasynth_lib` 4.4.8 and `spessasynth_core` 4.4.10, Apache-2.0. A SoundFont player in an AudioWorklet.
 - One synthesizer instance for the page. Worklet output 0 is the mix with the library's own effects. Outputs 2 to 17
   are the 16 channels without effects; these are used. They are not in the library's public types, so `sampler.ts`
-  reads the worklet node through a cast. Check this on every library update.
+  reads the worklet node through a cast and checks at load that it has 18 outputs. If an update moves them, the load
+  fails and the built-in sound stays. The library versions are pinned exactly in `package.json` for this reason.
 - The library's reverb, chorus and MIDI file player are not used.
 - MIDI channel 10 is a drum kit by default. It is switched to a normal channel after load.
 - `PROGRAM` maps a track kind to a General MIDI program. `TRIM` (3) is the gain of a sampled channel.
@@ -82,7 +91,8 @@ fails here, its notes are rendered with the built-in sound and a warning is logg
   `offlineSampler` builds that sequence from the collected notes (480 ticks per quarter note, the set's tempo,
   `skipToFirstNoteOn: false`). The built sequence is written to bytes and read back, because the builder object
   cannot be posted to the worklet.
-- **SoundFont:** `public/sf/clipdrill.sf2`, 2.2 MB, one preset. `node scripts/sf.ts <GeneralUser-GS.sf2>` cuts it from
+- **SoundFont:** `src/daw/clipdrill.sf2`, 2.2 MB, one preset. It is imported, so the build gives it a hashed name under
+  `/assets/`, served with `immutable` caching (tested). `node scripts/sf.ts <GeneralUser-GS.sf2>` cuts it from
   GeneralUser GS 2.0.3 (32 MB). To add an instrument, add its program number to `KEEP` in that script and to `PROGRAM`.
 - **CSP:** `script-src` gained `'wasm-unsafe-eval'`. The library compiles a WebAssembly Vorbis decoder when it loads
   and throws without it. The value allows WebAssembly, not JavaScript `eval`.
@@ -101,62 +111,70 @@ Package `tone` 15.1.22, MIT. Only instrument classes are used. Four rules, each 
 4. **Always pass the time.** `triggerAttackRelease(frequency, duration, time, velocity)` with the engine's time.
    Tone.js's Transport is never started.
 
-- One `MonoSynth` per channel, made on the channel's first note and connected to the track input.
+- Up to 6 `MonoSynth` voices per channel, each made on first need and connected to the track input. The adapter
+  picks the voice: a free one, else a new one, else the one that ends first. It does not use `PolySynth` (section 7,
+  finding 1). The same code picks voices live and in the export.
 - `PATCH` maps a track kind to a patch. A patch is the plain options object of the voice (`Patch` type), so it is
   data, not code. `LEVEL_DB` (-6) is the voice level.
 - **Export:** a Tone.js `OfflineContext` wraps the engine's `OfflineAudioContext`. All notes are scheduled before the
-  render. The engine renders as before. The export uses Tone.js only when the live instance loaded, so the file has
-  the sound the learner heard.
+  render. The engine renders as before.
 
 ## 6. Measured results
 
-`scripts/e2e/sounds.mjs`, headless Chromium, one note at step 4 at 120 BPM (0.5 s), 17 checks, all pass.
+`scripts/e2e/sounds.mjs`: one note at step 4 at 120 BPM (0.5 s), 21 checks. All pass in headless Chromium 143,
+Firefox 159 and WebKit 27.2 (Playwright builds, on macOS).
 
-| Check | Keys, SpessaSynth | Bass, Tone.js |
+| Check (Chromium) | Keys, SpessaSynth | Bass, Tone.js |
 |---|---|---|
 | Export: note starts at | 0.509 s | 0.507 s |
 | Export: muted track peak | 0 | 0 |
 | Export: fader at -12 dB, level ratio (expected 0.251) | 0.251 | 0.251 |
+| Export: three notes on one step, level against one note (built-in: 1.70) | 1.65 | 2.05 |
 | Export: peak against the built-in sound | 0.91 | 1.02 |
 | Live: track meter moves | yes | yes |
+| Libraries blocked: built-in sound, live and export | yes | yes |
 
-The built-in sounds start at 0.510 s by the same threshold, so the three agree to about 3 ms.
+The built-in sounds start at 0.510 s by the same threshold, so the three agree to about 3 ms. In Firefox the bass
+peak is 0.73 of the built-in bass, not 1.02: its filter gives a different level. Not judged by ear.
 
 Cost, production build:
 
 | Part | Size | Loaded |
 |---|---|---|
-| Main bundle | 758 kB (753 kB on `develop`), 250 kB gzip | always |
-| Tone.js chunks | 215 kB, 55 kB gzip | on first simulator |
-| SpessaSynth library | 847 kB, 264 kB gzip | on first simulator |
-| SpessaSynth worklet | 816 kB | on first simulator |
-| Piano SoundFont | 2.2 MB | on first simulator |
+| Main bundle | 759 kB (753 kB on `develop`), 250 kB gzip | always |
+| Tone.js chunks | 215 kB, 55 kB gzip | when a simulator appears |
+| SpessaSynth library | 847 kB, 264 kB gzip | when a simulator appears |
+| SpessaSynth worklet | 816 kB | when a simulator appears |
+| Piano SoundFont | 2.2 MB | when a simulator appears |
 
-Other suites on `spike/tone`: lesson replay (39 lessons, 144 steps), `play.mjs` (19), `play2.mjs` (8), `play3.mjs` (12),
-`studio.mjs` (13) and the hosting suite under the real CSP (7 cases) pass. The hosting suite has a new case: the
-Studio loads both libraries with no CSP violation and no load warning.
+Other suites on this branch, all passing: lesson replay (39 lessons, 144 steps), `play.mjs` (19), `play2.mjs` (8),
+`play3.mjs` (12), `studio.mjs` (13), the classroom suite on the emulators, and the hosting suite under the real CSP
+(8 cases). New hosting cases: the Studio loads both libraries with no CSP violation and no load warning, the
+SoundFont is served `immutable`, and the landing page requests neither library nor the SoundFont.
 
 ## 7. Findings and limits
 
-1. **Nobody has listened.** All checks measure level and timing. Sound quality, the levels `TRIM` and `LEVEL_DB`, and
-   the bass patch need the owner's ears.
-2. **Tone.js `PolySynth` is silent in the engine's export.** Probe: a three-note chord, `PolySynth` in a wrapped
+1. **Tone.js `PolySynth` is silent in the engine's export.** Probe: a three-note chord, `PolySynth` in a wrapped
    offline context. Rendered with the browser's `startRendering()`: peak 0. Rendered with Tone.js's own
    `OfflineContext.render()`: peak 1.35, start at 0.502 s. Cause: `PolySynth` defers future notes with a Tone.js timer,
-   and only Tone.js's render advances that timer. `MonoSynth` schedules directly and needs no timer.
-3. **`PolySynth` live needs `lookAhead` above the clock interval.** With `lookAhead: 0` (today's value) its deferred
-   notes would fire at, not before, their time. Not measured; read from its source.
-4. **Bass is monophonic now.** Two bass notes on one step: the built-in bass played both, the `MonoSynth` plays the
-   last. No lesson was found to fail on this, because lesson checks read the state, not the audio.
-5. **The libraries load wherever a simulator appears, the landing page included.** About 4 MB more, before compression, for a
-   first visitor, after the page has rendered. Not acceptable for production as it is.
-6. **SoundFont origin.** GeneralUser GS allows commercial software use. Its author states that he cannot be fully
-   sure of the origin of every sample. Licence text: `public/sf/GeneralUser-GS-LICENSE.txt`.
-7. **Browsers.** Only headless Chromium was tested. Safari and Firefox were not.
-8. **Caching.** `clipdrill.sf2` has no hash in its name; its cache headers were not checked.
-9. **Limits of Tone.js for a full synth:** no oscillator hard sync, and its filter is the browser's biquad, not an
+   and only Tone.js's render advances that timer. `MonoSynth` schedules directly. This is why the adapter has its own
+   voice pool. Live, `PolySynth` would also need `lookAhead` above the clock interval (read from its source, not measured).
+2. **Nobody has listened.** All checks measure level and timing. Sound quality, the levels `TRIM` and `LEVEL_DB`, and
+   the bass patch need the owner's ears.
+3. **Real devices.** The three browser engines were tested headless on one Mac. Safari on an iPhone or iPad, Android
+   and slow machines were not. The sampler runs in an audio thread and should hold, but this is not measured.
+4. **SoundFont origin.** GeneralUser GS allows commercial software use. Its author states that he cannot be fully
+   sure of the origin of every sample. Licence text: `src/daw/clipdrill.sf2.LICENSE.txt`, also in the notices file.
+5. **First seconds.** Until the 4 MB have loaded, the built-in sounds play, and they stay until the next stop. On a
+   slow connection a learner hears the built-in sound first and the library sound from the next start.
+6. **SoundFont size.** 2.2 MB of uncompressed samples. The SF3 format (Vorbis) would be about a tenth; it needs an
+   encoder in `scripts/sf.ts` and is lossy. Not done.
+7. **Limits of Tone.js for a full synth:** no oscillator hard sync, and its filter is the browser's biquad, not an
    analog-style ladder.
-10. **Voice-over and translations** are not affected: no text changed.
+8. **Licence notices.** `public/third-party-notices.txt` (from `node scripts/notices.ts`) carries the licence texts of
+   Tone.js, its three dependencies, SpessaSynth and the SoundFont. It does not list React, Firebase or the fonts;
+   those were shipped without a notices file before this work.
+9. **Voice-over and translations** are not affected: no text changed.
 
 ## 8. Proposal: synth device (next step, not built)
 
@@ -167,15 +185,8 @@ whole synth course.
 (`OmniOscillator`: waveform, pulse width, unison, detune), sub oscillator, noise, one low-pass filter with its own
 envelope, amp envelope, one LFO with a target chooser, glide. Stock `MonoSynth` has one oscillator.
 
-**Polyphony.** Decide before building, because of finding 2. Options:
-
-| Option | Export | Cost |
-|---|---|---|
-| A. A fixed pool of mono voices, allocated by the engine | works with today's render | about 20 lines of own code, full control of voice stealing |
-| B. Tone.js `PolySynth` | needs Tone.js's `render()` for the whole export, and `lookAhead` 0.1 live | no own allocation code; the export path changes for every track |
-
-Recommendation: A. It keeps one render path, and allocation by the engine is the same live and offline, so a lesson
-target sounds the same in both.
+**Polyphony.** Built for the bass: the adapter's pool of mono voices (section 5). The synth device uses the same
+pool with its own voice class. `PolySynth` is not used (section 7, finding 1).
 
 **Patch as data.** A patch is a flat record of numbers and enum strings with fixed ranges, in `DawState`, per track.
 Reasons, all existing mechanisms:
@@ -204,21 +215,29 @@ uses decision 4 in section 1. Lessons that teach it must say so.
   (chorus, distortion: Tone.js has both), a patch browser, many target patches.
 - Open: price, name, whether it is part of Pro or sold alone.
 
-## 10. Before either spike goes to `develop`
+## 10. Before this goes to `develop`
 
-1. The owner listens to both sounds and to `?synth=old`, and sets or rejects the levels.
-2. Decide on `'wasm-unsafe-eval'` in the CSP.
-3. Decide on the SoundFont (keep GeneralUser GS, or one with a known origin).
-4. Load the libraries on first play or first note, not on every page with a simulator.
-5. Test in Safari and Firefox, and on a phone.
-6. Hash or cache-control for the SoundFont file.
-7. Decide whether Bass stays monophonic.
-8. Re-record nothing: voice-over is unaffected. Update section 4 of `docs/spec.md` ("all sounds are synthesized").
+Done on 2026-11-18: libraries load only where a simulator is (not on the landing page); no change of sound
+mid-song; polyphonic bass; safe channel blocks; hashed, immutable SoundFont file; exact library versions; a check
+of the library's internal outputs at load; licence notices; Firefox and WebKit runs; a test with the libraries blocked.
+
+Open, and none of it can be done without the owner:
+
+1. **Listen** to `#/studio` and to `?synth=old#/studio`. Accept or change the piano, the bass patch and the two levels.
+2. **`'wasm-unsafe-eval'` in the CSP.** It is in `firebase.json` on this branch. SpessaSynth does not load without it.
+   It allows WebAssembly only. Accepting the piano means accepting this entry.
+3. **SoundFont origin** (finding 4): keep GeneralUser GS, or ask the lawyer in the planned trademark hour.
+4. **One real phone and one real Safari**, by hand, before the deploy.
+
+At the merge: change section 4 of `docs/spec.md` ("all sounds are synthesized"), and deploy hosting only: no
+function and no database rule changed.
 
 ## 11. Tests
 
-- `scripts/e2e/sounds.mjs`: both sources, live and export, one audio context, no `blob:` request. Needs a freshly
-  started dev server on port 5199: after a hot update the page and the script load two copies of a module.
-- `firebase/hosting.test.mjs`: the Studio under the real CSP.
-- A source that fails to load is covered by the code path, and was seen once for real during the build (the export
-  fell back to the built-in sound). There is no automated test that forces the failure.
+- `scripts/e2e/sounds.mjs [chromium|firefox|webkit]`: both sources, live and export, chords, one audio context, no
+  `blob:` request, and the built-in sound when the libraries are blocked. Needs a freshly started dev server on port
+  5199: after a hot update the page and the script load two copies of a module. Firefox and WebKit need
+  `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install firefox webkit` once. Without that variable the install
+  deletes the cached Chromium 1200 that every e2e script uses (this happened on 2026-11-18; restore it with
+  `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core@1.57.0 install chromium chromium-headless-shell`).
+- `firebase/hosting.test.mjs`: the Studio and the landing page under the real CSP and cache headers.

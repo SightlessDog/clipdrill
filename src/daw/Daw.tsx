@@ -44,6 +44,7 @@ const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: 
 
 export function Daw({ state, dispatch }: { state: DawState; dispatch: Dispatch }) {
   const { engine, pos } = useEngine(state)
+  useEffect(() => { engine?.warm() }, [engine]) // library instruments: wanted wherever the whole simulator is on screen
   const root = useRef<HTMLDivElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<false | 'keys' | 'export'>(false)

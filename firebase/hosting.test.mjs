@@ -85,11 +85,24 @@ await test('/#/studio loads the sampler worklet and the SoundFont without CSP vi
   const { page, problems } = await open('#/studio', { emulators: false })
   try {
     // A failed worklet script or SoundFont ends in the console warning that `open` collects (Playwright does not report the worklet's own fetch).
-    const sf = page.waitForResponse((r) => r.url().endsWith('/sf/clipdrill.sf2'), { timeout: 10_000 })
+    const sf = page.waitForResponse((r) => /\/assets\/clipdrill-[\w-]+\.sf2$/.test(r.url()), { timeout: 10_000 })
     await page.reload({ waitUntil: 'networkidle' })
     assert.equal((await sf).status(), 200)
+    assert.match((await sf).headers()['cache-control'], /immutable/)
     await page.waitForTimeout(1500)
     assert.deepEqual(problems, [])
+  } finally { await page.close() }
+})
+
+await test('the landing page loads neither audio library nor the SoundFont', async () => {
+  const page = await browser.newPage()
+  try {
+    const heavy = []
+    page.on('request', (r) => { if (/\.sf2$|spessasynth|MonoSynth|\/assets\/dist-/.test(r.url())) heavy.push(new URL(r.url()).pathname) })
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+    await page.click('.machine button').catch(() => {})
+    await page.waitForTimeout(1500)
+    assert.deepEqual(heavy, [])
   } finally { await page.close() }
 })
 

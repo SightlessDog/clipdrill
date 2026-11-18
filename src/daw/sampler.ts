@@ -4,6 +4,8 @@
 // SPIKE: one instrument (Keys = piano).
 import type { WorkletSynthesizer } from 'spessasynth_lib'
 import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url'
+// Cut from GeneralUser GS by scripts/sf.ts. Imported, so the build gives the file a hashed name and it is cached for good.
+import soundFontUrl from './clipdrill.sf2?url'
 import type { Kind } from './model.ts'
 
 /** General MIDI program per track kind (bank 0). A kind that is not listed keeps its synthesized sound. */
@@ -12,7 +14,8 @@ export const PROGRAM: Partial<Record<Kind, number>> = { keys: 0 }
 export const TRIM = 3
 
 /** `?synth=old` in the address keeps every built-in sound, to compare by ear. */
-export const builtInOnly = () => new URLSearchParams(location.search).get('synth') === 'old'
+const OLD = new URLSearchParams(location.search).get('synth') === 'old'
+export const builtInOnly = () => OLD
 export const sampled = (kind: Kind) => PROGRAM[kind] !== undefined && !builtInOnly()
 
 export interface Sampler {
@@ -25,14 +28,19 @@ export interface Sampler {
 export interface SampledNote { ch: number; kind: Kind; pitch: number; vel: number; t: number; dur: number }
 
 let bank: Promise<ArrayBuffer> | null = null
-const soundBank = () => (bank ??= fetch(`${import.meta.env.BASE_URL}sf/clipdrill.sf2`).then(r => {
+const soundBank = () => (bank ??= fetch(soundFontUrl).then(r => {
   if (!r.ok) throw new Error(`SoundFont: HTTP ${r.status}`)
   return r.arrayBuffer()
 }))
 
 // The per-channel outputs are not in the library's public types: output 0 is the mix with its own effects,
 // outputs 2..17 are the 16 channels without them (see `getMergedOutput` in spessasynth_lib).
-const worklet = (s: WorkletSynthesizer) => (s as unknown as { worklet: AudioWorkletNode }).worklet
+function worklet(s: WorkletSynthesizer) {
+  const node = (s as unknown as { worklet?: AudioWorkletNode }).worklet
+  // A library update that changes this fails here, at load, and the built-in sound stays.
+  if (!node || node.numberOfOutputs < 18) throw new Error('SpessaSynth: the per-channel outputs are not where they were')
+  return node
+}
 
 function router(c: BaseAudioContext, synth: WorkletSynthesizer) {
   return (ch: number, to: AudioNode) => {
@@ -57,6 +65,7 @@ export function loadSampler(c: AudioContext): Promise<Sampler | null> {
       const synth = new WorkletSynthesizer(c)
       await synth.soundBankManager.addSoundBank(sf.slice(0), 'main')
       await synth.isReady
+      worklet(synth) // check the outputs now, not on the first note
       synth.midiChannels[9].setDrums(false) // General MIDI makes channel 10 a drum kit; here every channel is a track
       const set = new Map<number, Kind>()
       live = {
@@ -81,6 +90,7 @@ const TICKS = 480 // per quarter note
  * before the render starts (Chromium drops later messages to an offline worklet), so the notes arrive as one list.
  */
 export async function offlineSampler(c: OfflineAudioContext, notes: SampledNote[], tempo: number): Promise<Sampler['route']> {
+  if (!live) throw new Error('SpessaSynth has not loaded') // keeps the export on the sound the learner heard
   const [{ WorkletSynthesizer }, { MIDIBuilder, BasicMIDI }, sf] = await Promise.all([import('spessasynth_lib'), import('spessasynth_core'), soundBank(), c.audioWorklet.addModule(processorUrl)])
   const ticks = (seconds: number) => Math.round((seconds * tempo * TICKS) / 60)
   const midi = new MIDIBuilder({ timeDivision: TICKS, initialTempo: tempo })
