@@ -53,6 +53,46 @@ for (const lesson of LESSONS) {
   assert.equal(reduce(s, { type: 'deleteTrack', t: 0 }), s, "the course's own tracks cannot be deleted")
 }
 
+// Device chain: every device survives the network check, devices reorder and duplicate, and ids never repeat.
+{
+  const types = ['Auto Filter', 'Chorus-Ensemble', 'Compressor', 'Delay', 'EQ Eight', 'Reverb', 'Saturator', 'Utility'] as const
+  let s = initialState()
+  for (const device of types) s = reduce(s, { type: 'addDevice', t: 0, device })
+  assert.deepEqual(sanitize(s, s.log), s, 'a set with every device survives the network check')
+  assert.equal(reduce(s, { type: 'addDevice', t: 0, device: 'Reverb' }), s, 'no more than 8 devices on a track')
+  const order = (x: DawState, t = 0) => x.tracks[t].devices.map(d => d.type).join()
+  const ids = (x: DawState) => x.tracks.flatMap(tr => tr.devices.map(d => d.id))
+  assert.equal(new Set(ids(s)).size, 8)
+
+  // Reorder: `to` is the gap the device is dropped into. The id stays, so the envelope follows the device.
+  let m = initialState()
+  for (const device of ['Saturator', 'Utility', 'Reverb'] as const) m = reduce(m, { type: 'addDevice', t: 1, device })
+  const [sat, util, rev] = m.tracks[1].devices.map(d => d.id)
+  m = reduce(m, { type: 'autoPoint', t: 1, id: `${sat}:drive`, step: 0, v: 0.5 })
+  const moved = reduce(m, { type: 'moveDevice', t: 1, id: sat, to: 3 })
+  assert.equal(order(moved, 1), 'Utility,Reverb,Saturator'); assert.equal(moved.tracks[1].devices[2].id, sat); assert.ok(moved.auto[1][`${sat}:drive`])
+  assert.equal(order(reduce(m, { type: 'moveDevice', t: 1, id: rev, to: 0 }), 1), 'Reverb,Saturator,Utility')
+  assert.equal(order(reduce(m, { type: 'moveDevice', t: 1, id: util, to: 0 }), 1), 'Utility,Saturator,Reverb')
+  for (const to of [0, 1, NaN]) assert.equal(reduce(m, { type: 'moveDevice', t: 1, id: sat, to }), m, 'a drop next to itself changes nothing')
+  assert.equal(reduce(m, { type: 'moveDevice', t: 1, id: 999, to: 0 }), m); assert.equal(reduce(m, { type: 'moveDevice', t: 9, id: sat, to: 0 }), m)
+  assert.deepEqual(sanitize(moved, moved.log), moved)
+  // A device from the Browser lands in the gap it was dropped into.
+  assert.equal(order(reduce(m, { type: 'addDevice', t: 1, device: 'Delay', at: 1 }), 1), 'Saturator,Delay,Utility,Reverb')
+  // Duplicate: the copy follows the original, with the same settings and its own id.
+  const dup = reduce(reduce(m, { type: 'param', t: 1, id: util, key: 'width', value: 0.5 }), { type: 'duplicateDevice', t: 1, id: util })
+  assert.equal(order(dup, 1), 'Saturator,Utility,Utility,Reverb'); assert.equal(dup.tracks[1].devices[2].p.width, 0.5); assert.equal(new Set(ids(dup)).size, 4)
+  // Removing a device removes its envelopes, so the next device cannot inherit them.
+  const gone = reduce(reduce(m, { type: 'autoShow', t: 1, id: `${sat}:drive` }), { type: 'removeDevice', t: 1, id: sat })
+  assert.deepEqual(gone.auto[1], {}); assert.equal(gone.autoShow[1], 'volume')
+
+  // A set that was loaded (a reload starts the module again) gets a fresh id for the next device, on any track.
+  const loaded = sanitize(JSON.parse(JSON.stringify(m)))!
+  const after = reduce(reduce(loaded, { type: 'addDevice', t: 1, device: 'Delay' }), { type: 'addDevice', t: 0, device: 'Delay' })
+  assert.equal(new Set(ids(after)).size, 5, 'a device added after a load has its own id')
+  // Two devices with one id in data from outside: one is kept.
+  assert.equal(sanitize({ tracks: [{ devices: [{ id: 3, type: 'Reverb' }, { id: 3, type: 'Delay' }] }] })!.tracks[0].devices.length, 1)
+}
+
 // Every guide target function runs on the setup state without throwing.
 for (const l of LESSONS) { const s = l.setup?.() ?? initialState(); l.steps.forEach(st => st.at?.(s)) }
 

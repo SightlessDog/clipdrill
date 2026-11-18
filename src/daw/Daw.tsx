@@ -9,10 +9,13 @@ import { INSTRUMENTS, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Acti
 const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
 const EFFECTS: { type: DeviceType; desc: string }[] = [
   { type: 'Auto Filter', desc: 'Sweepable low-pass filter' },
+  { type: 'Chorus-Ensemble', desc: 'Thickens a sound with moving copies of itself' },
   { type: 'Compressor', desc: 'Controls dynamics' },
   { type: 'Delay', desc: 'Echoes in time with the song' },
   { type: 'EQ Eight', desc: 'Cuts or boosts frequency ranges' },
   { type: 'Reverb', desc: 'Adds room and space' },
+  { type: 'Saturator', desc: 'Adds warmth, grit or distortion' },
+  { type: 'Utility', desc: 'Sets the gain and the stereo width' },
 ]
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -350,7 +353,7 @@ const SHEET: [string, [string, string][]][] = [
   ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip']]],
   ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
   ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
-  ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Double-click', 'Reset to default'], ['Drag', 'Knobs and faders move vertically']]],
+  ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Drag', 'Knobs and faders move vertically'], ['⇧ Drag', 'Turn a knob in fine steps'], ['0-9, Enter', 'Type a knob value (Esc cancels)'], ['Double-click', 'Reset to default'], ['Delete', 'Reset the focused knob to default'], ['Click a title bar', 'Select the device'], ['Delete', 'Remove the selected device'], [`${MOD} D`, 'Duplicate the selected device'], ['Drag a title bar', 'Change the order of devices']]],
 ]
 
 /** Length of the song in bars: to the end of the last Arrangement clip, or 8 bars of the playing Session clips. */

@@ -563,6 +563,8 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .knob-label { font-size: 9px; color: var(--dim); }
 .knob-value { font: 500 10px/1.2 var(--num, inherit); font-variant-numeric: tabular-nums; }
 .mixer .knob-label { display: none; }
+.knob.dragging .knob-value { color: var(--bg, #000); background: var(--acc, #3ee58f); border-radius: 3px; padding: 0 3px; }
+.knob-entry { width: 46px; height: 14px; padding: 0 2px; font: 500 10px/1.2 var(--num, inherit); text-align: center; color: var(--tx); background: var(--lcd, #000); border: 1px solid var(--acc, #3ee58f); border-radius: 3px; }
 
 /* Arrangement View: timeline on the left, track names on the right */
 .arrangement { position: relative; flex: 1; display: flex; min-width: 0; background: var(--bg); }
@@ -689,6 +691,10 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .device header { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-bottom: 1px solid var(--rule); font-weight: 600; }
 .power { width: 10px; height: 10px; border-radius: 50% !important; border: 1px solid var(--edge) !important; background: #45413a !important; flex-shrink: 0; }
 .power.on { background: var(--play) !important; box-shadow: 0 0 6px #3ee58f99; }
+.daw .device header[draggable] { cursor: grab; }
+.daw .device header:focus { outline: none; background: color-mix(in srgb, var(--acc) 22%, transparent); }
+.device:has(> header:focus) { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+.chain-mark { flex: none; width: 3px; margin: 0 -5.5px; border-radius: 2px; background: var(--acc); box-shadow: 0 0 6px var(--acc); }
 .dev-x { margin-left: auto; color: var(--dim); font-size: 14px; line-height: 1; width: 16px; height: 16px; }
 .dev-x:hover { color: #fff; }
 .dev-display { display: block; margin: 8px 8px 0; width: calc(100% - 16px); height: 64px; background: var(--lcd); border: 1px solid #000; border-radius: 6px; }
