@@ -1,7 +1,7 @@
 // Sampled instruments. SpessaSynth (Apache-2.0) plays a SoundFont in an AudioWorklet; each MIDI channel comes out
 // dry on its own output, so a track's sound still runs through the simulator's own devices, fader and export.
 // The library and the SoundFont load on first use and are never part of the main bundle.
-// SPIKE: one instrument (Keys = piano). `?synth=old` in the address switches it off, to compare by ear.
+// SPIKE: one instrument (Keys = piano).
 import type { WorkletSynthesizer } from 'spessasynth_lib'
 import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url'
 import type { Kind } from './model.ts'
@@ -11,7 +11,9 @@ export const PROGRAM: Partial<Record<Kind, number>> = { keys: 0 }
 /** Level of a sampled track against the synthesized ones. 3 gives one piano note the peak of one synthesized note (measured in scripts/e2e/sampler.mjs); nobody has tuned it by ear. */
 export const TRIM = 3
 
-export const sampled = (kind: Kind) => PROGRAM[kind] !== undefined && new URLSearchParams(location.search).get('synth') !== 'old'
+/** `?synth=old` in the address keeps every built-in sound, to compare by ear. */
+export const builtInOnly = () => new URLSearchParams(location.search).get('synth') === 'old'
+export const sampled = (kind: Kind) => PROGRAM[kind] !== undefined && !builtInOnly()
 
 export interface Sampler {
   /** Send the dry sound of MIDI channel `ch` into `to`. Returns the function that takes it out again. */
@@ -66,7 +68,7 @@ export function loadSampler(c: AudioContext): Promise<Sampler | null> {
         },
       }
     } catch (e) {
-      console.warn('Sampled instruments are not available, using the built-in sounds.', e)
+      console.warn('A library instrument (SpessaSynth) is not available, using the built-in sound.', e)
     }
     return live
   })())

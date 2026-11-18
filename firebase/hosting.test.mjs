@@ -47,7 +47,7 @@ await test('hashed assets are immutable; the voice manifest is revalidated', asy
 async function open(hash, { emulators = true } = {}) {
   const page = await browser.newPage()
   const problems = [], sockets = []
-  page.on('console', (m) => { if (/Content Security Policy|Sampled instruments are not available/.test(m.text())) problems.push(`console: ${m.text()}`) })
+  page.on('console', (m) => { if (/Content Security Policy|A library instrument/.test(m.text())) problems.push(`console: ${m.text()}`) })
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`))
   page.on('websocket', (ws) => sockets.push(ws.url()))
   await page.exposeFunction('__csp', (v) => problems.push(`violation: ${v}`))
