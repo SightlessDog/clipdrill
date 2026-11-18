@@ -4,7 +4,7 @@ import { ClipEditor } from './ClipEditor.tsx'
 import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
 import { Arrangement } from './Arrangement.tsx'
-import { INSTRUMENTS, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Action, type DawState, type DeviceType, type Dispatch, type Kind } from './model.ts'
+import { INSTRUMENTS, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
 
 const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
 const EFFECTS: { type: DeviceType; desc: string }[] = [
@@ -17,6 +17,7 @@ const EFFECTS: { type: DeviceType; desc: string }[] = [
 
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = isMac ? '⌘' : 'Ctrl'
+const ALT = isMac ? '⌥' : 'Alt'
 
 /** Engine bound to the latest state; also exposes the playhead step (re-renders only when the step changes). */
 export function useEngine(state: DawState) {
@@ -40,6 +41,14 @@ type Zone = 'session' | 'clip' | 'devices' | 'browser'
 const zoneOf = (el: Element): Zone =>
   el.closest('.roll, .clip-props') ? 'clip' : el.closest('.chain') ? 'devices' : el.closest('.browser') ? 'browser' : 'session'
 
+/** What Undo restores. Transport, selection, view and launch state are not part of it, as in Live. */
+type Doc = Pick<DawState, 'tracks' | 'arr' | 'auto' | 'tempo'>
+const docOf = (s: DawState): Doc => ({ tracks: s.tracks, arr: s.arr, auto: s.auto, tempo: s.tempo })
+// By reference first. The deep check is for a state rebuilt by `sanitize` (teacher control), where every object is new.
+const sameDoc = (a: DawState, b: DawState) =>
+  (a.tracks === b.tracks && a.arr === b.arr && a.auto === b.auto && a.tempo === b.tempo) || JSON.stringify(docOf(a)) === JSON.stringify(docOf(b))
+const UNDO_STEPS = 100
+
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 
 /** `synth`: false hides the synth panel (lessons, whose steps are about Live's own devices). */
@@ -51,8 +60,58 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   const [sheet, setSheet] = useState<false | 'keys' | 'export'>(false)
   const clicked = useRef<Zone>('session') // the area the learner clicked last
   const typed = useRef('') // digits typed for "set velocity"
-  const live = useRef({ state, sheet })
-  live.current = { state, sheet }
+  // The note editor's insert marker (manual, Editing MIDI: "Clicking in the MIDI Note Editor selects a point in time,
+  // represented by a flashing insert marker"). Paste lands there. It belongs to one clip; another clip starts at 0.
+  const [mark, setMark] = useState<{ t: number; s: number; step: number } | null>(null)
+  const markStep = mark && state.sel && mark.t === state.sel.t && mark.s === state.sel.s ? mark.step : 0
+  const live = useRef({ state, sheet, markStep })
+  live.current = { state, sheet, markStep }
+  const markAt = (step: number) => { const sel = live.current.state.sel; if (sel) setMark({ ...sel, step }) }
+  // Edit > Cut / Copy / Paste. The clipboard is the simulator's own: not in the state and not the system clipboard.
+  const clipboard = useRef<{ notes?: Note[]; clip?: Clip }>({})
+
+  // Undo history (Edit > Undo / Redo). It lives here and not in the state, so saved sets, class sync and lesson checks keep their shape.
+  const hist = useRef({ undo: [] as Doc[], redo: [] as Doc[], prev: state, cut: true, pending: null as { state: DawState; dir: 'undo' | 'redo' } | null })
+  const [can, setCan] = useState({ undo: false, redo: false })
+  useEffect(() => {
+    const h = hist.current, prev = h.prev
+    h.prev = state
+    if (state === prev) return
+    if (h.pending?.state === state) {
+      // Our own undo or redo arrived: move the step to the other stack.
+      const { dir } = h.pending
+      ;(dir === 'undo' ? h.undo : h.redo).pop()
+      ;(dir === 'undo' ? h.redo : h.undo).push(docOf(prev))
+    } else if (state.log !== prev.log && !(state.log.length === prev.log.length + 1 && prev.log.every((x, i) => x === state.log[i]))) {
+      // The action trail was replaced, not continued: a `load` from outside (New set, open a set, lesson reset, solution replay).
+      h.undo = []; h.redo = []
+    } else if (!sameDoc(prev, state)) {
+      // One gesture is one step: `reduce` logs a run of a continuous action once, so an unchanged trail means the same
+      // drag. A new press of the pointer or of a key always starts a new step (two drags of one fader are two steps).
+      if (h.cut || state.log !== prev.log) { h.undo.push(docOf(prev)); if (h.undo.length > UNDO_STEPS) h.undo.shift() }
+      h.redo = []
+      h.cut = false
+    }
+    h.pending = null
+    setCan(c => (c.undo === !!h.undo.length && c.redo === !!h.redo.length ? c : { undo: !!h.undo.length, redo: !!h.redo.length }))
+  }, [state])
+  const step = (dir: 'undo' | 'redo', via?: 'kbd') => {
+    const h = hist.current, st = live.current.state, d = (dir === 'undo' ? h.undo : h.redo).at(-1)
+    if (!d) return
+    // The old document under the current transport, view and selection. Selections that point into the document are
+    // cleared. ponytail: when the number of tracks changes, the launched clips stop and the lanes show Volume again.
+    const n = d.tracks.length, same = n === st.tracks.length
+    const next: DawState = {
+      ...st, ...d, selNotes: [], arrSel: null, loopSel: false, sel: st.sel && { t: Math.min(st.sel.t, n - 1), s: st.sel.s },
+      playingSlot: d.tracks.map((tr, i) => { const p = same ? st.playingSlot[i] : null; return p !== null && tr.clips[p] ? p : null }),
+      over: d.tracks.map((_, i) => same && st.over[i]), autoShow: d.tracks.map((_, i) => (same ? st.autoShow[i] : 'volume')),
+      log: [...st.log, dir + (via ? ':' + via : '')], // the trail keeps growing: a lesson reads it from its step's start
+    }
+    // ponytail: `load` is refused over the network, so a teacher in control of a student's simulator cannot undo there.
+    // To lift it, send undo as its own action and keep the history where the state lives.
+    h.pending = { state: next, dir }
+    dispatch({ type: 'load', state: next })
+  }
   // Arrangement recording: while Record is on, every stretch of a launched Session clip is written to the timeline.
   // Stretches start and end on bar lines, which is what Live's default 1 Bar launch quantization gives.
   const at = useRef(0) // last known song position in steps
@@ -90,6 +149,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       const t = e.target as HTMLElement
       const typing = t.tagName === 'SELECT' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range')
       const mod = e.metaKey || e.ctrlKey
+      if (!e.repeat && !typing) hist.current.cut = true // a new key press is a new undo step
       // Keys go to the area that was clicked last (Live's focus), even when the click landed on no control.
       const zone = t === document.body || t === root.current ? clicked.current : zoneOf(t)
       const kbd = (a: Action) => { e.preventDefault(); dispatch(a, 'kbd') }
@@ -105,6 +165,64 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       }
       if (typing) { if (mod && /^[rda]$/i.test(e.key)) e.preventDefault(); return }
       if (e.key === '?') return setSheet(v => (v ? false : 'keys'))
+      const key = e.key.toLowerCase()
+      // Manual, Live Keyboard Shortcuts, "Editing": Undo is Ctrl+Z / Cmd+Z, Redo is Ctrl+Y (Win) / Cmd+Shift+Z (Mac).
+      if (mod && key === 'z') { e.preventDefault(); return step(e.shiftKey ? 'redo' : 'undo', 'kbd') }
+      if (e.ctrlKey && key === 'y') { e.preventDefault(); return step('redo', 'kbd') }
+      // Manual, "Keyboard Focus and Navigation": Alt/Option + 0 to 5 move focus to the Control Bar, Session View,
+      // Arrangement View, Clip View, Device View and Browser. `code`, because Option changes the character on a Mac.
+      // The manual does not say what happens when the view is hidden; here it is shown first.
+      const area = e.altKey && !mod && !e.shiftKey ? /^Digit([0-5])$/.exec(e.code)?.[1] : undefined
+      if (area) {
+        e.preventDefault()
+        const view = area === '1' ? 'session' : area === '2' ? 'arrangement' : null
+        if (view && st.view !== view) dispatch({ type: 'toggleView' }, 'kbd')
+        if (area === '3' || area === '4') dispatch({ type: 'detail', to: area === '3' ? 'clip' : 'devices' }, 'kbd')
+        clicked.current = area === '3' ? 'clip' : area === '4' ? 'devices' : area === '5' ? 'browser' : 'session'
+        const sel = st.sel ?? { t: 0, s: 0 }
+        const target: Record<string, () => HTMLElement | null> = {
+          0: () => byT('play'),
+          1: () => byT(`slot-${sel.t}-${sel.s}`),
+          2: () => byT(`arr-track-${sel.t}`),
+          3: () => q('.roll [data-r="0"][data-c="0"]') ?? byT('tab-clip'),
+          4: () => q('.chain [data-nav]') ?? byT('tab-devices'),
+          5: () => q('.browser li'),
+        }
+        requestAnimationFrame(() => target[area]()?.focus())
+        return
+      }
+      // Manual, "Editing": Cut, Copy and Paste are Ctrl/Cmd + X, C and V. They act on the area that has focus.
+      if (mod && !e.shiftKey && (key === 'c' || key === 'x' || key === 'v') && zone !== 'devices' && zone !== 'browser') {
+        const c = selectedClip(st), board = clipboard.current
+        if (zone === 'clip') {
+          // Selected notes; Paste starts at the insert marker (manual, Editing MIDI, "Moving Notes").
+          if (key === 'v') { if (board.notes) kbd({ type: 'pasteNotes', notes: board.notes, at: live.current.markStep }); return }
+          const picked = c ? st.selNotes.map(i => c.notes[i]).filter(Boolean) : []
+          if (!picked.length) return
+          board.notes = picked
+          return key === 'x' ? kbd({ type: 'cutNotes' }) : e.preventDefault()
+        }
+        if (st.view !== 'session') return
+        // The selected Session clip (manual, Session View: clips move "by using Copy and Paste"); Paste fills the selected empty slot.
+        if (key === 'v') { if (board.clip) kbd({ type: 'pasteClip', clip: board.clip }); return }
+        if (!c) return
+        board.clip = c
+        return key === 'x' ? kbd({ type: 'cutClip' }) : e.preventDefault()
+      }
+      // Manual, "Commands for Tracks": "Solo Selected Tracks: S" and "Deactivate Selected Track: 0" (the track's title is selected).
+      if (!mod && !e.altKey && key === 's' && zone === 'session' && st.sel) return kbd({ type: 'solo', t: st.sel.t })
+      const title = !mod && !e.altKey && e.key === '0' ? /^(?:arr-)?track-(\d+)$/.exec(t.dataset.t ?? '') : null
+      if (title) return kbd({ type: 'mute', t: +title[1] })
+      // Manual: Home is "Move Insert Marker to Beginning" (Transport; Clip View MIDI Note Editor) and, in the Session
+      // View, "Jump to the First Track of the Current Scene".
+      if (e.key === 'Home' && !mod) {
+        e.preventDefault()
+        if (zone === 'clip') return markAt(0)
+        if (zone !== 'session') return
+        if (st.view === 'arrangement') { if (st.insert) dispatch({ type: 'insert', step: 0 }, 'kbd'); return }
+        dispatch({ type: 'select', t: 0, s: st.sel?.s ?? 0 }, 'kbd')
+        return byT(`slot-0-${st.sel?.s ?? 0}`)?.focus()
+      }
       if (e.key === ' ') return kbd({ type: 'togglePlay' })
       if (e.key === 'Tab') {
         if (!e.shiftKey) return kbd({ type: 'toggleView' })
@@ -171,7 +289,9 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
           }
           // Nothing selected: move the keyboard cursor between cells (a course aid for keyboard-only use).
           if (t.dataset.r === undefined) return
-          q(`.roll [data-r="${+t.dataset.r + dy}"][data-c="${+(t.dataset.c ?? 0) + dx}"]`)?.focus()
+          // Manual: "You can also move the insert marker to a specific location with the left and right arrow keys".
+          const cell = q(`.roll [data-r="${+t.dataset.r + dy}"][data-c="${+(t.dataset.c ?? 0) + dx}"]`)
+          if (cell) { cell.focus(); markAt(+cell.dataset.c!) }
           return
         }
         if (zone === 'devices' || zone === 'browser') {
@@ -212,16 +332,18 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
     }
     document.addEventListener('click', reclaim)
-    const mark = (e: PointerEvent) => { const el = e.target as Element; if (root.current?.contains(el)) clicked.current = zoneOf(el) }
+    const mark = (e: PointerEvent) => { const el = e.target as Element; hist.current.cut = true; if (root.current?.contains(el)) clicked.current = zoneOf(el) }
     document.addEventListener('pointerdown', mark, true)
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKeyUp)
     return () => { document.removeEventListener('click', reclaim); document.removeEventListener('pointerdown', mark, true); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp) }
+    // `step` and `markAt` read refs only, so the handler from the first render stays right.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch])
 
   return (
     <div className="daw" ref={root} tabIndex={-1}>
-      <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} />
+      <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} can={can} onStep={step} />
       <div className="daw-main">
         <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name}
           onAdd={kind => dispatch({ type: 'addTrack', kind })} onCat={c => dispatch({ type: 'mark', value: `cat:${c}` })} full={state.tracks.length >= MAX_TRACKS} />
@@ -241,7 +363,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         </div>
         {state.detail === 'clip'
           ? clip
-            ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
+            ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} mark={markStep} onMark={markAt} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
             : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
           : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} synth={synth} />}
       </div>
@@ -251,7 +373,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   )
 }
 
-function ControlBar({ state, dispatch, pos, onKeys, onExport }: { state: DawState; dispatch: Dispatch; pos: number; onKeys: () => void; onExport: () => void }) {
+function ControlBar({ state, dispatch, pos, onKeys, onExport, can, onStep }: { state: DawState; dispatch: Dispatch; pos: number; onKeys: () => void; onExport: () => void; can: { undo: boolean; redo: boolean }; onStep: (dir: 'undo' | 'redo') => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const drag = useRef<{ y: number; bpm: number } | null>(null)
   const commit = () => { if (draft !== null && !isNaN(+draft) && draft.trim()) dispatch({ type: 'tempo', bpm: +draft }); setDraft(null) }
@@ -297,6 +419,9 @@ function ControlBar({ state, dispatch, pos, onKeys, onExport }: { state: DawStat
         <button className={state.view === 'arrangement' ? 'on' : ''} aria-pressed={state.view === 'arrangement'} onClick={() => state.view !== 'arrangement' && dispatch({ type: 'toggleView' })}>Arrangement</button>
         <kbd title="Tab toggles the view">Tab</kbd>
       </div>
+      {/* Live has no such buttons: the commands are Edit > Undo and Edit > Redo. The simulator has no menu bar. */}
+      <button className="ctl-btn keys-btn" data-t="undo" disabled={!can.undo} onClick={() => onStep('undo')} title={`Undo. In Live: Edit menu, or ${MOD}+Z`}>Undo</button>
+      <button className="ctl-btn keys-btn" data-t="redo" disabled={!can.redo} onClick={() => onStep('redo')} title={`Redo. In Live: Edit menu, or ${isMac ? '⌘+Shift+Z' : 'Ctrl+Y'}`}>Redo</button>
       {/* Live has no such button: the command is File > Export Audio/Video. The simulator has no menu bar. */}
       <button className="ctl-btn keys-btn" data-t="export" onClick={onExport} title="Export Audio/Video. In Live: File menu, or Cmd/Ctrl+Shift+R">Export</button>
       <button className="ctl-btn keys-btn" onClick={onKeys} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
@@ -346,10 +471,10 @@ function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceTyp
 }
 
 const SHEET: [string, [string, string][]][] = [
-  ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Esc', 'Back one level'], ['?', 'This sheet']]],
-  ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip']]],
-  ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
-  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
+  ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Esc', 'Back one level'], [`${MOD} Z`, 'Undo'], [isMac ? '⌘ ⇧ Z' : 'Ctrl Y', 'Redo'], [`${ALT} 0`, 'Focus the Control Bar'], [`${ALT} 1 / 2`, 'Focus the Session / Arrangement View'], [`${ALT} 3 / 4`, 'Focus the Clip / Device View'], [`${ALT} 5`, 'Focus the Browser'], ['?', 'This sheet']]],
+  ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} C / X`, 'Copy / cut clip'], [`${MOD} V`, 'Paste clip into the selected empty slot'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip'], ['Home', 'First track of the scene'], ['S', 'Solo the selected track'], ['0', 'Deactivate the track (its title selected)']]],
+  ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['Click the grid', 'Set the insert marker'], [`${MOD} C / X`, 'Copy / cut selected notes'], [`${MOD} V`, 'Paste notes at the insert marker'], ['Home', 'Insert marker to the start'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
+  ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['Home', 'Insert marker to the start'], ['S', 'Solo the selected track'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Double-click', 'Reset to default'], ['Drag', 'Knobs and faders move vertically']]],
 ]
 

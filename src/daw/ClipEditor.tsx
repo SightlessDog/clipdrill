@@ -3,8 +3,9 @@ import { STEPS_PER_BAR, homePitch, pitchRows, type DawState, type Dispatch } fro
 
 const EDGE = 5 // px at each end of a note that grab its edge; mirrored in .cell.on::before/::after (styles.css)
 
-export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
-  state: DawState; dispatch: Dispatch; pos: number
+/** `mark`: the insert marker in steps, where Paste lands; `onMark` moves it (a click in the grid, as in Live). */
+export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, onMark }: {
+  state: DawState; dispatch: Dispatch; pos: number; mark: number; onMark: (step: number) => void
   nameInput: React.RefObject<HTMLInputElement | null>; onPreview: (pitch: number) => void
 }) {
   const sel = state.sel!
@@ -87,6 +88,8 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
     const up = () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
       setMarquee(null)
+      // "Clicking in the MIDI Note Editor selects a point in time, represented by a flashing insert marker."
+      if (kind === 'marquee' && !dragged.current && cell) onMark(c)
       // A plain click on the background (no drag) deselects, as in Live.
       if (kind === 'marquee' && !dragged.current && !e.shiftKey && live.current.sel.length) dispatch({ type: 'selectNote', i: null })
     }
@@ -144,7 +147,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview }: {
             onClick={() => dispatch({ type: 'selectLoop' })} />
           <span className="roll-corner" />
           {Array.from({ length: total }, (_, i) => (
-            <span key={i} className={`roll-num ${i % 4 === 0 ? 'beat' : ''} ${i % 16 === 0 ? 'bar' : ''} ${i === head ? 'head' : ''}`}>
+            <span key={i} className={`roll-num ${i % 4 === 0 ? 'beat' : ''} ${i % 16 === 0 ? 'bar' : ''} ${i === head ? 'head' : ''} ${i === mark ? 'mark' : ''}`} data-t={i === mark ? 'note-mark' : undefined}>
               {i % 16 === 0 ? `${i / 16 + 1}` : i % 4 === 0 ? `${Math.floor(i / 16) + 1}.${(i % 16) / 4 + 1}` : ''}
             </span>
           ))}

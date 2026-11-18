@@ -172,6 +172,42 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
   assert.equal(reduce(two, { type: 'moveClip', t: 0, from: 0, to: 1 }), two, 'a filled slot refuses the drop')
 }
 
+// ---- clipboard: paste stays inside the clip and the note cap, selects what it pasted, and passes the network check ----
+{
+  const note = (pitch: number, step: number, len = 2) => ({ pitch, step, len, vel: 90 })
+  let s = reduce(initialState(), { type: 'createClip', t: 2, s: 0 }) // keys, 1 bar
+  s = reduce(reduce(s, { type: 'toggleNote', pitch: 60, step: 0 }), { type: 'toggleNote', pitch: 64, step: 4 })
+  // The first pasted note starts at the insert marker; the note that would start after the clip's end is left out, the last one is cut short.
+  const p = reduce(s, { type: 'pasteNotes', notes: [note(67, 2), note(69, 5, 4), note(72, 9)], at: 12 })
+  assert.deepEqual(p.tracks[2].clips[0]!.notes.slice(2), [note(67, 12), note(69, 15, 1)])
+  assert.deepEqual(p.selNotes, [2, 3]); assert.equal(p.log.at(-1), 'pasteNotes')
+  assert.deepEqual(sanitize(p, p.log), p, 'sanitize changed a state after a paste')
+  // A paste on top of a note replaces it; a key the instrument does not have is left out; nothing to paste changes nothing.
+  const over = reduce(s, { type: 'pasteNotes', notes: [note(60, 8, 3), note(10, 8)], at: 1 })
+  assert.deepEqual(over.tracks[2].clips[0]!.notes, [{ pitch: 64, step: 4, len: 2, vel: 100 }, note(60, 1, 3)]); assert.deepEqual(over.selNotes, [1])
+  assert.equal(reduce(s, { type: 'pasteNotes', notes: [], at: 0 }), s); assert.equal(reduce(s, { type: 'pasteNotes', notes: [note(10, 0)], at: 0 }), s)
+  assert.equal(reduce(s, { type: 'pasteNotes', notes: [note(60, 0)], at: NaN }), s)
+  // The note cap holds, and hostile notes from the network are forced into range.
+  const many = reduce(s, { type: 'pasteNotes', notes: Array.from({ length: 2000 }, (_, i) => note(48 + (i % 37), 8 + (i % 8), 1)), at: 8 })
+  assert.ok(many.tracks[2].clips[0]!.notes.length <= 1024); assert.deepEqual(sanitize(many, many.log), many)
+  const hostile = reduceRemote(s, { type: 'pasteNotes', notes: [{ pitch: 'x', step: -9, len: 1e9, vel: NaN }, 7, null], at: 1e9 })
+  assert.deepEqual(sanitize(hostile, hostile.log), hostile); assert.doesNotThrow(() => reduceRemote(s, { type: 'pasteNotes', notes: 'no', at: 'x' }))
+  // Cut removes the selection as Delete does, under its own name in the trail.
+  const cut = reduce(reduce(s, { type: 'selectAll' }), { type: 'cutNotes' })
+  assert.equal(cut.tracks[2].clips[0]!.notes.length, 0); assert.equal(cut.log.at(-1), 'cutNotes')
+  // A clip pastes into the selected empty slot only, as a copy, and only with the notes the target instrument has keys for.
+  const clip = s.tracks[2].clips[0]!
+  assert.equal(reduce(s, { type: 'pasteClip', clip }), s, 'a filled slot refuses the paste')
+  const there = reduce(reduce(s, { type: 'select', t: 2, s: 3 }), { type: 'pasteClip', clip })
+  assert.deepEqual(there.tracks[2].clips[3], clip); assert.notEqual(there.tracks[2].clips[3]!.notes, clip.notes); assert.deepEqual(there.sel, { t: 2, s: 3 })
+  assert.deepEqual(sanitize(there, there.log), there, 'sanitize changed a state after a clip paste')
+  const drums = reduce(reduce(s, { type: 'select', t: 0, s: 0 }), { type: 'pasteClip', clip })
+  assert.deepEqual(drums.tracks[0].clips[0]!.notes, [], 'keys notes have no drum row')
+  const gone = reduce(s, { type: 'cutClip' })
+  assert.equal(gone.tracks[2].clips[0], null); assert.deepEqual(reduce(gone, { type: 'pasteClip', clip }).tracks[2].clips[0], clip, 'cut then paste puts the clip back')
+  assert.equal(reduceRemote(gone, { type: 'pasteClip', clip: 5 }), gone); assert.doesNotThrow(() => reduceRemote(gone, { type: 'pasteClip', clip: { bars: 9, notes: [{}] } }))
+}
+
 // ---- classroom: states and actions from other browsers ----
 {
   // A real state passes through sanitize unchanged, for every lesson's setup and its solved end state.

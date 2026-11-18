@@ -84,6 +84,7 @@ export const SYNTH_DEFAULTS: Partial<Record<Kind, Record<string, number>>> = {
 /** The patch a track plays: its own, or the default of its kind. Null: the kind has no synth. */
 export const synthOf = (tr: Pick<Track, 'kind' | 'synth'>): Record<string, number> | null => (SYNTH_DEFAULTS[tr.kind] ? tr.synth ?? SYNTH_DEFAULTS[tr.kind]! : null)
 export const STEPS_PER_BAR = 16
+const MAX_NOTES = 1024 // per clip
 
 export const DRUM_ROWS = [
   { pitch: 46, name: 'Open Hat' },
@@ -140,6 +141,8 @@ export type Action =
   | { type: 'select'; t: number; s: number }
   | { type: 'createClip'; t?: number; s?: number }
   | { type: 'deleteClip' } | { type: 'duplicateClip' }
+  | { type: 'cutClip' } | { type: 'pasteClip'; clip: Clip } // Edit > Cut / Paste; the clipboard itself lives in the Daw component
+  | { type: 'cutNotes' } | { type: 'pasteNotes'; notes: Note[]; at: number }
   | { type: 'moveClip'; t: number; from: number; to: number }
   | { type: 'launch'; t: number; s: number } | { type: 'stopTrack'; t: number }
   | { type: 'scene'; s: number } | { type: 'stopAll' }
@@ -291,7 +294,7 @@ function apply(s: DawState, a: Action): DawState {
       const next = withTrack(s, t, tr => ({ ...tr, clips: tr.clips.map((c, i) => (i === slot ? { name: 'MIDI Clip', bars: 1, notes: [] } : c)) }))
       return { ...next, sel: { t, s: slot }, selNotes: [], detail: 'clip' }
     }
-    case 'deleteClip': {
+    case 'deleteClip': case 'cutClip': {
       const sel = s.sel
       if (!sel || !s.tracks[sel.t].clips[sel.s]) return s
       const next = withTrack(s, sel.t, tr => ({ ...tr, clips: tr.clips.map((c, i) => (i === sel.s ? null : c)) }))
@@ -304,6 +307,29 @@ function apply(s: DawState, a: Action): DawState {
       if (!c || a.from === a.to || a.to < 0 || a.to >= SCENES || tr.clips[a.to]) return s
       const next = withTrack(s, a.t, x => ({ ...x, clips: x.clips.map((y, i) => (i === a.to ? c : i === a.from ? null : y)) }))
       return { ...next, sel: { t: a.t, s: a.to }, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === a.t && p === a.from ? a.to : p)) }
+    }
+    case 'pasteClip': {
+      // Manual, Session View: clips move "by using Copy and Paste". ponytail: an empty slot only, as in moveClip: the
+      // manual does not say what a paste on a filled slot does. Notes the target instrument has no key for are left out.
+      const sel = s.sel, c = cleanClip(a.clip)
+      if (!sel || !c || s.tracks[sel.t].clips[sel.s]) return s
+      const rows = new Set(pitchRows(s.tracks[sel.t].kind).map(r => r.pitch))
+      const copy = { ...c, notes: c.notes.filter(n => rows.has(n.pitch)) }
+      return { ...withTrack(s, sel.t, tr => ({ ...tr, clips: tr.clips.map((x, i) => (i === sel.s ? copy : x)) })), selNotes: [], detail: 'clip' }
+    }
+    case 'pasteNotes': {
+      // Manual, Editing MIDI, "Moving Notes": "Notes in the clipboard will be pasted starting at the location of the insert marker."
+      // The first pasted note starts at `at`. What does not fit in the clip is left out or cut short; the pasted notes are selected.
+      // ponytail: a note already on a pasted note's key and time is removed whole; Live would keep the part that does not overlap.
+      const c = selectedClip(s), src = cleanClip({ bars: 4, notes: a.notes })!.notes
+      if (!c || !src.length || !Number.isFinite(a.at)) return s
+      const total = c.bars * STEPS_PER_BAR, rows = new Set(pitchRows(s.tracks[s.sel!.t].kind).map(r => r.pitch))
+      const shift = clamp(Math.round(a.at), 0, total - 1) - Math.min(...src.map(n => n.step))
+      const fit = src.map(n => ({ ...n, step: n.step + shift })).filter(n => n.step < total && rows.has(n.pitch)).map(n => ({ ...n, len: Math.min(n.len, total - n.step) }))
+      const keep = c.notes.filter(o => !fit.some(n => n.pitch === o.pitch && n.step < o.step + o.len && o.step < n.step + n.len))
+      const added = fit.slice(0, MAX_NOTES - keep.length)
+      if (!added.length) return s
+      return { ...withClip(s, cl => ({ ...cl, notes: [...keep, ...added] })), selNotes: added.map((_, i) => keep.length + i) }
     }
     case 'duplicateClip': {
       // Live copies the clip into the slot below; we use the next free slot below.
@@ -339,7 +365,7 @@ function apply(s: DawState, a: Action): DawState {
       const c = selectedClip(s)
       return c && c.notes.length ? { ...s, selNotes: c.notes.map((_, i) => i) } : s
     }
-    case 'deleteNote':
+    case 'deleteNote': case 'cutNotes':
       if (!s.selNotes.length) return s
       return { ...withClip(s, c => ({ ...c, notes: c.notes.filter((_, j) => !s.selNotes.includes(j)) })), selNotes: [] }
     case 'velocity':
@@ -425,7 +451,7 @@ function apply(s: DawState, a: Action): DawState {
 
 const CONTINUOUS = new Set(['arrMove', 'insert', 'autoMove', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param', 'synth'])
 // Selecting anything else deselects the loop brace.
-const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
+const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip', 'cutClip', 'pasteClip', 'pasteNotes'])
 
 export function reduce(s: DawState, a: Action & { via?: string }): DawState {
   let next = apply(s, a)
@@ -495,7 +521,7 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 function cleanClip(raw: unknown): Clip | null {
   if (!raw || typeof raw !== 'object') return null
   const c = obj(raw), bars = [1, 2, 4].includes(c.bars as number) ? (c.bars as number) : 1, total = bars * STEPS_PER_BAR
-  const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, 1024).map(obj).map(n => {
+  const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, MAX_NOTES).map(obj).map(n => {
     const step = int(n.step, 0, total - 1, 0)
     return { pitch: int(n.pitch, 0, 127, 60), step, len: int(n.len, 1, total - step, 1), vel: int(n.vel, 1, 127, 100) }
   })

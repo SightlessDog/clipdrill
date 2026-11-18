@@ -83,7 +83,7 @@ function Slot({ state, dispatch, t, s, clip, track, pos }: { state: DawState; di
   const mine = (e: React.DragEvent) => e.dataTransfer.types.includes(`text/x-clip-${t}`)
   if (!clip) return (
     <div className={`slot empty ${sel ? 'sel' : ''} ${over ? 'drop-ok' : ''}`} data-t={`slot-${t}-${s}`} aria-label={`${track.name} slot ${s + 1}, empty`} role="button" tabIndex={-1}
-      title="Click to select · double-click to create a MIDI clip · drop a clip here to move it"
+      title="Click to select · double-click to create a MIDI clip · drop a clip here to move it · Cmd/Ctrl+V pastes a clip"
       onDragOver={e => { if (!mine(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setOver(true) }}
       onDragLeave={() => setOver(false)}
       onDrop={e => { setOver(false); if (!mine(e)) return; e.preventDefault(); dispatch({ type: 'moveClip', t, from: +e.dataTransfer.getData(`text/x-clip-${t}`), to: s }, 'mouse') }}
@@ -97,7 +97,7 @@ function Slot({ state, dispatch, t, s, clip, track, pos }: { state: DawState; di
   const progress = isPlaying && pos >= 0 ? (pos % total) / total : 0
   return (
     <div className={`slot clip ${sel ? 'sel' : ''} ${isPlaying ? 'playing' : ''}`} data-t={`slot-${t}-${s}`} role="button" tabIndex={-1}
-      aria-label={`${track.name} clip ${clip.name}`} title="Click to edit · Enter or ▶ to launch · drag to another slot to move"
+      aria-label={`${track.name} clip ${clip.name}`} title="Click to edit · Enter or ▶ to launch · drag to another slot to move · Cmd/Ctrl+C copies, Cmd/Ctrl+X cuts"
       draggable onDragStart={e => { e.dataTransfer.setData(`text/x-clip-${t}`, String(s)); e.dataTransfer.effectAllowed = 'move' }}
       onClick={() => dispatch({ type: 'select', t, s })}
       onDoubleClick={() => dispatch({ type: 'detail', to: 'clip' })}>
@@ -153,8 +153,8 @@ function Mixer({ tr, t, dispatch, engine, auto, db }: { tr: Track; t: number; di
       </div>
       <div className="mix-btns">
         <Knob label="Pan" dataT={`pan-${t}`} size={30} value={tr.pan} min={-50} max={50} def={0} format={fmtPan} onChange={v => dispatch({ type: 'pan', t, pan: v })} />
-        <button className={`activator ${tr.mute ? '' : 'on'}`} data-t={`activator-${t}`} aria-pressed={!tr.mute} title="Track Activator: click to mute" onClick={() => dispatch({ type: 'mute', t })}>{t + 1}</button>
-        <button className={`solo ${tr.solo ? 'on' : ''}`} data-t={`solo-${t}`} aria-pressed={tr.solo} title="Solo" onClick={() => dispatch({ type: 'solo', t })}>S</button>
+        <button className={`activator ${tr.mute ? '' : 'on'}`} data-t={`activator-${t}`} aria-pressed={!tr.mute} title="Track Activator: click to mute (0 with the track's title selected)" onClick={() => dispatch({ type: 'mute', t })}>{t + 1}</button>
+        <button className={`solo ${tr.solo ? 'on' : ''}`} data-t={`solo-${t}`} aria-pressed={tr.solo} title="Solo (S solos the selected track)" onClick={() => dispatch({ type: 'solo', t })}>S</button>
         <button className="arm" disabled title="Arm for recording (not part of this course yet)">●</button>
       </div>
     </div>

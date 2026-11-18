@@ -641,6 +641,7 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .roll-num.beat { border-left: 1px solid var(--rule); }
 .roll-num.bar { color: var(--tx); border-left-color: #6e675b; }
 .roll-num.head { background: var(--play); color: var(--key); }
+.roll-num.mark { box-shadow: inset 2px 0 var(--focus); } /* the note editor's insert marker: Paste lands here */
 .roll-key { font-size: 9px; line-height: 14px; padding: 0 5px !important; background: #efe9dc !important; color: var(--key) !important; border-bottom: 1px solid #c9c1b0 !important; border-right: 1px solid var(--edge) !important; white-space: nowrap; text-align: right; }
 .roll-key:hover { background: #fff !important; }
 .roll-key.black { background: var(--key) !important; color: var(--dim) !important; border-bottom-color: #000 !important; }
