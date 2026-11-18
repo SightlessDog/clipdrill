@@ -7,8 +7,12 @@
   --ink-2: #4a463f;
   --ink-3: #7a746a;
   --line: #cbc3b4;
-  --signal: #ff4d12;
-  --signal-2: #ff7a4a;
+  /* Brand colour: hot pink (owner's decision, 2026-11-18; before: orange #ff4d12). Text on it is ink, not white:
+     white on this pink has a contrast of 3.5, ink has 5.3. As a text colour on paper use --signal-ink (large text only). */
+  --signal: #ff2e7e;
+  --signal-2: #ff6fa5;
+  --signal-ink: #e0115f;
+  --on-signal: var(--ink);
   --cobalt: #2747f5;
   --led: #3ee58f;
   --amber: #ffc53d;
@@ -49,7 +53,7 @@ kbd {
   font: 600 0.78em/1.6 var(--mono);
   background: #fff; color: var(--ink); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px;
 }
-:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--signal-ink); outline-offset: 2px; }
 
 .tag {
   display: inline-block; font: 700 11px/1 var(--mono); letter-spacing: 0.12em;
@@ -66,7 +70,7 @@ kbd {
 .btn:hover { transform: translateY(-2px); box-shadow: 0 4px 0 var(--ink); }
 .btn:active { transform: translateY(0); box-shadow: none; }
 .btn-ink { background: var(--ink); color: var(--paper); }
-.btn-signal { background: var(--signal); color: #fff; border-color: var(--ink); }
+.btn-signal { background: var(--signal); color: var(--on-signal); border-color: var(--ink); }
 .btn-ghost { background: transparent; }
 .btn-lg { font-size: 17px; padding: 16px 24px; }
 .link-btn { background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; color: var(--ink-2); font-size: 14px; }
@@ -96,7 +100,7 @@ kbd {
 .xp-lv { color: var(--amber); }
 .xp-bar { width: 48px; height: 6px; background: #3a3732; border-radius: 3px; overflow: hidden; }
 .xp-bar i { display: block; height: 100%; background: var(--led); }
-.pro-badge { font: 700 11px/1 var(--mono); background: var(--signal); color: #fff; padding: 6px 8px; border-radius: 4px; letter-spacing: .1em; }
+.pro-badge { font: 700 11px/1 var(--mono); background: var(--signal); color: var(--on-signal); padding: 6px 8px; border-radius: 4px; letter-spacing: .1em; }
 
 /* ---------- Hero ---------- */
 .hero {
@@ -104,7 +108,7 @@ kbd {
   padding: clamp(40px, 7vw, 96px) clamp(16px, 4vw, 56px) 64px; max-width: 1320px; margin: 0 auto;
 }
 .hero h1 { font-size: clamp(48px, 7.4vw, 104px); font-weight: 800; letter-spacing: -0.045em; line-height: 0.92; }
-.hero mark { background: var(--signal); color: #fff; padding: 0 0.12em; border-radius: 0.08em; display: inline-block; transform: rotate(-2deg); }
+.hero mark { background: var(--signal); color: var(--on-signal); padding: 0 0.12em; border-radius: 0.08em; display: inline-block; transform: rotate(-2deg); }
 .lede { font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); max-width: 34em; margin: 28px 0; }
 .hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; }
 .spec { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0; margin: 40px 0 0; border-top: 2px solid var(--ink); }
@@ -142,7 +146,7 @@ kbd {
 .mpad:active { transform: translateY(2px); box-shadow: none; }
 .machine-bottom { display: flex; align-items: center; gap: 22px; margin-top: 18px; padding-top: 14px; border-top: 1.5px dashed var(--line); }
 .machine-play { font: 700 14px/1 var(--mono); background: var(--ink); color: var(--paper); border: 0; padding: 14px 18px; border-radius: 10px; min-width: 104px; }
-.machine-play.on { background: var(--signal); color: #fff; }
+.machine-play.on { background: var(--signal); color: var(--on-signal); }
 .machine .knob { color: var(--ink); }
 .machine .knob-track { stroke: var(--paper-3); }
 .machine .knob-val { stroke: var(--signal); }
@@ -180,7 +184,7 @@ kbd {
 .seq { display: grid; gap: 10px; }
 .seq-row { display: grid; grid-template-columns: 260px 1fr; gap: 10px; }
 .seq-label { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; align-items: center; background: var(--ink); color: var(--paper); border-radius: var(--r); padding: 14px 16px; }
-.seq-n { grid-row: span 2; font: 800 40px/1 var(--display); color: var(--signal); }
+.seq-n { grid-row: span 2; font: 800 40px/1 var(--display); color: var(--signal-ink); }
 .seq-title { font-weight: 700; font-size: 17px; }
 .seq-tag { font: 700 10px/1 var(--mono); letter-spacing: .12em; color: var(--dev-dim); }
 .seq-tag.free { color: var(--led); }
@@ -192,7 +196,7 @@ kbd {
 }
 .seq-pad:hover { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); background: #fff3ec; }
 .pad-led { position: absolute; left: 14px; top: 18px; width: 12px; height: 12px; border-radius: 50%; background: var(--paper-3); border: 1.5px solid var(--ink); }
-.seq-pad.done { background: var(--signal); color: #fff; }
+.seq-pad.done { background: var(--signal); color: var(--on-signal); }
 .seq-pad.done .pad-led { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
 .seq-pad.next .pad-led { background: var(--led); animation: pulse 1s ease-in-out infinite; }
 .seq-pad.locked { background: var(--paper-2); }
@@ -243,7 +247,7 @@ kbd {
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq p { color: var(--ink-2); margin: 12px 0 0; max-width: 680px; }
 
-.final-cta { margin-top: 96px; background: var(--signal); color: #fff; padding: 80px 16px; text-align: center; border-block: 2px solid var(--ink); }
+.final-cta { margin-top: 96px; background: var(--signal); color: var(--on-signal); padding: 80px 16px; text-align: center; border-block: 2px solid var(--ink); }
 .final-cta h2 { font-size: clamp(36px, 6vw, 80px); font-weight: 800; margin-bottom: 28px; }
 .final-cta .btn-signal { background: var(--ink); color: #fff; border-color: var(--ink); }
 .final-cta .btn:hover { box-shadow: 0 4px 0 #fff; }
@@ -319,7 +323,7 @@ kbd {
 .tape-steps .pad { display: grid; place-items: center; height: 26px; border: 1.5px solid var(--line); border-radius: 5px; font: 700 11px/1 var(--mono); }
 .tape-steps li.now { color: var(--ink); font-weight: 600; }
 .tape-steps li.now .pad { border-color: var(--ink); background: var(--amber); }
-.tape-steps li.done .pad { background: var(--signal); border-color: var(--ink); color: #fff; }
+.tape-steps li.done .pad { background: var(--signal); border-color: var(--ink); color: var(--on-signal); }
 .tape-steps li.done .tape-text { text-decoration: line-through; text-decoration-color: #0004; }
 .tape-text kbd { font-size: 0.72em; }
 .task { position: relative; background: var(--ink); color: var(--paper); border-radius: 12px; padding: 18px; box-shadow: 5px 5px 0 var(--signal); }
@@ -829,7 +833,7 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .legal h2 { font-size: 20px; margin: 32px 0 8px; }
 .legal p, .legal li { color: var(--ink-2); max-width: 70ch; }
 .legal-box { border: 2px solid var(--ink); border-radius: var(--r); padding: 4px 20px; margin: 12px 0; background: #fffdf8; }
-.legal-draft { background: var(--signal); color: #fff; padding: 8px 12px; border-radius: 6px; font: 700 13px var(--mono); }
+.legal-draft { background: var(--signal); color: var(--on-signal); padding: 8px 12px; border-radius: 6px; font: 700 13px var(--mono); }
 .consent { display: flex; gap: 12px; align-items: flex-start; max-width: 820px; margin: 0 0 24px; padding: 14px 18px; border: 2px solid var(--ink); border-radius: var(--r); background: #fffdf8; font-size: 15px; cursor: pointer; }
 .consent input { width: 20px; height: 20px; flex: none; margin-top: 2px; accent-color: var(--ink); }
 .cancel-form select, .cancel-form textarea { font: 500 16px var(--body); letter-spacing: normal; text-transform: none; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 8px; background: #fff; width: 100%; }
