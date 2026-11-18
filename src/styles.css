@@ -730,11 +730,12 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .daw .menu [role="menuitem"][aria-disabled="true"] { color: var(--dim); background: none; opacity: .55; }
 /* Shortcut sheet */
 .sheet-bg, .dialog-bg { position: absolute; inset: 0; z-index: 20; background: #000a; display: grid; place-items: center; padding: 24px; }
-.sheet { background: var(--surf); border: 1px solid #55504a; border-radius: 12px; padding: 16px 18px 18px; width: min(700px, 100%); box-shadow: 0 20px 60px #000a; font-size: 12px; }
+.sheet { max-height: 100%; overflow-y: auto; background: var(--surf); border: 1px solid #55504a; border-radius: 12px; padding: 16px 18px 18px; width: min(1040px, 100%); box-shadow: 0 20px 60px #000a; font-size: 12px; }
 .sheet header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font: 800 18px/1 var(--display); }
 .sheet header button { font-size: 18px; color: var(--dim); width: 24px; height: 24px; }
 .sheet header button:hover { color: #fff; }
-.sheet-cols { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 28px; }
+.sheet-cols { columns: 3 280px; column-gap: 28px; }
+.sheet-cols section { break-inside: avoid; margin-bottom: 14px; }
 .sheet.export { width: min(360px, 100%); }
 .export dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 10px; margin: 0 0 12px; }
 .export dt { color: var(--dim); }

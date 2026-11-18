@@ -41,15 +41,19 @@ export function Knob({ label, value, min, max, def, log, format, onChange, size 
   // Bipolar knobs (pan) draw their arc from the center.
   const zero = min < 0 && max > 0 ? -135 + toN(0) * 270 : -135
   /**
-   * A typed number counts in the unit the knob shows now ("50" on a knob that reads "30 %" is 50 %). The factor
-   * between the shown number and the stored value is read from the display itself, at the current value or, where
-   * that shows no number (0, "C", "-inf"), at the maximum. ponytail: a knob whose display changes unit (Hz, kHz)
-   * takes the number in the unit on screen; no unit can be typed. Give the knob a parser if that is needed.
+   * A typed number counts in the unit the knob shows ("50" on a "30 %" knob is 50 %). The factor between the shown
+   * number and the stored value is read from the display at the ends of the range, where rounding does not hide it.
+   * A knob whose unit changes over its range (Hz, kHz) stores the small unit: "k" multiplies by 1000, and so does a
+   * plain number below the minimum ("2" on a 20 Hz to 20 kHz knob is 2 kHz). "L" is the left side of a pan knob.
    */
   const commit = (text: string) => {
-    const x = parseFloat(text.replace(',', '.'))
-    const factor = [value, max].map(v => Math.abs(parseFloat(format(v)) / v)).find(f => Number.isFinite(f) && f > 0)
-    if (Number.isFinite(x) && factor) onChange(Math.min(max, Math.max(min, x / factor)))
+    let x = parseFloat(text.replace(',', '.'))
+    if (!Number.isFinite(x)) return
+    const [atMax, atMin] = [max, min].map(v => Math.abs(parseFloat(format(v)) / v)).map(f => (Number.isFinite(f) && f > 0 ? f : 0))
+    if (atMax && atMin && Math.abs(atMax / atMin - 1) > 0.01) { if (/k/i.test(text) || x < min) x *= 1000 }
+    else x /= atMax || atMin || 1
+    if (/l\s*$/i.test(text)) x = -Math.abs(x)
+    onChange(Math.min(max, Math.max(min, x)))
   }
   const close = () => { setTyped(null); knob.current?.focus() }
 

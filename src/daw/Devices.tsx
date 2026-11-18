@@ -226,7 +226,7 @@ export function DeviceChain({ t, state, at, dispatch, synth = true }: { t: numbe
                 if (!dup && e.key !== 'Delete' && e.key !== 'Backspace') return
                 // Stop here: the simulator's own key handler would delete notes or duplicate a clip.
                 e.preventDefault(); e.stopPropagation()
-                if (e.repeat) return
+                if (e.repeat || (dup && count >= 8)) return // a full chain takes no copy, and the selection stays
                 dispatch(dup ? { type: 'duplicateDevice', t, id: d.id } : { type: 'removeDevice', t, id: d.id }, 'kbd')
                 // The selection goes to the copy, or to the device that takes the place of the removed one.
                 head(dup ? `[data-t="device-head-${t}-${i + 1}"]` : `[data-t="device-head-${t}-${Math.min(i, count - 2)}"]`)

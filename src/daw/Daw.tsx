@@ -108,7 +108,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       const { dir } = h.pending
       ;(dir === 'undo' ? h.undo : h.redo).pop()
       ;(dir === 'undo' ? h.redo : h.undo).push(docOf(prev))
-    } else if (state.log !== prev.log && !(state.log.length === prev.log.length + 1 && prev.log.every((x, i) => x === state.log[i]))) {
+    } else if (state.log !== prev.log && !(state.log.length >= prev.log.length && prev.log.every((x, i) => x === state.log[i]))) {
       // The action trail was replaced, not continued: a `load` from outside (New set, open a set, lesson reset, solution replay).
       h.undo = []; h.redo = []
     } else if (!sameDoc(prev, state)) {
@@ -130,7 +130,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
     const next: DawState = {
       ...st, ...d, selNotes: [], arrSel: null, loopSel: false, sel: st.sel && { t: Math.min(st.sel.t, n - 1), s: st.sel.s },
       playingSlot: d.tracks.map((tr, i) => { const p = same ? st.playingSlot[i] : null; return p !== null && tr.clips[p] ? p : null }),
-      over: d.tracks.map((_, i) => same && st.over[i]), autoShow: d.tracks.map((_, i) => (same ? st.autoShow[i] : 'volume')),
+      over: d.tracks.map((_, i) => same && st.over[i]), autoShow: d.tracks.map((tr, i) => (same && (st.autoShow[i] === 'volume' || tr.devices.some(x => st.autoShow[i].startsWith(x.id + ':'))) ? st.autoShow[i] : 'volume')),
       log: [...st.log, dir + (via ? ':' + via : '')], // the trail keeps growing: a lesson reads it from its step's start
     }
     // ponytail: `load` is refused over the network, so a teacher in control of a student's simulator cannot undo there.
@@ -269,7 +269,6 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       const t = e.target as HTMLElement
       const typing = t.tagName === 'SELECT' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range')
       const mod = e.metaKey || e.ctrlKey
-      if (!e.repeat && !typing) hist.current.cut = true // a new key press is a new undo step
       // Keys go to the area that was clicked last (Live's focus), even when the click landed on no control.
       const zone = t === document.body || t === root.current ? clicked.current : zoneOf(t)
       const kbd = (a: Action) => { e.preventDefault(); dispatch(a, 'kbd') }
@@ -319,6 +318,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       }
       // Manual, "Editing": Cut, Copy and Paste are Ctrl/Cmd + X, C and V. They act on the area that has focus.
       if (mod && !e.shiftKey && (key === 'c' || key === 'x' || key === 'v') && zone !== 'devices' && zone !== 'browser') {
+        if (key === 'c' && !window.getSelection()?.isCollapsed) return // text of the page is selected: the browser copies it
         if (edit(key, zone === 'clip', 'kbd')) e.preventDefault()
         return
       }
@@ -358,7 +358,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       // A toggles Automation Mode in the Arrangement (View menu).
       if (!mod && e.key.toLowerCase() === 'a' && st.view === 'arrangement') return kbd({ type: 'autoMode' })
       // With notes selected: type a velocity (0-127) and press Enter, as in Live.
-      if (st.selNotes.length && !mod && /^\d$/.test(e.key)) { e.preventDefault(); typed.current = (typed.current + e.key).slice(-3); return }
+      if (zone === 'clip' && st.selNotes.length && !mod && /^\d$/.test(e.key)) { e.preventDefault(); typed.current = (typed.current + e.key).slice(-3); return }
       if (e.key === 'Enter' && typed.current) {
         e.preventDefault()
         dispatch({ type: 'velocity', vel: Math.min(127, +typed.current) }, 'kbd')
@@ -374,7 +374,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         if (e.repeat) return
-        if (st.selNotes.length) return dispatch({ type: 'deleteNote' }, 'kbd')
+        if (zone === 'clip' && st.selNotes.length) return dispatch({ type: 'deleteNote' }, 'kbd')
         if (zone === 'session') dispatch({ type: st.view === 'arrangement' ? 'arrDelete' : 'deleteClip' }, 'kbd')
         return
       }
@@ -439,16 +439,20 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
     // Links and text fields keep their focus. Esc is the deliberate way out for keyboard users.
     const reclaim = (e: MouseEvent) => {
       const t = e.target as HTMLElement
-      // Not connected: an entry of the context menu, which is gone by now. Its focus is already where it belongs.
-      if (!t.isConnected || root.current?.contains(t) || t.closest('a[href], select, textarea, input:not([type=checkbox])')) return
+      // An entry of the context menu is gone from the page by now; its focus is already where it belongs.
+      if (t.closest('.menu') || root.current?.contains(t) || t.closest('a[href], select, textarea, input:not([type=checkbox])')) return
       requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
     }
     document.addEventListener('click', reclaim)
     const mark = (e: PointerEvent) => { const el = e.target as Element; hist.current.cut = true; if (root.current?.contains(el) && !el.closest('.menu')) clicked.current = zoneOf(el) }
     document.addEventListener('pointerdown', mark, true)
     window.addEventListener('keydown', onKey)
+    // A new key press is a new undo step. In the capture phase: a knob stops its keys before they reach `onKey`.
+    // A character typed into a text field continues the step, so a typed name is one step.
+    const cut = (e: KeyboardEvent) => { if (!e.repeat && !((e.target as HTMLElement).tagName === 'INPUT' && e.key.length === 1)) hist.current.cut = true }
+    window.addEventListener('keydown', cut, true)
     window.addEventListener('keyup', onKeyUp)
-    return () => { document.removeEventListener('click', reclaim); document.removeEventListener('pointerdown', mark, true); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp) }
+    return () => { document.removeEventListener('click', reclaim); document.removeEventListener('pointerdown', mark, true); window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', cut, true); window.removeEventListener('keyup', onKeyUp) }
     // `step`, `markAt`, `edit`, `rename` and `openMenu` read refs only, so the handler from the first render stays right.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch])

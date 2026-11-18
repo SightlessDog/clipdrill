@@ -181,6 +181,13 @@ const live = await p.evaluate(async () => {
   return { muted, open, rebuilt }
 })
 check('live engine: a reorder rebuilds the chain, and the chain passes sound', live.rebuilt && live.muted < 0.01 && live.open > 0.02, live)
+// A typed value on a knob whose unit changes (Hz, kHz), and on one whose display rounds to "1 %".
+await p.click('[data-t="track-2"]'); await p.dblclick('[data-t="browser-Auto Filter"]'); await p.waitForTimeout(200)
+const typeIn = async (key, text) => { const k = p.locator(`[data-t="knob-2-${key}"] [role="slider"]`).last(); await k.focus(); await p.keyboard.type(text); await p.keyboard.press('Enter'); await p.waitForTimeout(120); return k.getAttribute('aria-valuetext') }
+check('typed 500 on a knob that shows kHz is 500 Hz', await typeIn('freq', '500') === '500 Hz')
+check('typed 2 on a frequency knob is 2 kHz', await typeIn('freq', '2') === '2.00 kHz')
+{ const k = p.locator('[data-t="knob-2-res"] [role="slider"]').last(); await k.focus(); for (let i = 0; i < 19; i++) await p.keyboard.press('ArrowDown') }
+check('typed 50 on a knob that shows 1 % is 50 %', await typeIn('res', '50') === '50 %')
 check('no page errors', errors.length === 0, errors.length)
 await browser.close()
 console.log(failed ? `${failed} check(s) FAILED` : 'all checks passed')

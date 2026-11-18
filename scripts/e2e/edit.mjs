@@ -89,6 +89,11 @@ ok('there is something to undo', await can('undo'))
 await p.click('button:has-text("New set")'); await p.waitForTimeout(200)
 ok('New set clears the undo history', await clips() === '' && !(await can('undo')) && !(await can('redo')))
 
+// Two actions in one render (a click on a bar of the Arrangement sets the marker and starts playback) keep the history.
+await p.dblclick(t('slot-0-0')); await p.dblclick(t('cell-36-0')); await key('Tab'); await p.click(t('arr-bar-2')); await p.waitForTimeout(200)
+ok('a click on an Arrangement bar keeps the undo history', await can('undo'))
+await key('Space'); await key('Tab')
+
 await browser.close()
 console.log(failed ? `${failed} FAILED` : 'all ok')
 process.exit(failed ? 1 : 0)
