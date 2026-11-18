@@ -1,5 +1,5 @@
 // Web Audio engine. It synthesizes its sounds; a library instrument (sampler.ts, tonejs.ts) takes over a track kind once it has loaded.
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, synthOf, volumeAt, type DawState, type Device, type Kind } from './model.ts'
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, analogClip, deviceAt, synthOf, volumeAt, type DawState, type Device, type Kind } from './model.ts'
 import { loadSampler, offlineSampler, sampled, sampler, type Patch, type SampledNote } from './sampler.ts'
 import { loadTone, offlineTone, toned, toneSynth } from './tonejs.ts'
 
@@ -108,6 +108,32 @@ interface DeviceNodes {
   in: AudioNode; out: AudioNode; update(d: Device, tempo: number, when: number): void
   /** External sidechain: the source track played a sound of `level` (0..1) at time `t`. */
   duck?(d: Device, t: number, level: number): void
+  /** Stop what runs on its own (an LFO), when the live engine drops the device. */
+  dispose?(): void
+}
+
+const db = (v: number) => 10 ** (v / 20)
+// The shaper's table covers inputs up to SAT_SPAN times full scale, so a driven signal still lands on the curve.
+const SAT_SPAN = 8
+let satCurve: Float32Array<ArrayBuffer> | null = null
+
+/**
+ * Mono or stereo in, always stereo out, as loud as the input itself is on the track. The track's pan node plays a
+ * signal that arrives on one channel 3 dB quieter than the same signal on two equal channels (measured in
+ * scripts/e2e/devices.mjs), so a device that always puts out two channels would make a mono instrument 3 dB louder.
+ * A channel splitter fills the missing channel of a mono input with silence, and that tells the two cases apart:
+ * left = L - k R + k r and right = (1 - k) R + k r, where L and R are the input mixed up to stereo, r is the
+ * splitter's second channel and k = 1 - 1 / sqrt(2). Stereo in: left = L, right = R. Mono in: both are the input / sqrt(2).
+ */
+function stereo(c: BaseAudioContext): { in: AudioNode; out: AudioNode } {
+  const input = c.createGain(), up = c.createGain(), mixed = c.createChannelSplitter(2), raw = c.createChannelSplitter(2), out = c.createChannelMerger(2)
+  const k = 1 - Math.SQRT1_2, minus = c.createGain(), rest = c.createGain(), fill = c.createGain()
+  up.channelCount = 2; up.channelCountMode = 'explicit'
+  minus.gain.value = -k; rest.gain.value = 1 - k; fill.gain.value = k
+  input.connect(up).connect(mixed); input.connect(raw)
+  mixed.connect(out, 0, 0); mixed.connect(minus, 1).connect(out, 0, 0); mixed.connect(rest, 1).connect(out, 0, 1)
+  raw.connect(fill, 1); fill.connect(out, 0, 0); fill.connect(out, 0, 1)
+  return { in: input, out }
 }
 
 function buildDevice(c: BaseAudioContext, d: Device): DeviceNodes {
@@ -154,6 +180,63 @@ function buildDevice(c: BaseAudioContext, d: Device): DeviceNodes {
         fb.gain.setValueAtTime(d.p.feedback, when); dry.gain.setValueAtTime(1 - d.p.mix, when); wet.gain.setValueAtTime(d.p.mix, when)
       },
     }
+  }
+  if (d.type === 'Saturator') {
+    // Manual, Saturator: Drive is "the gain applied to the input signal before it is processed", Output "attenuates the
+    // signal level of Saturator's final output", Dry/Wet "sets the balance between dry and processed signals".
+    // ponytail: no oversampling, so hard drive on high notes aliases (Live has a Hi-Quality mode). Oversampling in a
+    // WaveShaperNode delays the wet signal, which would comb against the dry one.
+    const input = c.createGain(), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), drive = c.createGain(), shaper = c.createWaveShaper()
+    satCurve ??= Float32Array.from({ length: 4097 }, (_, i) => analogClip(SAT_SPAN * (i / 2048 - 1)))
+    shaper.curve = satCurve
+    input.connect(dry).connect(out)
+    input.connect(drive).connect(shaper).connect(wet).connect(out)
+    const set = (d: Device, to: (p: AudioParam, v: number) => void) => { to(drive.gain, db(d.p.drive) / SAT_SPAN); to(wet.gain, d.p.satwet); to(dry.gain, 1 - d.p.satwet); to(out.gain, db(d.p.output)) }
+    set(d, (p, v) => { p.value = v })
+    return { in: input, out, update: (d, _, when) => set(d, (p, v) => p.setTargetAtTime(v, when, 0.01)) }
+  }
+  if (d.type === 'Chorus-Ensemble') {
+    // Manual, Chorus-Ensemble: "Chorus mode creates a thickened sound by adding two time-modulated delayed signals to
+    // the input." Rate "sets the modulation rate in Hertz", Amount "adjusts the amplitude of the modulation signals
+    // that affects delay times". The delay times and the depth are our choice, and so is the placing of the two
+    // delayed signals: one on the left, one on the right, moving in opposite directions.
+    const input = stereo(c), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), mono = c.createGain(), sides = c.createChannelMerger(2), lfo = c.createOscillator()
+    mono.channelCount = 1; mono.channelCountMode = 'explicit'
+    input.out.connect(dry).connect(out)
+    input.out.connect(mono)
+    const depths = [1, -1].map((dir, side) => {
+      const line = c.createDelay(0.05), depth = c.createGain()
+      line.delayTime.value = 0.011 + side * 0.005
+      lfo.connect(depth).connect(line.delayTime)
+      mono.connect(line).connect(sides, 0, side)
+      return { gain: depth.gain, dir }
+    })
+    sides.connect(wet).connect(out)
+    // Equal power: the delayed copies do not add up with the dry signal like identical ones, so a linear mix would sound quieter.
+    const set = (d: Device, to: (p: AudioParam, v: number) => void) => {
+      to(lfo.frequency, d.p.rate); to(dry.gain, Math.cos((d.p.chowet * Math.PI) / 2)); to(wet.gain, Math.sin((d.p.chowet * Math.PI) / 2))
+      for (const x of depths) to(x.gain, x.dir * d.p.amount * 0.004)
+    }
+    set(d, (p, v) => { p.value = v })
+    lfo.start() // from the start of an offline render, or from now in the live engine
+    return { in: input.in, out, update: (d, _, when) => set(d, (p, v) => p.setTargetAtTime(v, when, 0.02)), dispose: () => lfo.stop() }
+  }
+  if (d.type === 'Utility') {
+    // Manual, Utility: Width "0% yields a mono signal whereas values above 100% create a widened stereo panorama";
+    // "The Gain control adjusts the level of the input signal". Width scales the side signal (left minus right):
+    // each output is its own channel times (1 + w) / 2 plus the other one times (1 - w) / 2.
+    const input = stereo(c), split = c.createChannelSplitter(2), merge = c.createChannelMerger(2), out = c.createGain()
+    input.out.connect(split)
+    const own = [0, 1].map(ch => { const g = c.createGain(); split.connect(g, ch); g.connect(merge, 0, ch); return g.gain })
+    const other = [0, 1].map(ch => { const g = c.createGain(); split.connect(g, 1 - ch); g.connect(merge, 0, ch); return g.gain })
+    merge.connect(out)
+    const set = (d: Device, to: (p: AudioParam, v: number) => void) => {
+      to(out.gain, d.p.utilgain <= -60 ? 0 : db(d.p.utilgain))
+      for (const p of own) to(p, (1 + d.p.width) / 2)
+      for (const p of other) to(p, (1 - d.p.width) / 2)
+    }
+    set(d, (p, v) => { p.value = v })
+    return { in: input.in, out, update: (d, _, when) => set(d, (p, v) => p.setTargetAtTime(v, when, 0.01)) }
   }
   const input = c.createGain(), out = c.createGain(), dry = c.createGain(), wet = c.createGain(), conv = c.createConvolver()
   let decay = -1
@@ -288,7 +371,7 @@ export class Engine {
       const shape = tr.devices.map(d => `${d.id}:${d.on}`).join(',')
       let st = this.strips[i]
       if (!st || st.shape !== shape) {
-        if (st) { st.input.disconnect(); st.devices.forEach(d => d.out.disconnect()) }
+        if (st) { st.input.disconnect(); st.devices.forEach(d => { d.out.disconnect(); d.dispose?.() }) }
         const input = st?.input ?? c.createGain()
         const vol = st?.vol ?? c.createGain()
         const pan = st?.pan ?? (() => { const p = c.createStereoPanner(); vol.connect(p).connect(this.master); return p })()
@@ -377,7 +460,7 @@ export class Engine {
     clearInterval(this.timer)
     this.timer = 0
     if (this.base >= 0) freeBlocks.push(this.base)
-    this.strips.forEach(st => st.unroute.forEach(un => un?.()))
+    this.strips.forEach(st => { st.unroute.forEach(un => un?.()); st.devices.forEach(d => d.dispose?.()) })
     this.master.disconnect()
   }
 }

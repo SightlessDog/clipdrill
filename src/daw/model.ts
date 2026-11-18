@@ -3,7 +3,7 @@
 export type Kind = 'drums' | 'bass' | 'keys' | 'synth'
 export interface Note { pitch: number; step: number; len: number; vel: number }
 export interface Clip { name: string; bars: number; notes: Note[] }
-export type DeviceType = 'Auto Filter' | 'Compressor' | 'Delay' | 'EQ Eight' | 'Reverb'
+export type DeviceType = 'Auto Filter' | 'Chorus-Ensemble' | 'Compressor' | 'Delay' | 'EQ Eight' | 'Reverb' | 'Saturator' | 'Utility'
 export interface Device { id: number; type: DeviceType; on: boolean; p: Record<string, number> }
 export interface Track {
   name: string; kind: Kind; color: string
@@ -117,7 +117,22 @@ export const DEVICE_DEFAULTS: Record<DeviceType, Record<string, number>> = {
   // ponytail: two of EQ Eight's eight filters, a 12 dB low cut and one peak. Add bands when a lesson needs them.
   'EQ Eight': { lowcut: 20, freq: 1000, gain: 0 },
   Reverb: { decay: 2, mix: 0.3 },
+  // Manual, Audio Effect Reference, "Saturator". ponytail: the Analog Clip curve and three of its controls (Drive and
+  // Output in dB, Dry/Wet). No Curve Type chooser, colour filters or Post Clip Mode. Add them when a lesson needs them.
+  Saturator: { drive: 0, output: 0, satwet: 1 },
+  // Manual, "Chorus-Ensemble". ponytail: Chorus mode only (two modulated delay lines) and three of its controls:
+  // Rate in Hz, Amount, Dry/Wet. No Ensemble or Vibrato mode, Feedback, Width, Warmth or Output.
+  'Chorus-Ensemble': { rate: 0.9, amount: 0.5, chowet: 0.5 },
+  // Manual, "Utility". ponytail: Gain (dB; the lowest value is -inf) and Width (1 = 100 %) only.
+  Utility: { utilgain: 0, width: 1 },
 }
+/** A track holds at most this many devices (what a saved set keeps). */
+export const MAX_DEVICES = 8
+/**
+ * Saturator's shaping curve. Manual: Analog Clip stays "linear for signal levels below the clipping point" and has
+ * "a smoother transition around the clipping point". The knee at half of full scale is our choice: the manual gives no number.
+ */
+export const analogClip = (x: number) => { const a = Math.abs(x); return a <= 0.5 ? x : Math.sign(x) * (0.5 + 0.5 * Math.tanh((a - 0.5) / 0.5)) }
 
 const emptySlots = () => Array<Clip | null>(SCENES).fill(null)
 const track = (name: string, kind: Kind, color: string): Track =>
@@ -156,7 +171,9 @@ export type Action =
   | { type: 'resizeNotes'; dStart?: number; dEnd?: number }
   | { type: 'volume'; t: number; db: number } | { type: 'pan'; t: number; pan: number }
   | { type: 'mute'; t: number } | { type: 'solo'; t: number }
-  | { type: 'addDevice'; t: number; device: DeviceType }
+  | { type: 'addDevice'; t: number; device: DeviceType; at?: number } // at: place in the chain, default the end
+  | { type: 'moveDevice'; t: number; id: number; to: number } // to: the gap in the chain it is dropped into (0 = before the first device)
+  | { type: 'duplicateDevice'; t: number; id: number }
   | { type: 'removeDevice'; t: number; id: number }
   | { type: 'toggleDevice'; t: number; id: number }
   | { type: 'param'; t: number; id: number; key: string; value: number }
@@ -195,7 +212,10 @@ function withClip(s: DawState, fn: (c: Clip) => Clip): DawState {
   return withTrack(s, sel.t, tr => ({ ...tr, clips: tr.clips.map((x, i) => (i === sel.s ? fn(c) : x)) }))
 }
 
-let deviceIds = 1
+/** An id no device of the set has, and no envelope of a device that is gone. Read from the state, so a set that was
+ *  loaded (a reload, a class) never gets the same id twice, and two browsers that apply the same action agree. */
+const nextDeviceId = (s: DawState) => 1 + Math.max(0, ...s.tracks.flatMap(tr => tr.devices.map(d => d.id)), ...s.auto.flatMap(a => Object.keys(a).map(k => parseInt(k) || 0)))
+const insertAt = <T,>(list: T[], at: number, x: T) => [...list.slice(0, at), x, ...list.slice(at)]
 
 const BAR = STEPS_PER_BAR
 /** Put a clip on a track's timeline. ponytail: a clip that starts inside the new range is removed and one that
@@ -430,10 +450,37 @@ function apply(s: DawState, a: Action): DawState {
     case 'mute': return withTrack(s, a.t, tr => ({ ...tr, mute: !tr.mute }))
     case 'solo': return withTrack(s, a.t, tr => ({ ...tr, solo: !tr.solo }))
     case 'addDevice': {
-      const d: Device = { id: deviceIds++, type: a.device, on: true, p: { ...DEVICE_DEFAULTS[a.device] } }
-      return { ...withTrack(s, a.t, tr => ({ ...tr, devices: [...tr.devices, d] })), detail: 'devices', sel: { t: a.t, s: s.sel?.t === a.t ? s.sel.s : 0 }, selNotes: s.sel?.t === a.t ? s.selNotes : [] }
+      const n = s.tracks[a.t]?.devices.length ?? 0
+      if (n >= MAX_DEVICES) return s
+      const d: Device = { id: nextDeviceId(s), type: a.device, on: true, p: { ...DEVICE_DEFAULTS[a.device] } }
+      const at = typeof a.at === 'number' && Number.isFinite(a.at) ? clamp(Math.round(a.at), 0, n) : n
+      return { ...withTrack(s, a.t, tr => ({ ...tr, devices: insertAt(tr.devices, at, d) })), detail: 'devices', sel: { t: a.t, s: s.sel?.t === a.t ? s.sel.s : 0 }, selNotes: s.sel?.t === a.t ? s.selNotes : [] }
     }
-    case 'removeDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.filter(d => d.id !== a.id) }))
+    case 'removeDevice': {
+      // The envelopes of the device's controls go with it, so a later device can never inherit them.
+      if (!s.tracks[a.t]?.devices.some(d => d.id === a.id)) return s
+      const mine = (id: string) => id.startsWith(`${a.id}:`)
+      return {
+        ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.filter(d => d.id !== a.id) })),
+        auto: s.auto.map((lanes, i) => (i === a.t ? Object.fromEntries(Object.entries(lanes).filter(([id]) => !mine(id))) : lanes)),
+        autoShow: s.autoShow.map((id, i) => (i === a.t && mine(id) ? 'volume' : id)),
+      }
+    }
+    case 'moveDevice': {
+      // Manual, Using Devices: "To change the order of devices, drag a device by its title bar and drop it next to any
+      // of the other devices". The device keeps its id, so its envelopes follow it.
+      const list = s.tracks[a.t]?.devices ?? [], from = list.findIndex(d => d.id === a.id)
+      if (from < 0 || !Number.isFinite(a.to)) return s
+      const to = clamp(Math.round(a.to), 0, list.length), at = to > from ? to - 1 : to
+      return at === from ? s : withTrack(s, a.t, tr => ({ ...tr, devices: insertAt(list.filter((_, i) => i !== from), at, list[from]) }))
+    }
+    case 'duplicateDevice': {
+      // Manual, Using Devices: "Edit menu commands such as cut, copy, paste, and duplicate can be used on devices".
+      // The manual does not say where the copy goes; here it goes right after the original. Envelopes are not copied.
+      const list = s.tracks[a.t]?.devices ?? [], i = list.findIndex(d => d.id === a.id)
+      if (i < 0 || list.length >= MAX_DEVICES) return s
+      return withTrack(s, a.t, tr => ({ ...tr, devices: insertAt(list, i + 1, { ...list[i], id: nextDeviceId(s), p: { ...list[i].p } }) }))
+    }
     case 'toggleDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, on: !d.on } : d)) }))
     case 'param':
       return { ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, p: { ...d.p, [a.key]: a.value } } : d)) })), autoShow: s.autoShow.map((x, i) => (i === a.t && AUTO_ID.test(`${a.id}:${a.key}`) ? `${a.id}:${a.key}` : x)) }
@@ -465,7 +512,7 @@ export function reduce(s: DawState, a: Action & { via?: string }): DawState {
 }
 
 // ---- automation values ----
-const LOG_PARAMS = new Set(['Auto Filter:freq', 'Compressor:ratio', 'Reverb:decay', 'EQ Eight:lowcut', 'EQ Eight:freq']) // knobs with a logarithmic scale (as in Devices.tsx)
+const LOG_PARAMS = new Set(['Auto Filter:freq', 'Compressor:ratio', 'Reverb:decay', 'EQ Eight:lowcut', 'EQ Eight:freq', 'Chorus-Ensemble:rate']) // knobs with a logarithmic scale (as in Devices.tsx)
 /** Envelope value (0..1) at a song position, or null when the control has no automation. Straight lines between breakpoints. */
 export function autoAt(s: DawState, t: number, id: string, at: number): number | null {
   const pts = s.auto[t]?.[id]
@@ -508,6 +555,11 @@ const PARAM_RANGE: Record<DeviceType, Record<string, [number, number]>> = {
   Delay: { time: [1, 8], feedback: [0, 0.95], mix: [0, 1] },
   'EQ Eight': { lowcut: [20, 2000], freq: [50, 15000], gain: [-15, 15] },
   Reverb: { decay: [0.2, 10], mix: [0, 1] },
+  // The manual gives no range for Saturator's and Chorus-Ensemble's controls, and for Utility only "-infinite dB to
+  // +35 dB" for Gain and "values above 100%" for Width. The other limits are our choice. -60 dB stands for -inf.
+  Saturator: { drive: [0, 36], output: [-36, 0], satwet: [0, 1] },
+  'Chorus-Ensemble': { rate: [0.1, 10], amount: [0, 1], chowet: [0, 1] },
+  Utility: { utilgain: [-60, 35], width: [0, 2] },
 }
 const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def)
 const int = (v: unknown, lo: number, hi: number, def: number) => Math.round(num(v, lo, hi, def))
@@ -538,10 +590,10 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
     const kind: Kind = Object.hasOwn(TRACK_LABEL, t.kind as string) ? (t.kind as Kind) : 'keys'
     const base = first[i] ?? track(String(t.name ?? '').slice(0, 24) || `${i + 1} ${TRACK_LABEL[kind]}`, kind, TRACK_COLORS[i])
     const clips = base.clips.map((_, j) => cleanClip((Array.isArray(t.clips) ? t.clips : [])[j]))
-    const devices = (Array.isArray(t.devices) ? t.devices : []).slice(0, 8).map(obj).filter(d => Object.hasOwn(PARAM_RANGE, d.type as string)).map((d, k): Device => {
+    const devices = (Array.isArray(t.devices) ? t.devices : []).slice(0, MAX_DEVICES).map(obj).filter(d => Object.hasOwn(PARAM_RANGE, d.type as string)).map((d, k): Device => {
       const type = d.type as DeviceType, p = obj(d.p)
       return { id: int(d.id, 0, 1e9, k), type, on: d.on !== false, p: Object.fromEntries(Object.entries(PARAM_RANGE[type]).map(([key, [lo, hi]]) => [key, num(p[key], lo, hi, DEVICE_DEFAULTS[type][key])])) }
-    })
+    }).filter((d, k, all) => all.findIndex(x => x.id === d.id) === k) // one device per id: envelopes and the chain tell devices apart by it
     // Name, kind and colour of the course's own tracks never change: take ours, not theirs.
     // A patch only where the kind has a synth and the state brought one: a track on the default patch keeps no key.
     const patch = SYNTH_DEFAULTS[base.kind] && t.synth && typeof t.synth === 'object' ? obj(t.synth) : null
