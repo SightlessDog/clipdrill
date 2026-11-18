@@ -1,7 +1,7 @@
 // Run: npm test. Replays a known solution for every lesson and asserts each step passes in order.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, coalesce, initialState, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
+import { CLAP, DRUM_ROWS, HAT, KICK, OPEN_HAT, PERC_ROWS, SIDE_STICK, SNARE, TAMBOURINE, coalesce, homePitch, initialState, isKit, pitchRows, reduce, reduceRemote, sanitize, type Action, type DawState } from './daw/model.ts'
 import { LESSONS, MODULES, lessonById } from './lessons.ts'
 import { COACH_STRINGS, review } from './coach.ts'
 import { fromAccount, merge, toAccount } from './account-progress.ts'
@@ -312,6 +312,32 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
     { type: 'velocityBy', delta: 5 }, { type: 'velocityBy', delta: -1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }, { type: 'moveNotes', dRow: 0, dStep: 1 }])
   const play = (list: Action[]) => list.reduce((s, a) => reduce(s, a), LESSONS.find(l => l.id === 'velocity')!.setup!())
   assert.deepEqual({ ...play(coalesce(drag)), log: [] }, { ...play(drag), log: [] }, 'coalesced actions give another state')
+}
+
+// ---- the added instruments: Percussion is a kit like Drums; Kalimba and Strings are pitched ----
+{
+  let s = initialState()
+  for (const kind of ['perc', 'pluck', 'strings'] as const) s = reduce(s, { type: 'addTrack', kind })
+  assert.deepEqual(s.tracks.slice(3).map(t => [t.name, t.kind]), [['4 Percussion', 'perc'], ['5 Kalimba', 'pluck'], ['6 Strings', 'strings']])
+  // One note per new track, on the lowest row and on the highest.
+  for (const [t, kind] of [[3, 'perc'], [4, 'pluck'], [5, 'strings']] as const) {
+    const rows = pitchRows(kind)
+    for (const a of [{ type: 'createClip', t, s: 0 }, { type: 'toggleNote', pitch: rows[0].pitch, step: 0 }, { type: 'toggleNote', pitch: rows.at(-1)!.pitch, step: 4 }] as const) s = reduce(s, a)
+    assert.deepEqual(s.tracks[t].clips[0]!.notes.map(n => n.len), kind === 'perc' ? [1, 1] : [2, 2], `${kind}: a kit hit is one step long, a note two`)
+    assert.equal(rows.length, kind === 'perc' ? 5 : 37); assert.ok(kind === 'perc' || rows.some(r => r.pitch === homePitch(kind)))
+  }
+  assert.deepEqual(sanitize(s, s.log), s, 'sanitize changed a set with the added instruments')
+  assert.deepEqual(sanitize(JSON.parse(JSON.stringify(s)), s.log), s, 'a set with the added instruments does not survive JSON')
+  assert.equal(sanitize({ ...s, tracks: s.tracks.map((t, i) => (i === 3 ? { ...t, kind: 'gong' } : t)) })!.tracks[3].kind, 'keys', 'an unknown kind becomes keys')
+  // A kit refuses transpose, and its hits move by row; a pitched track transposes.
+  const sel = (t: number) => reduce(reduce(s, { type: 'select', t, s: 0 }), { type: 'selectAll' })
+  for (const t of [0, 3]) { const k = t === 0 ? reduce(reduce(sel(0), { type: 'createClip', t: 0, s: 0 }), { type: 'toggleNote', pitch: KICK, step: 0 }) : sel(3); assert.ok(k.selNotes.length); assert.equal(reduce(k, { type: 'transpose', semis: 1 }), k, `track ${t}: a kit must not transpose`) }
+  assert.deepEqual(reduce(reduce(sel(3), { type: 'selectNote', i: 0 }), { type: 'moveNotes', dRow: 1, dStep: 0 }).tracks[3].clips[0]!.notes.map(n => n.pitch), [TAMBOURINE, SIDE_STICK], 'a Percussion hit moves to the next row')
+  for (const t of [4, 5]) assert.deepEqual(reduce(sel(t), { type: 'transpose', semis: -1 }).tracks[t].clips[0]!.notes.map(n => n.pitch), s.tracks[t].clips[0]!.notes.map(n => n.pitch - 1))
+  // The two kits share no pitch, so the engine tells every row apart by its pitch alone; the Drums rows are the lessons' rows.
+  assert.equal(new Set([...DRUM_ROWS, ...PERC_ROWS].map(r => r.pitch)).size, 10)
+  assert.deepEqual(DRUM_ROWS.map(r => r.pitch), [OPEN_HAT, HAT, CLAP, SNARE, KICK]); assert.deepEqual(DRUM_ROWS.map(r => r.pitch), [46, 42, 39, 38, 36])
+  assert.ok(isKit('drums') && isKit('perc') && !isKit('pluck') && !isKit('strings') && !isKit('keys') && !isKit('bass') && !isKit('synth'))
 }
 
 // ---- account progress: merging two devices loses nothing, converges, and never trusts what the database holds ----

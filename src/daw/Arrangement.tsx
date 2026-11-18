@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { PARAMS } from './Devices.tsx'
-import { STEPS_PER_BAR, controlNorm, pitchRows, type ArrClip, type DawState, type Dispatch, type Kind, type Point } from './model.ts'
+import { STEPS_PER_BAR, controlNorm, isKit, pitchRows, type ArrClip, type DawState, type Dispatch, type Kind, type Point } from './model.ts'
 
 /** Lit while a track follows the Session instead of the Arrangement (manual, Session View: "Recording Sessions into the Arrangement"). */
 export function BackToArr({ state, dispatch }: { state: DawState; dispatch: Dispatch }) {
@@ -159,7 +159,7 @@ function Envelope({ pts, rest, total, bars, t, send, onInsert }: {
 function ArrBlock({ c, kind, sel, id, left, width, onPick, onDrag }: { c: ArrClip; kind: Kind; sel: boolean; id: string; left: string; width: string; onPick: () => void; onDrag: (dx: number) => void }) {
   const from = useRef<number | null>(null)
   let rows = pitchRows(kind)
-  if (kind !== 'drums' && c.clip.notes.length) {
+  if (!isKit(kind) && c.clip.notes.length) {
     const ps = c.clip.notes.map(x => x.pitch), hi = Math.max(...ps), lo = Math.min(Math.min(...ps), hi - 11)
     rows = rows.filter(r => r.pitch >= lo && r.pitch <= hi)
   }

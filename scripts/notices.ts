@@ -9,7 +9,7 @@ const PARTS: [name: string, file: string][] = [
   ['automation-events (used by tone)', 'node_modules/automation-events/LICENSE'],
   ['tslib (used by tone)', 'node_modules/tslib/LICENSE.txt'],
   ['spessasynth_lib and spessasynth_core', 'node_modules/spessasynth_lib/LICENSE'],
-  ['Piano sound: cut from GeneralUser GS by S. Christian Collins', 'src/daw/clipdrill.sf2.LICENSE.txt'],
+  ['Sampled sounds (piano, both drum kits, kalimba, strings): cut from GeneralUser GS by S. Christian Collins', 'src/daw/clipdrill.sf2.LICENSE.txt'],
 ]
 const version = (pkg: string) => JSON.parse(readFileSync(`node_modules/${pkg}/package.json`, 'utf8')).version
 const head = `Clipdrill uses the following third-party software and sounds.\ntone ${version('tone')}, spessasynth_lib ${version('spessasynth_lib')}, spessasynth_core ${version('spessasynth_core')}\n`

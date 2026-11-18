@@ -1,18 +1,23 @@
 // Sampled instruments. SpessaSynth (Apache-2.0) plays a SoundFont in an AudioWorklet; each MIDI channel comes out
 // dry on its own output, so a track's sound still runs through the simulator's own devices, fader and export.
 // The library and the SoundFont load on first use and are never part of the main bundle.
-// Keys play the piano, Drums the 808/909 kit.
+// Keys play the piano, Drums the 808/909 kit, Percussion an acoustic kit, and Kalimba and Strings their own presets.
 import type { WorkletSynthesizer } from 'spessasynth_lib'
 import processorUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url'
 // Cut from GeneralUser GS by scripts/sf.ts. Imported, so the build gives the file a hashed name and it is cached for good.
 import soundFontUrl from './clipdrill.sf2?url'
-import type { Kind } from './model.ts'
+import { isKit, type Kind } from './model.ts'
 
 /** Program in our own SoundFont per track kind (set in scripts/sf.ts). A kind that is not listed keeps its synthesized sound. */
-export const PROGRAM: Partial<Record<Kind, number>> = { keys: 0, drums: 1 }
-/** Level of a sampled track against the synthesized ones. 3 gives one piano note the peak of one synthesized note (measured in scripts/e2e/sampler.mjs); nobody has tuned it by ear. */
-export const TRIM: Partial<Record<Kind, number>> = { keys: 3, drums: 3 }
-/** A drum is held this long, so its sample rings out however short the step is. The closed hat still cuts the open hat. */
+export const PROGRAM: Partial<Record<Kind, number>> = { keys: 0, drums: 1, perc: 2, pluck: 3, strings: 4 }
+/**
+ * Level of a sampled track. 3 gives one piano note the peak of one synthesized note. The later kinds are set against
+ * the first two, from peaks measured at velocity 100 (docs/instruments-spec.md, section 6): the loudest Percussion row
+ * peaks like the kick, a Kalimba note like a piano note, and a held three-note Strings chord is about as loud (rms) as
+ * the first 100 ms of one piano note. Nobody has tuned any of them by ear.
+ */
+export const TRIM: Partial<Record<Kind, number>> = { keys: 3, drums: 3, perc: 2, pluck: 1.7, strings: 2 }
+/** A hit of a kit is held this long, so its sample rings out however short the step is. The closed hat still cuts the open hat. */
 const DRUM_HOLD = 0.6
 
 /** `?synth=old` in the address keeps every built-in sound, to compare by ear. */
@@ -90,7 +95,7 @@ export function loadSampler(c: AudioContext): Promise<Sampler | null> {
           if (set.get(ch) !== kind) { synth.programChange(ch, PROGRAM[kind]!, { time: t }); set.set(ch, kind) }
           out.level(ch, kind)
           synth.noteOn(ch, pitch, vel, { time: t })
-          synth.noteOff(ch, pitch, { time: t + (kind === 'drums' ? DRUM_HOLD : dur) })
+          synth.noteOff(ch, pitch, { time: t + (isKit(kind) ? DRUM_HOLD : dur) })
         },
       }
     } catch (e) {
@@ -111,7 +116,7 @@ export async function offlineSampler(c: OfflineAudioContext, notes: SampledNote[
   const [{ WorkletSynthesizer }, { MIDIBuilder, BasicMIDI }, sf] = await Promise.all([import('spessasynth_lib'), import('spessasynth_core'), soundBank(), c.audioWorklet.addModule(processorUrl)])
   const ticks = (seconds: number) => Math.round((seconds * tempo * TICKS) / 60)
   const midi = new MIDIBuilder({ timeDivision: TICKS, initialTempo: tempo })
-  const events = notes.flatMap(n => [{ at: ticks(n.t), on: true, n }, { at: Math.max(ticks(n.t) + 1, ticks(n.t + (n.kind === 'drums' ? DRUM_HOLD : n.dur))), on: false, n }])
+  const events = notes.flatMap(n => [{ at: ticks(n.t), on: true, n }, { at: Math.max(ticks(n.t) + 1, ticks(n.t + (isKit(n.kind) ? DRUM_HOLD : n.dur))), on: false, n }])
     .sort((a, b) => a.at - b.at || Number(a.on) - Number(b.on))
   for (const [ch, kind] of new Map(notes.map(n => [n.ch, n.kind]))) midi.programChange(0, 0, ch, PROGRAM[kind]!)
   for (const { at, on, n } of events) on ? midi.noteOn(at, 0, n.ch, n.pitch, n.vel) : midi.noteOff(at, 0, n.ch, n.pitch)

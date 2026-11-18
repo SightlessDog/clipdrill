@@ -1,5 +1,5 @@
 // Web Audio engine. It synthesizes its sounds; a library instrument (sampler.ts, tonejs.ts) takes over a track kind once it has loaded.
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, analogClip, deviceAt, synthOf, volumeAt, type DawState, type Device, type Kind } from './model.ts'
+import { CLAP, HAT, HIGH_CONGA, KICK, LOW_CONGA, OPEN_HAT, SHAKER, SIDE_STICK, SNARE, STEPS_PER_BAR, TAMBOURINE, analogClip, deviceAt, isKit, synthOf, volumeAt, type DawState, type Device, type Kind } from './model.ts'
 import { loadSampler, offlineSampler, sampled, sampler, type Patch, type SampledNote } from './sampler.ts'
 import { loadTone, offlineTone, toned, toneSynth } from './tonejs.ts'
 
@@ -51,21 +51,32 @@ function drum(c: BaseAudioContext, out: AudioNode, pitch: number, t: number, amp
     o.connect(g).connect(out); o.start(t); o.stop(t + 0.5)
     return
   }
+  if (pitch === HIGH_CONGA || pitch === LOW_CONGA) {
+    // A struck skin: a sine that falls a little in pitch.
+    const o = c.createOscillator(), low = pitch === LOW_CONGA, f = low ? 190 : 290, g = env(c, t, amp * 0.8, low ? 0.22 : 0.16)
+    o.frequency.setValueAtTime(f * 1.25, t)
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.03)
+    o.connect(g).connect(out); o.start(t); o.stop(t + 0.3)
+    return
+  }
   if (pitch === SNARE) {
     const o = c.createOscillator(), og = env(c, t, amp * 0.5, 0.1)
     o.type = 'triangle'; o.frequency.setValueAtTime(190, t)
     o.connect(og).connect(out); o.start(t); o.stop(t + 0.15)
   }
   const n = noise(c), f = c.createBiquadFilter()
-  const cfg: Record<number, [BiquadFilterType, number, number, number]> = {
+  const cfg: Record<number, [type: BiquadFilterType, freq: number, decay: number, gain: number, attack?: number]> = {
     [SNARE]: ['highpass', 1200, 0.18, 0.6],
     [CLAP]: ['bandpass', 1400, 0.16, 0.9],
     [HAT]: ['highpass', 7500, 0.045, 0.35],
     [OPEN_HAT]: ['highpass', 7000, 0.32, 0.3],
+    [SHAKER]: ['bandpass', 6000, 0.07, 0.5, 0.02],
+    [TAMBOURINE]: ['highpass', 9000, 0.16, 0.3],
+    [SIDE_STICK]: ['bandpass', 1800, 0.03, 0.9],
   }
-  const [type, freq, decay, gain] = cfg[pitch] ?? cfg[HAT]
+  const [type, freq, decay, gain, attack] = cfg[pitch] ?? cfg[HAT]
   f.type = type; f.frequency.value = freq
-  const g = env(c, t, amp * gain, decay)
+  const g = env(c, t, amp * gain, decay, attack)
   n.connect(f).connect(g).connect(out)
   n.start(t, Math.random() * 0.5); n.stop(t + decay + 0.05)
 }
@@ -73,10 +84,23 @@ function drum(c: BaseAudioContext, out: AudioNode, pitch: number, t: number, amp
 const hz = (p: number) => 440 * 2 ** ((p - 69) / 12)
 
 function tone(c: BaseAudioContext, out: AudioNode, kind: Kind, pitch: number, t: number, dur: number, amp: number) {
+  if (kind === 'pluck') {
+    // A struck tine: a sine that dies away by itself, with a short overtone on the attack.
+    for (const [ratio, level, decay] of [[1, 0.4, 0.5], [3, 0.1, 0.08]]) {
+      const o = c.createOscillator(), g = env(c, t, amp * level, decay)
+      o.frequency.value = hz(pitch) * ratio
+      o.connect(g).connect(out); o.start(t); o.stop(t + decay + 0.05)
+    }
+    return
+  }
+  // Strings swell in and fade out slowly; the oscillators run until the fade is over.
+  const strings = kind === 'strings', tail = strings ? 1 : 0.4
   const g = c.createGain()
   g.gain.setValueAtTime(0.0001, t)
-  g.gain.exponentialRampToValueAtTime(amp * (kind === 'bass' ? 0.5 : 0.22), t + 0.008)
-  g.gain.setTargetAtTime(0.0001, t + dur, 0.06)
+  // A straight line for the swell: an exponential one from near silence would stay inaudible for half of its time.
+  if (strings) g.gain.linearRampToValueAtTime(amp * 0.12, t + Math.min(0.25, dur))
+  else g.gain.exponentialRampToValueAtTime(amp * (kind === 'bass' ? 0.5 : 0.22), t + 0.008)
+  g.gain.setTargetAtTime(0.0001, t + dur, strings ? 0.12 : 0.06)
   if (kind === 'bass') {
     const o = c.createOscillator(), f = c.createBiquadFilter()
     o.type = 'sawtooth'; o.frequency.value = hz(pitch)
@@ -84,10 +108,13 @@ function tone(c: BaseAudioContext, out: AudioNode, kind: Kind, pitch: number, t:
     f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.18)
     o.connect(f).connect(g); o.start(t); o.stop(t + dur + 0.4)
   } else {
-    for (const [type, detune] of [['triangle', -6], ['sine', 7]] as const) {
+    // Strings: two detuned saws behind a low-pass. Every other kind: a soft keyboard tone.
+    let into: AudioNode = g
+    if (strings) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800; f.connect(g); into = f }
+    for (const [type, detune] of strings ? ([['sawtooth', -8], ['sawtooth', 8]] as const) : ([['triangle', -6], ['sine', 7]] as const)) {
       const o = c.createOscillator()
       o.type = type; o.frequency.value = hz(pitch); o.detune.value = detune
-      o.connect(g); o.start(t); o.stop(t + dur + 0.4)
+      o.connect(into); o.start(t); o.stop(t + dur + tail)
     }
   }
   g.connect(out)
@@ -271,6 +298,10 @@ function levels(s: DawState, i: number, st: Channel, at: number, when: number, r
   st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
 }
 
+/** How loud a sidechain hears one note, 0..1: an estimate from the track kind and the row, not a measurement of the signal. */
+const trigger = (kind: Kind, pitch: number) =>
+  kind === 'strings' ? 0.25 : !isKit(kind) ? 0.4 : pitch === KICK ? 1 : [HAT, OPEN_HAT, SHAKER, TAMBOURINE].includes(pitch) ? 0.15 : 0.5
+
 /** Plays one note of track `i` on a library instrument. False: none took it, so the built-in sound plays. */
 type Sample = (i: number, kind: Kind, pitch: number, vel: number, t: number, dur: number, patch: Patch | null) => boolean
 const midiVel = (v: number) => Math.max(1, Math.min(127, Math.round(v)))
@@ -295,9 +326,9 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
       if (n.step !== pos) continue
       const amp = n.vel / 127
       if (sample?.(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur, synthOf(tr))) { /* a library instrument plays it */ }
-      else if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
+      else if (isKit(tr.kind)) drum(c, st.input, n.pitch, t, amp)
       else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
-      loud = Math.max(loud, amp * (tr.kind !== 'drums' ? 0.4 : n.pitch === KICK ? 1 : n.pitch === HAT || n.pitch === OPEN_HAT ? 0.15 : 0.5))
+      loud = Math.max(loud, amp * trigger(tr.kind, n.pitch))
     }
     if (loud) s.tracks.forEach((other, j) => other.devices.filter(d => d.on).forEach((d, k) => {
       if (j !== i && d.type === 'Compressor' && Math.round(d.p.sc) === i) strips[j]?.devices[k]?.duck?.(d, t, loud)
@@ -494,9 +525,10 @@ export class Engine {
     const st = this.strips[t]
     if (!st) return
     const tr = this.get().tracks[t]
-    if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, 0.2, tr ? synthOf(tr) : null)) { /* a library instrument plays it */ }
-    else if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
-    else tone(c, st.input, kind, pitch, c.currentTime + 0.01, 0.2, 0.8)
+    const dur = kind === 'strings' ? 0.6 : 0.2 // strings swell in: a shorter note would hardly be heard
+    if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, dur, tr ? synthOf(tr) : null)) { /* a library instrument plays it */ }
+    else if (isKit(kind)) drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
+    else tone(c, st.input, kind, pitch, c.currentTime + 0.01, dur, 0.8)
   }
 
   dispose() {
@@ -556,7 +588,7 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
       for (const ch of new Set(mine.map(n => n.ch))) route(ch, strips[ch].input)
     } catch (e) {
       console.warn('A library instrument is not available for the export, using the built-in sound.', e)
-      for (const n of mine) n.kind === 'drums' ? drum(c, strips[n.ch].input, n.pitch, n.t, n.vel / 127) : tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
+      for (const n of mine) isKit(n.kind) ? drum(c, strips[n.ch].input, n.pitch, n.t, n.vel / 127) : tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
     }
   }
   return c.startRendering()

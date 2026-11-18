@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Engine } from './audio.ts'
 import { Knob } from './Knob.tsx'
 import { BackToArr } from './Arrangement.tsx'
-import { BASE_TRACKS, MAX_TRACKS, SCENES, STEPS_PER_BAR, pitchRows, volumeAt, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
+import { BASE_TRACKS, MAX_TRACKS, SCENES, STEPS_PER_BAR, isKit, pitchRows, volumeAt, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Track } from './model.ts'
 
 const fmtPan = (p: number) => (p === 0 ? 'C' : `${Math.abs(p)}${p < 0 ? 'L' : 'R'}`)
 const fmtDb = (db: number) => (db <= -60 ? '-inf' : `${db > 0 ? '+' : ''}${db.toFixed(1)}`)
@@ -112,9 +112,9 @@ function Slot({ state, dispatch, t, s, clip, track, pos }: { state: DawState; di
 
 /** Tiny piano-roll thumbnail so a full grid reads at a glance, like Live's clip overview. */
 function ClipPreview({ clip, kind }: { clip: Clip; kind: Kind }) {
-  // Drums show their fixed rows; melodic clips zoom to the range their notes use (at least an octave).
+  // A kit shows its fixed rows; melodic clips zoom to the range their notes use (at least an octave).
   let rows = pitchRows(kind)
-  if (kind !== 'drums' && clip.notes.length) {
+  if (!isKit(kind) && clip.notes.length) {
     const ps = clip.notes.map(x => x.pitch), hi = Math.max(...ps), lo = Math.min(Math.min(...ps), hi - 11)
     rows = rows.filter(r => r.pitch >= lo && r.pitch <= hi)
   }

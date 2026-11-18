@@ -303,7 +303,7 @@ Apache License
    limitations under the License.
 
 ==============================================================================
-Piano sound: cut from GeneralUser GS by S. Christian Collins
+Sampled sounds (piano, both drum kits, kalimba, strings): cut from GeneralUser GS by S. Christian Collins
 ==============================================================================
 
 *** GeneralUser GS v2.0.3 ***
