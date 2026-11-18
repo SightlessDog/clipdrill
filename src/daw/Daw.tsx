@@ -65,6 +65,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   const [sheet, setSheet] = useState<false | 'keys' | 'export'>(false)
   const clicked = useRef<Zone>('session') // the area the learner clicked last
   const typed = useRef('') // digits typed for "set velocity"
+  const titleT = useRef<number | null>(null) // the track whose title was clicked last, until something else is clicked (Safari does not focus a clicked button)
   // The note editor's insert marker (manual, Editing MIDI: "Clicking in the MIDI Note Editor selects a point in time,
   // represented by a flashing insert marker"). Paste lands there. It belongs to one clip; another clip starts at 0.
   const [mark, setMark] = useState<{ t: number; s: number; step: number } | null>(null)
@@ -194,7 +195,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       items = [
         { label: 'Solo', keys: 'S', run: () => dispatch({ type: 'solo', t }) },
         { label: st.tracks[t].mute ? 'Activate' : 'Deactivate', keys: '0', run: () => dispatch({ type: 'mute', t }) },
-        { label: 'Delete', disabled: t < BASE_TRACKS, run: () => dispatch({ type: 'deleteTrack', t }) }, // the course's own three tracks stay
+        { label: 'Delete', keys: 'Delete', disabled: t < BASE_TRACKS, run: () => dispatch({ type: 'deleteTrack', t }) }, // the course's own three tracks stay
       ]
     } else if ((n = ids(slot, /^slot-(\d+)-(\d+)$/))) {
       const [t, s] = n, clips = st.tracks[t].clips
@@ -378,6 +379,11 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
         if (e.repeat) return
+        // Manual, Live Keyboard Shortcuts, "Commands for Tracks": a track is deleted by selecting its title bar and pressing Delete.
+        // The reducer keeps the course's own three tracks. A selected title never deletes the clip below it.
+        const head = /^(?:arr-)?track-(\d+)$/.exec(t.dataset.t ?? '')
+        const track = head ? +head[1] : t === document.body || t === root.current ? titleT.current : null
+        if (track !== null) { titleT.current = null; return dispatch({ type: 'deleteTrack', t: track }, 'kbd') }
         if (zone === 'clip' && st.selNotes.length) return dispatch({ type: 'deleteNote' }, 'kbd')
         if (zone === 'session') dispatch({ type: st.view === 'arrangement' ? 'arrDelete' : 'deleteClip' }, 'kbd')
         return
@@ -461,7 +467,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
     }
     document.addEventListener('click', reclaim)
-    const mark = (e: PointerEvent) => { const el = e.target as Element; hist.current.cut = true; if (root.current?.contains(el) && !el.closest('.menu')) clicked.current = zoneOf(el) }
+    const mark = (e: PointerEvent) => { const el = e.target as Element; hist.current.cut = true; const head = /^(?:arr-)?track-(\d+)$/.exec(el.closest<HTMLElement>('[data-t]')?.dataset.t ?? ''); titleT.current = head ? +head[1] : null; if (root.current?.contains(el) && !el.closest('.menu')) clicked.current = zoneOf(el) }
     document.addEventListener('pointerdown', mark, true)
     window.addEventListener('keydown', onKey)
     // A new key press is a new undo step. In the capture phase: a knob stops its keys before they reach `onKey`.
@@ -611,7 +617,7 @@ function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceTyp
 
 const SHEET: [string, [string, string][]][] = [
   ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Right-click', 'Context menu: the actions for a clip, track, note, device or control'], ['⇧ F10', 'Context menu of the focused element'], ['Esc', 'Back one level'], [`${MOD} Z`, 'Undo'], [isMac ? '⌘ ⇧ Z' : 'Ctrl Y', 'Redo'], [`${ALT} 0`, 'Focus the Control Bar'], [`${ALT} 1 / 2`, 'Focus the Session / Arrangement View'], [`${ALT} 3 / 4`, 'Focus the Clip / Device View'], [`${ALT} 5`, 'Focus the Browser'], ['?', 'This sheet']]],
-  ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} C / X`, 'Copy / cut clip'], [`${MOD} V`, 'Paste clip into the selected empty slot'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip'], ['Home', 'First track of the scene'], ['S', 'Solo the selected track'], ['0', 'Deactivate the track (its title selected)']]],
+  ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} C / X`, 'Copy / cut clip'], [`${MOD} V`, 'Paste clip into the selected empty slot'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip'], ['Delete', 'Delete the track (its title selected)'], ['Home', 'First track of the scene'], ['S', 'Solo the selected track'], ['0', 'Deactivate the track (its title selected)']]],
   ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['Click the grid', 'Set the insert marker'], [`${MOD} C / X`, 'Copy / cut selected notes'], [`${MOD} V`, 'Paste notes at the insert marker'], ['Home', 'Insert marker to the start'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
   ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], [`${MOD} L`, 'Loop the selected clip; again, or with no clip: loop on / off'], ['Click the loop brace', 'Select it'], ['Drag the brace / an end', 'Move the loop / change its length'], ['← → / ↑ ↓', 'Brace: move by a bar / by its length'], [`${MOD} ← → / ↑ ↓`, 'Brace: shorter, longer / double, halve'], ['Stop twice', 'Back to bar 1'], ['Home', 'Insert marker to the start'], ['S', 'Solo the selected track'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Drag', 'Knobs and faders move vertically'], ['⇧ Drag', 'Turn a knob in fine steps'], ['0-9, Enter', 'Type a knob value (Esc cancels)'], ['Double-click', 'Reset to default'], ['Delete', 'Reset the focused knob to default'], ['Click a title bar', 'Select the device'], ['Delete', 'Remove the selected device'], [`${MOD} D`, 'Duplicate the selected device'], ['Drag a title bar', 'Change the order of devices']]],

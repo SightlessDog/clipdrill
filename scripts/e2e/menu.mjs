@@ -84,7 +84,7 @@ await key('ArrowDown'); await key('ArrowDown'); await key('ArrowDown'); await ke
 
 // 5. Track title.
 await rc('track-1')
-ok('track title: Solo, Deactivate, Delete (disabled on a course track)', await menu() === 'Solo [S]|Deactivate [0]|Delete*', await menu())
+ok('track title: Solo, Deactivate, Delete (disabled on a course track)', await menu() === 'Solo [S]|Deactivate [0]|Delete [Delete]*', await menu())
 ok('the track is selected', await has('track-1', 'sel'))
 await pick('Solo'); ok('Solo solos the track', await has('solo-1', 'on'))
 await key('s'); ok('and S takes it off again', !(await has('solo-1', 'on')))
@@ -92,7 +92,7 @@ await rc('track-1'); await pick('Deactivate'); ok('Deactivate mutes the track', 
 await rc('track-1'); ok('then the entry reads Activate', (await menu()).includes('Activate [0]'), await menu()); await pick('Activate'); ok('Activate brings it back', await has('activator-1', 'on'))
 await p.click(t('cat-Instruments')); await p.dblclick('.browser li >> nth=0'); await p.waitForTimeout(200)
 ok('a fourth track was added', await p.locator(t('track-3')).count() === 1)
-await rc('track-3'); ok('Delete is enabled on an added track', (await menu()).endsWith('|Delete'), await menu())
+await rc('track-3'); ok('Delete is enabled on an added track', (await menu()).endsWith('|Delete [Delete]'), await menu())
 await pick('Delete'); ok('Delete removes the track', await p.locator(t('track-3')).count() === 0)
 await p.click(t('cat-Audio Effects'))
 
@@ -153,7 +153,7 @@ ok('Arrangement clip: Duplicate and Delete', await menu() === `Duplicate [${MOD}
 ok('the clip is selected', await has('arr-clip-0-0', 'sel'))
 await pick('Duplicate'); ok('Duplicate adds a copy', await blocks() === 2)
 await rc('arr-clip-0-0'); await pick('Delete'); ok('Delete removes the clip', await blocks() === 1)
-await rc('arr-track-1'); ok('a track name in the Arrangement has the track menu', await menu() === 'Solo [S]|Deactivate [0]|Delete*', await menu())
+await rc('arr-track-1'); ok('a track name in the Arrangement has the track menu', await menu() === 'Solo [S]|Deactivate [0]|Delete [Delete]*', await menu())
 await key('Escape'); await key('Tab')
 
 ok('every menu stayed inside the viewport', inside)

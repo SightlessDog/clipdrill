@@ -94,6 +94,17 @@ await p.dblclick(t('slot-0-0')); await p.dblclick(t('cell-36-0')); await key('Ta
 ok('a click on an Arrangement bar keeps the undo history', await can('undo'))
 await key('Space'); await key('Tab')
 
+// Delete on a selected track title deletes the track; on one of the course's three tracks it does nothing, and never deletes a clip.
+const tracks = () => p.locator('.session .track-head[data-t^="track-"]').count()
+await p.click(t('cat-Instruments')); await p.dblclick(t('browser-Synth')); await p.waitForTimeout(150)
+const before = await tracks()
+await p.click(t('track-3')); await key('Delete')
+ok('Delete on the selected title of an added track deletes the track', before === 4 && await tracks() === 3)
+await key(`${MOD}+z`)
+ok('and undo brings the track back', await tracks() === 4)
+await p.click(t('slot-0-0')); await p.click(t('track-0')); await key('Delete')
+ok('Delete on the title of a course track keeps the track and its clip', await tracks() === 4 && await p.locator(t('slot-0-0') + '.clip').count() === 1)
+
 await browser.close()
 console.log(failed ? `${failed} FAILED` : 'all ok')
 process.exit(failed ? 1 : 0)

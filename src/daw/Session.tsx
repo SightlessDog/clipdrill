@@ -24,7 +24,7 @@ export function Session({ state, dispatch, pos, at, engine }: { state: DawState;
           onDragOver={e => { if (!e.dataTransfer.types.includes('text/x-device')) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropT(t) }}
           onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropT(null) }}
           onDrop={e => { setDropT(null); dropDevice(e, type => dispatch({ type: 'addDevice', t, device: type })) }}>
-          <button className={`track-head ${state.sel?.t === t ? 'sel' : ''}`} data-t={`track-${t}`} title="Select track"
+          <button className={`track-head ${state.sel?.t === t ? 'sel' : ''}`} data-t={`track-${t}`} title={t >= BASE_TRACKS ? "Select track · Delete removes it" : "Select track"}
             onClick={() => dispatch({ type: 'select', t, s: state.sel?.s ?? 0 })}>
             <span className="track-name">{tr.name}</span>
             {tr.devices.length > 0 && <span className="fx-count" title={`${tr.devices.length} audio effect(s)`}>{tr.devices.length} fx</span>}
