@@ -163,6 +163,14 @@ async function run() {
   const W = await person('teacher, wrong stored address')
   ok('wrong stored e-mail address: the link asks for the address and signs in', await signIn(W, EMAIL, null, 'wrong@school.example'))
   await W.context().close()
+  // ---- teaching needs a paid plan: without one there is no form, with one the form comes without a reload ----
+  const accounts = await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/demo-clipdrill/accounts:query`, { method: 'POST', headers: { ...admin, 'Content-Type': 'application/json' }, body: '{}' })).json()
+  const payer = accounts.userInfo.find(u => u.email === EMAIL).localId
+  const planPut = v => fetch(`${DB}/users/${payer}/plan.json?ns=${NS}`, { method: v ? 'PUT' : 'DELETE', headers: admin, body: v ? JSON.stringify(v) : undefined })
+  ok('a teacher without a plan gets the paywall, not the form', await has(T, '[data-t="teach-paywall"]') && await T.locator('button:has-text("Create class")').count() === 0)
+  ok('the rules refuse a class from a teacher without a plan', await T.evaluate(async () => { const { createClass } = await import('/src/classroom.ts'); try { await createClass('Sneaky', 'T'); return false } catch { return true } }))
+  await planPut({ plan: 'annual', sub: 'sub_test' })
+  ok('the plan arrives: the form shows', await has(T, 'input[placeholder="Ms Rivera"]', 10000))
   const code = await createClassUI(T, 'Music 9b', 'Ms Rivera')
   ok('class created through the UI, 8-character code', /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/.test(code))
 
@@ -349,17 +357,20 @@ async function run() {
   await T.goto(base + '#/teach')
 
   // ---- paid plan: only the record the server wrote counts; the browser cannot write it ----
-  const payer = (await sessionOf(T)).uid
-  const planPut = v => fetch(`${DB}/users/${payer}/plan.json?ns=${NS}`, { method: v ? 'PUT' : 'DELETE', headers: admin, body: v ? JSON.stringify(v) : undefined })
-  ok('no plan: no PRO badge', await T.locator('.pro-badge').count() === 0)
-  await planPut({ plan: 'annual', sub: 'sub_test' })
-  ok('the server gives a plan: PRO badge without a reload', await has(T, '.pro-badge', 10000))
+  ok('the plan from the server shows as the PRO badge', await has(T, '.pro-badge', 10000))
   await T.goto(base + '#/account')
   ok('account page shows the plan and the way to cancel', await text(T, /You are Pro/) && await text(T, /Annual/) && await text(T, /Manage or cancel subscription/))
   await shot(T, 'account-pro')
   // That a browser cannot write users/{uid}/plan is proved in firebase/rules.test.ts.
   await planPut(null)
   ok('the server takes the plan away: free plan again', await text(T, /You are on the free plan/) && await T.locator('.pro-badge').count() === 0)
+  await T.goto(base + '#/teach')
+  ok('plan gone: the class page offers the plans, not presenting', await has(T, '[data-t="teach-paywall"]') && await T.locator('a[href="#/teach/present"]').count() === 0)
+  await T.goto(base + '#/teach/present')
+  ok('plan gone: the present page is closed', await text(T, /Teaching needs a Pro plan/))
+  await planPut({ plan: 'annual', sub: 'sub_test' })
+  await T.goto(base + '#/teach')
+  ok('plan back: presenting is offered again', await has(T, 'a[href="#/teach/present"]', 10000))
   // ---- progress follows the account: users/{uid}/progress, merged both ways, the plan never part of it ----
   const local = () => T.evaluate(() => JSON.parse(localStorage.getItem('clipdrill:v1') ?? '{}'))
   const edit = fn => T.evaluate(async f => { (await import('/src/progress.ts')).update(new Function('p', `return (${f})(p)`)) }, fn.toString())
@@ -373,10 +384,12 @@ async function run() {
   await T.evaluate(() => { const p = JSON.parse(localStorage.getItem('clipdrill:v1')); localStorage.setItem('clipdrill:v1', JSON.stringify({ ...p, done: [], xp: 0, best: {} })) })
   await T.reload()
   await fetch(`${DB}/users/${payer}/progress.json?ns=${NS}`, { method: 'DELETE', headers: admin })
+  await planPut(null) // the buy button is for people without a plan
   await T.goto(base + '#/pricing')
   ok('prices are shown in euro with the VAT note', await text(T, /€59\.99/) && await text(T, /Prices include VAT/))
   await T.click('.cart.hot .cart-cta')
   ok('payment service not reachable: a message, not a dead button', await has(T, '.cls-err', 15000))
+  await planPut({ plan: 'annual', sub: 'sub_test' })
   const BUY = await person('guest, wants to buy')
   await BUY.goto(base + '#/pricing'); await BUY.click('.cart.hot .cart-cta')
   ok('a visitor without an account is sent to sign in first', await until(BUY, () => location.hash === '#/account') && await has(BUY, 'input[type=email]', 10000))

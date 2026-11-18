@@ -115,8 +115,6 @@ export const CLASSROOM: [en: string, es: string, de: string][] = [
   ["Your teacher is presenting: Watch", "Tu docente está presentando: Ver", "Deine Lehrkraft präsentiert: Ansehen"],
   ["For teachers", "Para docentes", "Für Lehrkräfte"],
   ["Teaching a class?", "¿Das clase?", "Du unterrichtest eine Klasse?"],
-  ["CLASSROOM BETA", "CLASES BETA", "KLASSENRAUM-BETA"],
-  ["Classroom mode is free during the beta. Class members get the free modules and the Studio. For every lesson for your class, write to hello@clipdrill.app.", "El modo clase es gratis durante la beta. Los miembros de la clase tienen los módulos gratuitos y el Studio. Para dar todas las lecciones a tu clase, escribe a hello@clipdrill.app.", "Der Klassenmodus ist während der Beta gratis. Mitglieder einer Klasse bekommen die kostenlosen Module und das Studio. Für alle Lektionen für deine Klasse schreib an hello@clipdrill.app."],
   ["The class server does not know this class any more. It was deleted, or it had no activity for a long time.", "El servidor ya no conoce esta clase. Se eliminó o estuvo mucho tiempo sin actividad.", "Der Klassenserver kennt diese Klasse nicht mehr. Sie wurde gelöscht oder war lange ohne Aktivität."],
   ["You are no longer in this class. Your teacher removed you, or the class was deleted. Your progress in this browser stays.", "Ya no estás en esta clase. Tu profesor te quitó o la clase se eliminó. Tu progreso en este navegador se conserva.", "Du bist nicht mehr in dieser Klasse. Deine Lehrkraft hat dich entfernt oder die Klasse wurde gelöscht. Dein Fortschritt in diesem Browser bleibt erhalten."],
   ["Remove this class from this browser", "Quitar esta clase de este navegador", "Diese Klasse aus diesem Browser entfernen"],

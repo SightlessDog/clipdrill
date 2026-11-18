@@ -91,10 +91,10 @@ export function PricingPage() {
       </header>
       <PricingCards />
       <div className="cls-strip">
-        <span className="tag">{t('CLASSROOM BETA')}</span>
+        <span className="tag">{t('FOR TEACHERS')}</span>
         <div>
           <h2>{t('For teachers')}</h2>
-          <p>{t('Classroom mode is free during the beta. Class members get the free modules and the Studio. For every lesson for your class, write to hello@clipdrill.app.')}</p>
+          <p>{t('Classroom mode is part of every plan: the teacher needs one, students join free. Class members get the free modules and the Studio. For every lesson for your class, write to hello@clipdrill.app.')}</p>
         </div>
         <a className="btn btn-ink" href="#/teach">{t('Create a class')} →</a>
       </div>

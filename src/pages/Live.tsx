@@ -5,7 +5,7 @@ import './live.css'
 import { Daw } from '../daw/Daw.tsx'
 import { initialState, reduce, sanitize, type DawState, type Dispatch, unpack } from '../daw/model.ts'
 import { LESSONS, lessonById } from '../lessons.ts'
-import { onLive, present, publish, sendActions, useClass, useSession, watch, type Cursor, type Live, STUDIO, listSets, type SavedSet } from '../classroom.ts'
+import { onLive, present, publish, sendActions, useClass, usePlan, useSession, watch, type Cursor, type Live, STUDIO, listSets, type SavedSet } from '../classroom.ts'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
 import { Guide } from './Guide.tsx'
@@ -69,6 +69,11 @@ class Safe extends Component<{ seq: number; fallback: ReactNode; children: React
 const noop: Dispatch = () => {}
 
 /** `id`: a student id (teacher looks over their shoulder) or 'teacher' (a student follows the presentation). */
+function NeedsPlan() {
+  const t = useT()
+  return <div className="page-pad live-wait" data-t="teach-paywall"><h1>{t('Teaching needs a Pro plan.')}</h1><a className="btn btn-signal" href="#/pricing">{t('See the plans')}</a></div>
+}
+
 export function Watch({ id }: { id: string }) {
   const session = useSession(), cls = useClass(), t = useT()
   const [frame, setFrame] = useState<Live | 'hidden' | null>(null)
@@ -77,7 +82,9 @@ export function Watch({ id }: { id: string }) {
   const relay: Dispatch = useCallback((a, via) => sendActions(id, [{ ...a, via } as never]), [id])
   const stage = useRef<HTMLElement>(null)
   const toTeacher = id === 'teacher'
-  const allowed = !!session && (toTeacher ? session.role === 'student' : session.role === 'teacher')
+  const plan = usePlan()
+  const role = !!session && (toTeacher ? session.role === 'student' : session.role === 'teacher')
+  const allowed = role && (toTeacher || !!plan) // watching a student is teaching: it needs a paid plan
   const entry = cls.roster.find(s => s.id === id)
   const showing = toTeacher ? cls.presenting : !!entry?.lesson && entry.online
   const active = allowed && cls.connected && (toTeacher || showing)
@@ -104,6 +111,7 @@ export function Watch({ id }: { id: string }) {
   useEffect(() => { if (!entry?.online) setControl(false) }, [entry?.online])
 
   const back = toTeacher ? '#/learn' : '#/teach'
+  if (role && !allowed) return <NeedsPlan />
   if (!allowed) return <div className="page-pad live-wait"><h1>{t('This page needs a class.')}</h1><a className="btn btn-ink" href="#/join">{t('Join a class')}</a></div>
 
   const name = toTeacher ? session.teacher : entry?.name ?? ''
@@ -157,7 +165,8 @@ export function Present() {
   const dispatch: Dispatch = useCallback((a, via) => raw({ ...a, via }), [])
   const [from, setFrom] = useState('')
   const stage = useRef<HTMLElement>(null)
-  const teacher = session?.role === 'teacher'
+  const plan = usePlan()
+  const teacher = session?.role === 'teacher' && !!plan // presenting is teaching: it needs a paid plan
   // The teacher's saved sets (Studio) can be the starting point too.
   const [sets, setSets] = useState<SavedSet[]>([])
   useEffect(() => { if (teacher) listSets().then(setSets, () => {}) }, [teacher])
@@ -166,6 +175,7 @@ export function Present() {
   useEffect(() => () => present(false), [])
   useBroadcast(!!teacher, stage, from.startsWith('set:') ? null : from || null, 0, state)
 
+  if (session?.role === 'teacher' && !plan) return <NeedsPlan />
   if (!teacher) return <div className="page-pad live-wait"><h1>{t('Only the teacher of a class can present.')}</h1><a className="btn btn-ink" href="#/teach">{t('Create a class')}</a></div>
   const start = (id: string) => {
     setFrom(id)

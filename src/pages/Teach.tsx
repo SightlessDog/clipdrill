@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import './classroom.css'
 import {
   CONFIGURED, ClassError, createClass, deleteAccount, finishSignInLink, forgetClass, leaveClass, lockClass, openClass, removeStudent, sendSignInLink,
-  serverNow, signInWithGoogle, signOutTeacher, useAccount, useClass, useClasses, useSession, type Account, type Session, type Student, STUDIO } from '../classroom.ts'
+  serverNow, signInWithGoogle, signOutTeacher, useAccount, useClass, useClasses, usePlan, useSession, type Account, type Session, type Student, STUDIO } from '../classroom.ts'
 import { LESSONS, lessonById } from '../lessons.ts'
 import { useProgress } from '../progress.ts'
 import { fill } from '../i18n/index.ts'
@@ -195,7 +195,7 @@ function AccountLine({ email, children }: { email: string | null; children?: Rea
 
 /** Signed in, no class open: the teacher's classes and a form for a new one. */
 function Classes({ user }: { user: Account }) {
-  const t = useT(), { lang } = useProgress()
+  const t = useT(), { lang } = useProgress(), plan = usePlan()
   const classes = useClasses()
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' })
   return (
@@ -221,7 +221,7 @@ function Classes({ user }: { user: Account }) {
               </table>
             )}
         </section>
-        <CreateClass name={user.name ?? ''} />
+        {plan ? <CreateClass name={user.name ?? ''} /> : <TeachPaywall />}
       </div>
       <Privacy />
       <DeleteAccount />
@@ -246,6 +246,18 @@ function DeleteAccount() {
         {err && <p className="cls-err" role="alert">{err(t)}</p>}
       </div>
       <button className="btn btn-danger" aria-busy={busy} disabled={busy} onClick={del}>{t('Delete my account')}</button>
+    </section>
+  )
+}
+
+/** Teaching needs a paid plan (owner's decision, 2026-11-18). The database rules refuse the same things. */
+function TeachPaywall() {
+  const t = useT()
+  return (
+    <section className="cls-card cls-form" data-t="teach-paywall">
+      <h2>{t('Teaching needs a Pro plan.')}</h2>
+      <p className="cls-small">{t('With a plan you create classes, watch a student’s simulator and present your own. Students join free. Classes you made before stay, and you can delete them at any time.')}</p>
+      <a className="btn btn-signal" href="#/pricing">{t('See the plans')}</a>
     </section>
   )
 }
@@ -339,6 +351,7 @@ function Dashboard({ session }: { session: Session }) {
   const avg = rows.length ? rows.reduce((n, r) => n + r.done, 0) / rows.length : 0
   const helpN = rows.filter(r => r.help).length
 
+  const plan = usePlan()
   const remove = async (r: Row) => {
     if (!(await ask(fill(t('Remove {name} from the class? Their progress in this class is deleted. They can join again from another browser. To keep them out, close the class to new students first.'), { name: r.name }), t('Remove student')))) return
     setErr(null)
@@ -392,7 +405,7 @@ function Dashboard({ session }: { session: Session }) {
           <b className="cls-code" aria-label={session.code.split('').join(' ')}>{session.code.slice(0, 4)}<span className="cls-code-gap" />{session.code.slice(4)}</b>
           <div className="cls-codebox-actions">
             <button className="btn cls-copy" onClick={copy} aria-live="polite">{t(copied ? 'Copied' : 'Copy join link')}</button>
-            <a className="btn btn-signal" href="#/teach/present">{t('Present my simulator')} →</a>
+            {plan ? <a className="btn btn-signal" href="#/teach/present">{t('Present my simulator')} →</a> : <a className="btn btn-signal" href="#/pricing">{t('See the plans')}</a>}
           </div>
         </div>
       </header>
@@ -405,6 +418,7 @@ function Dashboard({ session }: { session: Session }) {
       </div>
 
       {err && <p className="cls-err" role="alert">{err(t)}</p>}
+      {!plan && <TeachPaywall />}
 
       {rows.length === 0 ? (
         <section className="cls-card cls-empty">
@@ -444,7 +458,7 @@ function Dashboard({ session }: { session: Session }) {
                     <td className="cls-now">{where(r)}</td>
                     <td className="cls-num">{onStep(r)}</td>
                     <td className="cls-row-actions">
-                      {canWatch
+                      {canWatch && plan
                         ? <a className="btn btn-ink" href={`#/teach/watch/${encodeURIComponent(r.id)}`}>{t('Watch')}</a>
                         : <span className="btn btn-ink" aria-disabled="true" title={t('Students can be watched while they are online and in a lesson.')}>{t('Watch')}</span>}
                       <button className="link-btn" onClick={() => remove(r)}>{t('Remove')}</button>

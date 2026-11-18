@@ -50,8 +50,8 @@ them pays for the full course.
 - **Pro, for individuals:** €19.99 per month, €59.99 per year, €129 once for lifetime. Prices include VAT.
 - **Seller:** Link (Stripe Managed Payments) sells the access and issues the invoice.
 - **Refund:** the legal right of withdrawal.
-- **Teachers:** classroom mode is a free beta. Class members get the free modules; the owner grants full access to a
-  class by hand.
+- **Teachers:** teaching needs a paid plan (any Pro plan): creating a class, watching a student's simulator and
+  presenting. Students join free. Class members get the free modules; the owner grants full access to a class by hand.
 - **Later products:** a synth course (section 7).
 - **Operation:** one owner, managed services, low fixed cost. The site is live on clipdrill.app with real billing
   since 2026-11-17.
@@ -118,6 +118,7 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-17 | Lifetime costs €129 |
 | 2026-11-17 | Class members get the free modules; full access for a class is the owner's grant |
 | 2026-11-17 | Billing is live; the imprint carries the owner's real address |
+| 2026-11-18 | "Being a teacher on clipdrill requires a paid account." Classroom mode is no longer a free beta |
 | 2026-11-18 | Sounds and instruments may differ from Live (principle 3) |
 | 2026-11-18 | Prefer existing libraries to own code (principle 7) |
 | 2026-11-18 | Tone.js is the library for synth sounds. The sampled piano stays next to it |
