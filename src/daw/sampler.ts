@@ -23,11 +23,15 @@ export const sampled = (kind: Kind) => PROGRAM[kind] !== undefined && !builtInOn
 export interface Sampler {
   /** Send the dry sound of MIDI channel `ch` into `to`. Returns the function that takes it out again. */
   route(ch: number, to: AudioNode): () => void
-  note(ch: number, kind: Kind, pitch: number, vel: number, t: number, dur: number): void
+  /** `patch`: the track's synth patch (model.ts, SYNTH_PARAMS), for an instrument that has one. */
+  note(ch: number, kind: Kind, pitch: number, vel: number, t: number, dur: number, patch?: Patch | null): void
+  /** The patch of a channel changed while it may be sounding: apply it to the notes that ring. */
+  tune?(ch: number, kind: Kind, patch: Patch): void
 }
+export type Patch = Record<string, number>
 
 /** One note for an offline render, in seconds from the start. */
-export interface SampledNote { ch: number; kind: Kind; pitch: number; vel: number; t: number; dur: number }
+export interface SampledNote { ch: number; kind: Kind; pitch: number; vel: number; t: number; dur: number; patch?: Patch | null }
 
 let bank: Promise<ArrayBuffer> | null = null
 const soundBank = () => (bank ??= fetch(soundFontUrl).then(r => {

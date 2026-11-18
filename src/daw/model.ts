@@ -1,6 +1,6 @@
 // Pure state model of the simulated DAW. No DOM, no audio: lessons check this state.
 
-export type Kind = 'drums' | 'bass' | 'keys'
+export type Kind = 'drums' | 'bass' | 'keys' | 'synth'
 export interface Note { pitch: number; step: number; len: number; vel: number }
 export interface Clip { name: string; bars: number; notes: Note[] }
 export type DeviceType = 'Auto Filter' | 'Compressor' | 'Delay' | 'EQ Eight' | 'Reverb'
@@ -12,6 +12,8 @@ export interface Track {
   pan: number // -50 (L) .. 50 (R)
   mute: boolean; solo: boolean
   devices: Device[]
+  /** The patch of the track's synth, when the learner changed it (see SYNTH_PARAMS). Not set: the default of the kind. */
+  synth?: Record<string, number>
 }
 export interface Sel { t: number; s: number }
 /** One automation breakpoint: a song position in steps and a value from 0 (control at minimum) to 1 (maximum). */
@@ -51,9 +53,36 @@ export const INSTRUMENTS: { kind: Kind; name: string; desc: string }[] = [
   { kind: 'drums', name: 'Drum Kit', desc: 'Kick, snare, clap and hats' },
   { kind: 'bass', name: 'Bass', desc: 'A low synth bass' },
   { kind: 'keys', name: 'Keys', desc: 'A soft keyboard sound' },
+  { kind: 'synth', name: 'Synth', desc: 'A synth you shape yourself: waveform, filter and envelopes' },
 ]
 const TRACK_COLORS = ['#ff7a3d', '#58c4a7', '#8fa8ff', '#f2c14e', '#e58fb8', '#9bd45c', '#5cc8e8', '#c9a2ff']
-const TRACK_LABEL: Record<Kind, string> = { drums: 'Drums', bass: 'Bass', keys: 'Keys' }
+const TRACK_LABEL: Record<Kind, string> = { drums: 'Drums', bass: 'Bass', keys: 'Keys', synth: 'Synth' }
+
+/**
+ * The synth: Clipdrill's own instrument, not a Live device. Its sound is a flat record of numbers (a patch), so a
+ * saved set holds it, a class syncs it and a lesson can compare it. A track kind listed in SYNTH_DEFAULTS has one.
+ * `wave`: 0 saw, 1 square, 2 triangle, 3 sine. Times in seconds, `cutoff` in Hz, `env` in octaves, `level` in dB.
+ */
+export const SYNTH_PARAMS: { key: string; label: string; group: 'Osc' | 'Filter' | 'Amp'; min: number; max: number; log?: boolean; step?: number; fmt: (v: number) => string }[] = [
+  { key: 'wave', label: 'Wave', group: 'Osc', min: 0, max: 3, step: 1, fmt: v => ['Saw', 'Square', 'Triangle', 'Sine'][Math.round(v)] },
+  { key: 'cutoff', label: 'Cutoff', group: 'Filter', min: 40, max: 8000, log: true, fmt: v => (v >= 1000 ? `${(v / 1000).toFixed(2)} kHz` : `${Math.round(v)} Hz`) },
+  { key: 'reso', label: 'Resonance', group: 'Filter', min: 0.5, max: 15, log: true, fmt: v => v.toFixed(1) },
+  { key: 'env', label: 'Envelope', group: 'Filter', min: 0, max: 6, fmt: v => `${v.toFixed(1)} oct` },
+  { key: 'fdecay', label: 'Env Decay', group: 'Filter', min: 0.02, max: 2, log: true, fmt: v => `${Math.round(v * 1000)} ms` },
+  { key: 'attack', label: 'Attack', group: 'Amp', min: 0.001, max: 1, log: true, fmt: v => `${Math.round(v * 1000)} ms` },
+  { key: 'decay', label: 'Decay', group: 'Amp', min: 0.02, max: 2, log: true, fmt: v => `${Math.round(v * 1000)} ms` },
+  { key: 'sustain', label: 'Sustain', group: 'Amp', min: 0, max: 1, fmt: v => `${Math.round(v * 100)} %` },
+  { key: 'release', label: 'Release', group: 'Amp', min: 0.02, max: 3, log: true, fmt: v => `${Math.round(v * 1000)} ms` },
+  { key: 'level', label: 'Level', group: 'Amp', min: -24, max: 6, fmt: v => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB` },
+]
+export const SYNTH_DEFAULTS: Partial<Record<Kind, Record<string, number>>> = {
+  // A plucked saw bass: the filter opens on each note and settles, so the note also carries on small speakers.
+  bass: { wave: 0, cutoff: 260, reso: 4, env: 3, fdecay: 0.2, attack: 0.004, decay: 0.3, sustain: 0.75, release: 0.08, level: 0 },
+  // A soft saw pluck for chords and melodies.
+  synth: { wave: 0, cutoff: 500, reso: 2, env: 3, fdecay: 0.4, attack: 0.01, decay: 0.4, sustain: 0.6, release: 0.4, level: -6 },
+}
+/** The patch a track plays: its own, or the default of its kind. Null: the kind has no synth. */
+export const synthOf = (tr: Pick<Track, 'kind' | 'synth'>): Record<string, number> | null => (SYNTH_DEFAULTS[tr.kind] ? tr.synth ?? SYNTH_DEFAULTS[tr.kind]! : null)
 export const STEPS_PER_BAR = 16
 
 export const DRUM_ROWS = [
@@ -128,6 +157,7 @@ export type Action =
   | { type: 'removeDevice'; t: number; id: number }
   | { type: 'toggleDevice'; t: number; id: number }
   | { type: 'param'; t: number; id: number; key: string; value: number }
+  | { type: 'synth'; t: number; key: string; value: number }
   | { type: 'arrRec' } | { type: 'backToArr' } | { type: 'insert'; step: number }
   | { type: 'arrRecord'; t: number; slot: number; start: number; len: number } // sent by the simulator while recording
   | { type: 'arrSelect'; t: number; i: number } | { type: 'arrDelete' } | { type: 'arrDuplicate' }
@@ -381,13 +411,19 @@ function apply(s: DawState, a: Action): DawState {
     case 'toggleDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, on: !d.on } : d)) }))
     case 'param':
       return { ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, p: { ...d.p, [a.key]: a.value } } : d)) })), autoShow: s.autoShow.map((x, i) => (i === a.t && AUTO_ID.test(`${a.id}:${a.key}`) ? `${a.id}:${a.key}` : x)) }
+    case 'synth': {
+      const def = SYNTH_PARAMS.find(p => p.key === a.key), tr = s.tracks[a.t]
+      if (!def || !tr || !SYNTH_DEFAULTS[tr.kind] || !Number.isFinite(a.value)) return s
+      const value = clamp(def.step ? Math.round(a.value / def.step) * def.step : a.value, def.min, def.max)
+      return withTrack(s, a.t, t => ({ ...t, synth: { ...synthOf(t)!, [a.key]: value } }))
+    }
     case 'answer': case 'mark': return { ...s }
     case 'load': return a.state
     default: return s // an action type this build does not know (a teacher on a newer build)
   }
 }
 
-const CONTINUOUS = new Set(['arrMove', 'insert', 'autoMove', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param'])
+const CONTINUOUS = new Set(['arrMove', 'insert', 'autoMove', 'tempo', 'velocity', 'velocityBy', 'selectNotes', 'moveNotes', 'resizeNotes', 'clipName', 'volume', 'pan', 'param', 'synth'])
 // Selecting anything else deselects the loop brace.
 const DESELECTS_LOOP = new Set(['select', 'selectNote', 'selectNotes', 'selectAll', 'toggleNote', 'createClip', 'deleteClip', 'duplicateClip', 'moveClip'])
 
@@ -481,7 +517,10 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
       return { id: int(d.id, 0, 1e9, k), type, on: d.on !== false, p: Object.fromEntries(Object.entries(PARAM_RANGE[type]).map(([key, [lo, hi]]) => [key, num(p[key], lo, hi, DEVICE_DEFAULTS[type][key])])) }
     })
     // Name, kind and colour of the course's own tracks never change: take ours, not theirs.
-    return { ...base, clips, devices, volume: num(t.volume, -60, 6, 0), pan: int(t.pan, -50, 50, 0), mute: t.mute === true, solo: t.solo === true }
+    // A patch only where the kind has a synth and the state brought one: a track on the default patch keeps no key.
+    const patch = SYNTH_DEFAULTS[base.kind] && t.synth && typeof t.synth === 'object' ? obj(t.synth) : null
+    const synth = patch ? { synth: Object.fromEntries(SYNTH_PARAMS.map(p => [p.key, num(patch[p.key], p.min, p.max, SYNTH_DEFAULTS[base.kind]![p.key])])) } : {}
+    return { ...base, clips, devices, ...synth, volume: num(t.volume, -60, 6, 0), pan: int(t.pan, -50, 50, 0), mute: t.mute === true, solo: t.solo === true }
   })
   const rawSel = s.sel && typeof s.sel === 'object' ? obj(s.sel) : null
   const sel = rawSel && { t: int(rawSel.t, 0, tracks.length - 1, 0), s: int(rawSel.s, 0, SCENES - 1, 0) }
@@ -529,6 +568,7 @@ function sameTarget(a: Action): string | null {
     case 'tempo': case 'velocity': case 'selectNotes': case 'clipName': return a.type
     case 'volume': case 'pan': return `${a.type}:${a.t}`
     case 'param': return `param:${a.t}:${a.id}:${a.key}`
+    case 'synth': return `synth:${a.t}:${a.key}`
     default: return null
   }
 }

@@ -337,7 +337,7 @@ function Player({ id }: { id: string }) {
       </aside>
       <section className={`stage ${demo ? 'demo' : ''}`} ref={stage}>
         {cls.watched && <div className={`watched-chip ${cls.control ? 'control' : ''}`} role="status">{t(cls.control ? 'Your teacher has control of this simulator' : 'Your teacher is watching this simulator')}</div>}
-        <Daw state={state} dispatch={dispatch} />
+        <Daw state={state} dispatch={dispatch} synth={false} />
         {progress.guide && !run && !finished && <Guide state={state} step={step} container={stage} />}
         <p className="small-screen">{t('The simulator needs a keyboard and a wider screen. Open this lesson on a laptop or desktop.')}</p>
       </section>

@@ -1,6 +1,6 @@
 // Web Audio engine. It synthesizes its sounds; a library instrument (sampler.ts, tonejs.ts) takes over a track kind once it has loaded.
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, volumeAt, type DawState, type Device, type Kind } from './model.ts'
-import { loadSampler, offlineSampler, sampled, sampler, type SampledNote } from './sampler.ts'
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, STEPS_PER_BAR, deviceAt, synthOf, volumeAt, type DawState, type Device, type Kind } from './model.ts'
+import { loadSampler, offlineSampler, sampled, sampler, type Patch, type SampledNote } from './sampler.ts'
 import { loadTone, offlineTone, toned, toneSynth } from './tonejs.ts'
 
 /** Library instruments. Each takes the track kinds it has a sound for; every other kind keeps the built-in sound. */
@@ -189,7 +189,7 @@ function levels(s: DawState, i: number, st: Channel, step: number, when: number,
 }
 
 /** Plays one note of track `i` on a library instrument. False: none took it, so the built-in sound plays. */
-type Sample = (i: number, kind: Kind, pitch: number, vel: number, t: number, dur: number) => boolean
+type Sample = (i: number, kind: Kind, pitch: number, vel: number, t: number, dur: number, patch: Patch | null) => boolean
 const midiVel = (v: number) => Math.max(1, Math.min(127, Math.round(v)))
 
 /** Start every note of one 16th step at context time `t`. `sample` gets each pitched note first. */
@@ -208,7 +208,7 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
     for (const n of clip.notes) {
       if (n.step !== pos) continue
       const amp = n.vel / 127
-      if (sample?.(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur)) { /* a library instrument plays it */ }
+      if (sample?.(i, tr.kind, n.pitch, midiVel(n.vel), t, n.len * stepDur, synthOf(tr))) { /* a library instrument plays it */ }
       else if (tr.kind === 'drums') drum(c, st.input, n.pitch, t, amp)
       else tone(c, st.input, tr.kind, n.pitch, t, n.len * stepDur, amp)
       loud = Math.max(loud, amp * (tr.kind !== 'drums' ? 0.4 : n.pitch === KICK ? 1 : n.pitch === HAT || n.pitch === OPEN_HAT ? 0.15 : 0.5))
@@ -305,6 +305,11 @@ export class Engine {
     // Channels of deleted tracks stay silent until a new track takes their place.
     this.strips.slice(s.tracks.length).forEach(st => st.vol.gain.setTargetAtTime(0, c.currentTime, 0.01))
     this.route()
+    // A turned synth knob reaches the notes that ring now, not only the next ones.
+    s.tracks.forEach((tr, i) => {
+      const patch = synthOf(tr), k = SOURCES.findIndex(src => src.has(tr.kind))
+      if (patch && this.strips[i]?.unroute[k]) SOURCES[k].live()?.tune?.(this.base + i, tr.kind, patch)
+    })
     if (s.playing) c.resume()
   }
 
@@ -361,7 +366,8 @@ export class Engine {
     c.resume()
     const st = this.strips[t]
     if (!st) return
-    if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, 0.2)) { /* a library instrument plays it */ }
+    const tr = this.get().tracks[t]
+    if (this.sample(t, kind, pitch, 100, c.currentTime + 0.01, 0.2, tr ? synthOf(tr) : null)) { /* a library instrument plays it */ }
     else if (kind === 'drums') drum(c, st.input, pitch, c.currentTime + 0.01, 0.8)
     else tone(c, st.input, kind, pitch, c.currentTime + 0.01, 0.2, 0.8)
   }
@@ -411,7 +417,7 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
   // Notes for library instruments are collected first: an offline instrument needs all of them before the render starts.
   const notes: SampledNote[] = []
   for (let step = 0; step < steps; step++) {
-    playStep(c, s, strips, step, step * stepDur, stepDur, (ch, kind, pitch, vel, t, dur) => SOURCES.some(src => src.has(kind)) && notes.push({ ch, kind, pitch, vel, t, dur }) > 0)
+    playStep(c, s, strips, step, step * stepDur, stepDur, (ch, kind, pitch, vel, t, dur, patch) => SOURCES.some(src => src.has(kind)) && notes.push({ ch, kind, pitch, vel, t, dur, patch }) > 0)
   }
   for (const src of SOURCES) {
     const mine = notes.filter(n => src.has(n.kind))

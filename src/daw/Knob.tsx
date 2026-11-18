@@ -12,10 +12,11 @@ interface Props {
   size?: number
   dataT?: string // guide target id
   auto?: boolean // the control has an automation envelope: Live shows a small LED on it
+  ariaLabel?: string // when two knobs on screen share a visible label, the name that tells them apart
 }
 
 // Rotary control: drag vertically, ↑/↓ (Shift = coarse), double-click to reset. ←/→ are left to the zone navigation.
-export function Knob({ label, value, min, max, def, log, format, onChange, size = 40, dataT, auto }: Props) {
+export function Knob({ label, value, min, max, def, log, format, onChange, size = 40, dataT, auto, ariaLabel = label }: Props) {
   const toN = (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min))
   const fromN = (n: number) => {
     const c = Math.min(1, Math.max(0, n))
@@ -36,7 +37,7 @@ export function Knob({ label, value, min, max, def, log, format, onChange, size 
   return (
     <div className={`knob ${auto ? 'automated' : ''}`} data-t={dataT} title={`${label}: drag up/down, double-click to reset`}>
       <div
-        role="slider" tabIndex={0} data-nav aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={format(value)}
+        role="slider" tabIndex={0} data-nav aria-label={ariaLabel} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={format(value)}
         style={{ width: size, height: size }}
         onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, n } }}
         onPointerMove={e => { if (drag.current) onChange(fromN(drag.current.n + (drag.current.y - e.clientY) / 150)) }}

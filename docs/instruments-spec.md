@@ -191,38 +191,46 @@ SoundFont is served `immutable`, and the landing page requests neither library n
     two later engines could share a block. `dispose()` now runs once.
 12. **The drum machine on the landing page keeps the built-in drums**, because that page loads no library.
 
-## 8. Proposal: synth device (next step, not built)
+## 8. The synth (built 2026-11-18)
 
-Goal: one instrument a learner can shape, inside the current course, to test the engine and the demand before a
-whole synth course.
+The owner asked for it: "make the sound of the synth editable like a normal synth".
 
-**Voice.** A Clipdrill voice class made from Tone.js parts, not one stock Tone.js synth: two oscillators
-(`OmniOscillator`: waveform, pulse width, unison, detune), sub oscillator, noise, one low-pass filter with its own
-envelope, amp envelope, one LFO with a target chooser, glide. Stock `MonoSynth` has one oscillator.
+**What it is.** Clipdrill's own instrument, not a Live device; the panel's header says "Clipdrill". The Bass track
+has one, and "Synth" is a new instrument in the Browser (a new track kind, `synth`, with the Keys note range).
 
-**Polyphony.** Built for the bass: the adapter's pool of mono voices (section 5). The synth device uses the same
-pool with its own voice class. `PolySynth` is not used (section 7, finding 1).
+**Patch.** Ten numbers per track, `Track.synth` in `DawState` (`SYNTH_PARAMS` and `SYNTH_DEFAULTS` in `model.ts`):
+waveform (saw, square, triangle, sine), filter cutoff, resonance, filter envelope amount and decay, amp attack,
+decay, sustain and release, level. A track on the default patch stores nothing. The action `synth` sets one value;
+the reducer clamps it. `sanitize` clamps a patch from another browser, so saved sets, the Studio autosave and classroom
+mode carry it with no code of their own.
 
-**Patch as data.** A patch is a flat record of numbers and enum strings with fixed ranges, in `DawState`, per track.
-Reasons, all existing mechanisms:
+**Panel.** `SynthPanel` in `Devices.tsx`, first in the track's chain: four waveform buttons, nine knobs in three
+groups, a display of both envelopes, and Reset. **Lesson pages hide it** (`<Daw synth={false}>`): their steps are
+about Live's own devices, and a second "Resonance" knob next to the Auto Filter confused a lesson test and would
+confuse a learner. The Studio and the classroom pages show it.
 
-- `sanitize` in `model.ts` can clamp it when it arrives from another browser (classroom mode).
-- Saved sets and the Studio autosave hold it without new code paths.
-- Automation can address a control by key, as it does for device parameters.
-- A lesson check can compare it to a target.
+**Sound.** `toOptions` in `tonejs.ts` turns a patch into Tone.js voice options. A changed patch is set on the voices
+that exist, so a ringing note follows the knob. The filter envelope's attack and sustain are fixed.
 
-**State and UI.** The synth is a device at the start of the track's chain, shown in the device row like the audio
-effects, with the existing `Knob`. Every change goes through the reducer and the action log.
+**Limits.** No automation of synth controls (they are not device parameters, and an offline render applies one patch
+per track). No glide: each note takes its own voice. No second oscillator, noise, LFO or unison yet. No lesson
+teaches the synth yet. The Keys track is the sampled piano and has no synth.
 
-**Lesson method.** The existing `target` step: the learner hears a reference and rebuilds it. The check compares the
-learner's patch to the target patch, control by control, with a tolerance per control (wider for continuous controls
-such as cutoff, exact for waveform). Controls that the step has not introduced are locked to the target's values.
-The check reads state and does not listen to audio.
+**Self-test.** When Tone.js has loaded and the audio context runs, one silent test note is checked by an analyser.
+No signal: Tone.js is switched off for the page, synth tracks play the built-in sound, and a warning names the
+browser, the sample rate and the measured peak. Reason: the owner twice reported a silent bass that no test
+reproduced (finding 10).
 
-**Naming.** The device is Clipdrill's own instrument with its own name. It is not presented as a Live device. This
-uses decision 4 in section 1. Lessons that teach it must say so.
+Measured (`scripts/e2e/synth.mjs`, Chromium): a knob and a waveform button change the stored patch; the same note
+with a closed and an open filter differs 14 times in high-frequency content; level -18 dB gives one eighth of the
+level; a three-note chord on a Synth track is 1.8 times a single note; a ringing note rises from 0.18 to 0.95 on
+the track meter when the cutoff knob opens.
 
 ## 9. Proposal: synth course (later, not planned in detail)
+
+Section 8 is its base. A patch as plain numbers makes the lesson check simple: compare the learner's patch with a
+target patch, control by control, with a tolerance.
+
 
 - A second product for the same buyer, after the first course has paying customers.
 - Method: hear a patch, rebuild it; one new control per lesson; a patch library the learner fills.

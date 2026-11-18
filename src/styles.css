@@ -663,6 +663,19 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .disp-guide { stroke: #ffffff55; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .device-body { flex: 1; display: flex; gap: 22px; justify-content: center; align-items: flex-start; padding: 12px 12px 8px; }
 .chain-arrow { display: none; }
+/* The synth: Clipdrill's own instrument, first in a track's chain. */
+.device.synth { min-width: 0; flex: none; border-color: var(--tc); }
+.synth-own { font: 700 8px/1 var(--num); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); border: 1px solid var(--rule); border-radius: 4px; padding: 3px 5px; }
+.synth-reset { margin-left: auto; font: 600 10px/1 var(--ui); color: var(--dim); background: none; border: 0; padding: 4px; cursor: pointer; }
+.synth-reset:hover { color: var(--tx); }
+.synth-body { display: flex; gap: 8px; padding: 10px 10px 8px; }
+.synth-group { display: flex; gap: 12px; align-items: flex-start; margin: 0; padding: 6px 10px 4px; border: 1px solid var(--rule); border-radius: 8px; min-width: 0; }
+.synth-group legend { font: 700 8px/1 var(--num); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding: 0 4px; }
+.synth-waves { display: grid; grid-template-columns: repeat(2, 30px); gap: 4px; }
+.synth-waves button { height: 26px; display: grid; place-items: center; background: var(--ctl); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
+.synth-waves svg { width: 16px; height: 16px; fill: none; stroke: var(--tx); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.synth-waves button[aria-checked='true'] { background: var(--acc); border-color: var(--acc); }
+.synth-waves button[aria-checked='true'] svg { stroke: var(--key); }
 .sidechain { display: grid; gap: 3px; margin: 0 10px 10px; font: 700 8px/1 var(--num); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
 .sidechain select { height: 22px; font: 11px var(--ui); background: var(--bg); color: var(--tx); border: 1px solid var(--edge); border-radius: 5px; padding: 0 4px; }
 .chain-drop { min-width: 180px; flex: 1; display: grid; place-items: center; place-content: center; color: #6b655b; border: 1.5px dashed var(--rule); border-radius: 10px; padding: 12px; text-align: center; font-size: 12px; gap: 4px; }

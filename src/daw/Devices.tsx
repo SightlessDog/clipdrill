@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Knob } from './Knob.tsx'
 import { dropDevice } from './Session.tsx'
-import { deviceAt, type DawState, type Device, type DeviceType, type Dispatch } from './model.ts'
+import { SYNTH_DEFAULTS, SYNTH_PARAMS, deviceAt, synthOf, type DawState, type Device, type DeviceType, type Dispatch, type Kind } from './model.ts'
 
 const W = 168, H = 60
 
@@ -94,10 +94,60 @@ export const PARAMS: Record<DeviceType, { key: string; label: string; min: numbe
   ],
 }
 
+const WAVE_GLYPH = ['M1 11 L7 3 V11 L13 3', 'M1 11 V3 H7 V11 H13 V3', 'M1 7 L4 3 L10 11 L13 7', 'M1 7 C3 0 5 0 7 7 S11 14 13 7']
+
+/**
+ * The synth of a track: Clipdrill's own instrument, first in the chain. It is not a Live device, and the header says
+ * so. Every control is one number of the track's patch (model.ts, SYNTH_PARAMS).
+ */
+function SynthPanel({ t, kind, patch, dispatch }: { t: number; kind: Kind; patch: Record<string, number>; dispatch: Dispatch }) {
+  const set = (key: string, value: number) => dispatch({ type: 'synth', t, key, value })
+  const def = SYNTH_DEFAULTS[kind]!
+  // What the two envelopes do over time: the level of the note (line) and how far the filter is open (fill).
+  const W2 = 220, seg = (v: number, max: number) => 6 + (Math.log(v / 0.001) / Math.log(max / 0.001)) * 52
+  const a = seg(patch.attack, 1), d = a + seg(patch.decay, 2), hold = d + 40, r = hold + seg(patch.release, 3), sy = H - 4 - patch.sustain * (H - 10)
+  const amp = `M0 ${H - 4} L${a.toFixed(1)} 6 L${d.toFixed(1)} ${sy.toFixed(1)} L${hold} ${sy.toFixed(1)} L${Math.min(W2, r).toFixed(1)} ${H - 4}`
+  const open = patch.env / 6, fd = 4 + seg(patch.fdecay, 2), fy = (k: number) => H - 4 - k * (H - 10)
+  const filt = `M0 ${H} L0 ${fy(open)} L${fd.toFixed(1)} ${fy(open * 0.32)} L${hold} ${fy(open * 0.32)} L${Math.min(W2, r).toFixed(1)} ${H} Z`
+  return (
+    <section className="device synth" aria-label="Synth" data-t={`synth-${t}`}>
+      <header>
+        <svg className="fx-icon" viewBox="0 0 14 14" aria-hidden><path d={WAVE_GLYPH[0]} /></svg>
+        <span>Synth</span>
+        <span className="synth-own" title="Clipdrill's own instrument. Live has its own synths; these controls work the same way on every synth.">Clipdrill</span>
+        <button className="synth-reset" data-nav title="Back to the starting sound" onClick={() => SYNTH_PARAMS.forEach(p => set(p.key, def[p.key]))}>Reset</button>
+      </header>
+      <svg className="dev-display" viewBox={`0 0 ${W2} ${H}`} preserveAspectRatio="none" aria-hidden>
+        <path d={filt} className="disp-fill" />
+        <path d={amp} className="disp-line" />
+      </svg>
+      <div className="synth-body">
+        {(['Osc', 'Filter', 'Amp'] as const).map(group => (
+          <fieldset key={group} className="synth-group">
+            <legend>{group === 'Osc' ? 'Oscillator' : group}</legend>
+            {SYNTH_PARAMS.filter(p => p.group === group).map(p => p.key === 'wave' ? (
+              <div key={p.key} className="synth-waves" role="radiogroup" aria-label="Waveform">
+                {WAVE_GLYPH.map((g, i) => (
+                  <button key={i} role="radio" data-nav data-t={`synth-${t}-wave-${i}`} aria-checked={Math.round(patch.wave) === i} aria-label={p.fmt(i)} title={p.fmt(i)} onClick={() => set('wave', i)}>
+                    <svg viewBox="0 0 14 14" aria-hidden><path d={g} /></svg>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <Knob key={p.key} dataT={`synth-${t}-${p.key}`} label={p.label} ariaLabel={`Synth ${p.label}`} value={patch[p.key]} min={p.min} max={p.max} def={def[p.key]} log={p.log} format={p.fmt} size={36} onChange={v => set(p.key, v)} />
+            ))}
+          </fieldset>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 /** `at`: the song position while it plays, else null. Automated controls then show their envelope's value. */
 const SOURCE = 'No Input'
 
-export function DeviceChain({ t, state, at, dispatch }: { t: number; state: DawState; at: number | null; dispatch: Dispatch }) {
+/** `synth`: show the track's synth panel. A lesson hides it: its steps are about Live's own devices. */
+export function DeviceChain({ t, state, at, dispatch, synth = true }: { t: number; state: DawState; at: number | null; dispatch: Dispatch; synth?: boolean }) {
   const track = state.tracks[t]
   const [over, setOver] = useState(false)
   const add = (type: DeviceType) => dispatch({ type: 'addDevice', t, device: type })
@@ -106,6 +156,7 @@ export function DeviceChain({ t, state, at, dispatch }: { t: number; state: DawS
       onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }}
       onDrop={e => { setOver(false); dropDevice(e, add) }}>
+      {synth && synthOf(track) && <SynthPanel t={t} kind={track.kind} patch={synthOf(track)!} dispatch={dispatch} />}
       {track.devices.map(raw => (at === null ? raw : deviceAt(state, t, raw, at))).map((d, i) => (
         <section key={d.id} className={`device ${d.on ? '' : 'off'}`} aria-label={d.type}>
           <header>
