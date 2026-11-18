@@ -4,7 +4,8 @@ import { ClipEditor } from './ClipEditor.tsx'
 import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
 import { Arrangement } from './Arrangement.tsx'
-import { INSTRUMENTS, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
+import { Menu, type MenuAt, type MenuItem } from './Menu.tsx'
+import { BASE_TRACKS, INSTRUMENTS, MAX_DEVICES, MAX_TRACKS, SCENES, STEPS_PER_BAR, selectedClip, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
 
 const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
 const EFFECTS: { type: DeviceType; desc: string }[] = [
@@ -67,11 +68,33 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   // represented by a flashing insert marker"). Paste lands there. It belongs to one clip; another clip starts at 0.
   const [mark, setMark] = useState<{ t: number; s: number; step: number } | null>(null)
   const markStep = mark && state.sel && mark.t === state.sel.t && mark.s === state.sel.s ? mark.step : 0
-  const live = useRef({ state, sheet, markStep })
-  live.current = { state, sheet, markStep }
+  const [menu, setMenu] = useState<MenuAt | null>(null)
+  const live = useRef({ state, sheet, markStep, menu })
+  live.current = { state, sheet, markStep, menu }
   const markAt = (step: number) => { const sel = live.current.state.sel; if (sel) setMark({ ...sel, step }) }
   // Edit > Cut / Copy / Paste. The clipboard is the simulator's own: not in the state and not the system clipboard.
   const clipboard = useRef<{ notes?: Note[]; clip?: Clip }>({})
+  /** Cut, Copy or Paste in the note editor (`notes`) or on the selected Session slot. One path for the shortcut and the context menu. True when it did something. */
+  const edit = (key: 'x' | 'c' | 'v', notes: boolean, via?: 'kbd') => {
+    const st = live.current.state, c = selectedClip(st), board = clipboard.current
+    if (notes) {
+      // Selected notes; Paste starts at the insert marker (manual, Editing MIDI, "Moving Notes").
+      if (key === 'v') { if (board.notes) dispatch({ type: 'pasteNotes', notes: board.notes, at: live.current.markStep }, via); return !!board.notes }
+      const picked = c ? st.selNotes.map(i => c.notes[i]).filter(Boolean) : []
+      if (!picked.length) return false
+      board.notes = picked
+      if (key === 'x') dispatch({ type: 'cutNotes' }, via)
+      return true
+    }
+    if (st.view !== 'session') return false
+    // The selected Session clip (manual, Session View: clips move "by using Copy and Paste"); Paste fills the selected empty slot.
+    if (key === 'v') { if (board.clip) dispatch({ type: 'pasteClip', clip: board.clip }, via); return !!board.clip }
+    if (!c) return false
+    board.clip = c
+    if (key === 'x') dispatch({ type: 'cutClip' }, via)
+    return true
+  }
+  const rename = () => { dispatch({ type: 'detail', to: 'clip' }); requestAnimationFrame(() => nameInput.current?.select()) }
 
   // Undo history (Edit > Undo / Redo). It lives here and not in the state, so saved sets, class sync and lesson checks keep their shape.
   const hist = useRef({ undo: [] as Doc[], redo: [] as Doc[], prev: state, cut: true, pending: null as { state: DawState; dir: 'undo' | 'redo' } | null })
@@ -134,6 +157,100 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.rec, state.playing, state.playingSlot, dispatch])
 
+  /**
+   * The context menu of what `target` is in, opened at x, y. False when that place has none. As in Live, it first
+   * selects what it was opened on. Every entry sends what the shortcut, button or double-click for it already sends.
+   */
+  const openMenu = (target: Element, x: number, y: number) => {
+    const st = live.current.state, board = clipboard.current
+    const ids = (el: HTMLElement | null, re: RegExp) => re.exec(el?.dataset.t ?? '')?.slice(1).map(Number)
+    const focusT = (id: string) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-t="${id}"]`)?.focus())
+    const control = target.closest<HTMLElement>('.knob, .fader-wrap'), ctl = control?.querySelector<HTMLElement>('[role="slider"], .fader')
+    const head = target.closest<HTMLElement>('[data-t^="device-head-"]')
+    const title = target.closest<HTMLElement>('[data-t^="track-"], [data-t^="arr-track-"]')
+    const slot = target.closest<HTMLElement>('[data-t^="slot-"]')
+    const block = target.closest<HTMLElement>('[data-t^="arr-clip-"]')
+    let focus: HTMLElement | null = null, items: MenuItem[], n: number[] | undefined
+    if (control && ctl) {
+      focus = ctl
+      // "Return to Default" (manual, "Adjusting Values"). The control resets on a double-click already (Knob.tsx, the
+      // fader in Session.tsx), so the entry sends it that double-click. An automated control gets no more entries.
+      items = [{ label: 'Return to Default', keys: control.matches('.knob') ? 'Delete' : undefined, run: () => ctl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) }]
+    } else if ((n = ids(head, /^device-head-(\d+)-(\d+)$/))) {
+      const [t, i] = n, list = st.tracks[t].devices, d = list[i]
+      if (!d) return false
+      focus = head // the focused title bar is the selected device
+      items = [
+        { label: d.on ? 'Deactivate' : 'Activate', run: () => dispatch({ type: 'toggleDevice', t, id: d.id }) },
+        { label: 'Duplicate', keys: `${MOD} D`, disabled: list.length >= MAX_DEVICES, run: () => { dispatch({ type: 'duplicateDevice', t, id: d.id }); focusT(`device-head-${t}-${i + 1}`) } },
+        { label: 'Delete', keys: 'Delete', run: () => { dispatch({ type: 'removeDevice', t, id: d.id }); focusT(`device-head-${t}-${Math.min(i, list.length - 2)}`) } },
+      ]
+    } else if ((n = ids(title, /^(?:arr-)?track-(\d+)$/))) {
+      const [t] = n
+      if (st.sel?.t !== t) dispatch({ type: 'select', t, s: st.sel?.s ?? 0 })
+      focus = title
+      items = [
+        { label: 'Solo', keys: 'S', run: () => dispatch({ type: 'solo', t }) },
+        { label: st.tracks[t].mute ? 'Activate' : 'Deactivate', keys: '0', run: () => dispatch({ type: 'mute', t }) },
+        { label: 'Delete', disabled: t < BASE_TRACKS, run: () => dispatch({ type: 'deleteTrack', t }) }, // the course's own three tracks stay
+      ]
+    } else if ((n = ids(slot, /^slot-(\d+)-(\d+)$/))) {
+      const [t, s] = n, clips = st.tracks[t].clips
+      if (st.sel?.t !== t || st.sel.s !== s) dispatch({ type: 'select', t, s })
+      focus = slot
+      items = clips[s] ? [
+        { label: 'Launch', keys: 'Enter', run: () => dispatch({ type: 'launch', t, s }) },
+        { label: 'Cut', keys: `${MOD} X`, run: () => edit('x', false) },
+        { label: 'Copy', keys: `${MOD} C`, run: () => edit('c', false) },
+        { label: 'Duplicate', keys: `${MOD} D`, disabled: !clips.some((c, i) => i > s && !c), run: () => dispatch({ type: 'duplicateClip' }) },
+        { label: 'Delete', keys: 'Delete', run: () => dispatch({ type: 'deleteClip' }) },
+        { label: 'Rename', keys: `${MOD} R`, run: rename },
+      ] : [
+        { label: 'Insert MIDI Clip', keys: `${MOD} ⇧ M`, run: () => dispatch({ type: 'createClip', t, s }, 'mouse') },
+        { label: 'Paste', keys: `${MOD} V`, disabled: !board.clip, run: () => edit('v', false) },
+      ]
+    } else if ((n = ids(block, /^arr-clip-(\d+)-(\d+)$/))) {
+      const [t, i] = n
+      if (st.arrSel?.t !== t || st.arrSel.i !== i) dispatch({ type: 'arrSelect', t, i })
+      focus = block
+      items = [
+        { label: 'Duplicate', keys: `${MOD} D`, run: () => dispatch({ type: 'arrDuplicate' }) },
+        { label: 'Delete', keys: 'Delete', run: () => dispatch({ type: 'arrDelete' }) },
+      ]
+    } else if (target.closest('.roll') && !target.closest('.roll-key, .loop-brace, .lane, .lane-key, .roll-num, .roll-corner')) {
+      const c = selectedClip(st), cell = target.closest<HTMLElement>('.cell')
+      if (!c) return false
+      let picked = st.selNotes.length > 0
+      if ((n = ids(cell, /^cell-(\d+)-(\d+)$/))) {
+        // On a note: select it, unless it is part of the selection. On the grid: the insert marker goes there, as on a click.
+        const [pitch, at] = n, i = c.notes.findIndex(x => x.pitch === pitch && at >= x.step && at < x.step + x.len)
+        if (i < 0) markAt(at)
+        else if (!st.selNotes.includes(i)) { dispatch({ type: 'selectNotes', ids: [i] }); picked = true }
+        focus = cell
+      }
+      items = [
+        { label: 'Cut', keys: `${MOD} X`, disabled: !picked, run: () => edit('x', true) },
+        { label: 'Copy', keys: `${MOD} C`, disabled: !picked, run: () => edit('c', true) },
+        { label: 'Paste', keys: `${MOD} V`, disabled: !board.notes, run: () => edit('v', true) },
+        { label: 'Delete', keys: 'Delete', disabled: !picked, run: () => dispatch({ type: 'deleteNote' }) },
+        { label: 'Select All', keys: `${MOD} A`, disabled: !c.notes.length, run: () => dispatch({ type: 'selectAll' }) },
+      ]
+    } else return false
+    focus?.focus({ preventScroll: true })
+    setMenu({ x, y, items, back: focus ?? (document.activeElement as HTMLElement | null) })
+    return true
+  }
+  const closeMenu = (run?: () => void) => {
+    const back = live.current.menu?.back
+    setMenu(null)
+    ;(back?.isConnected ? back : root.current)?.focus({ preventScroll: true })
+    if (!run) return
+    hist.current.cut = true // an entry is a new undo step, like a new press of a key
+    run()
+    // An entry may remove the element that had focus (a deleted track): the keyboard stays in the simulator.
+    requestAnimationFrame(() => { if (document.activeElement === document.body) root.current?.focus({ preventScroll: true }) })
+  }
+
   const clip = selectedClip(state)
   const focusTrack = Math.min(state.sel?.t ?? 0, state.tracks.length - 1)
 
@@ -157,6 +274,12 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       const zone = t === document.body || t === root.current ? clicked.current : zoneOf(t)
       const kbd = (a: Action) => { e.preventDefault(); dispatch(a, 'kbd') }
 
+      // Manual, "Using Live's Context Menu": "The context menu can also be opened using the shortcut Menu or Shift+F10 on Windows".
+      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+        const r = el.getBoundingClientRect()
+        if (!sheetOpen && openMenu(el, r.left + r.width / 2, r.top + r.height / 2)) e.preventDefault()
+        return
+      }
       if (e.key === 'Escape') {
         e.preventDefault()
         if (sheetOpen) return setSheet(false)
@@ -196,21 +319,8 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       }
       // Manual, "Editing": Cut, Copy and Paste are Ctrl/Cmd + X, C and V. They act on the area that has focus.
       if (mod && !e.shiftKey && (key === 'c' || key === 'x' || key === 'v') && zone !== 'devices' && zone !== 'browser') {
-        const c = selectedClip(st), board = clipboard.current
-        if (zone === 'clip') {
-          // Selected notes; Paste starts at the insert marker (manual, Editing MIDI, "Moving Notes").
-          if (key === 'v') { if (board.notes) kbd({ type: 'pasteNotes', notes: board.notes, at: live.current.markStep }); return }
-          const picked = c ? st.selNotes.map(i => c.notes[i]).filter(Boolean) : []
-          if (!picked.length) return
-          board.notes = picked
-          return key === 'x' ? kbd({ type: 'cutNotes' }) : e.preventDefault()
-        }
-        if (st.view !== 'session') return
-        // The selected Session clip (manual, Session View: clips move "by using Copy and Paste"); Paste fills the selected empty slot.
-        if (key === 'v') { if (board.clip) kbd({ type: 'pasteClip', clip: board.clip }); return }
-        if (!c) return
-        board.clip = c
-        return key === 'x' ? kbd({ type: 'cutClip' }) : e.preventDefault()
+        if (edit(key, zone === 'clip', 'kbd')) e.preventDefault()
+        return
       }
       // Manual, "Commands for Tracks": "Solo Selected Tracks: S" and "Deactivate Selected Track: 0" (the track's title is selected).
       if (!mod && !e.altKey && key === 's' && zone === 'session' && st.sel) return kbd({ type: 'solo', t: st.sel.t })
@@ -259,9 +369,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       if (mod && e.key.toLowerCase() === 'a') return kbd({ type: 'selectAll' })
       if (mod && e.key.toLowerCase() === 'r') {
         e.preventDefault()
-        dispatch({ type: 'detail', to: 'clip' })
-        requestAnimationFrame(() => nameInput.current?.select())
-        return
+        return rename()
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault()
@@ -331,21 +439,22 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
     // Links and text fields keep their focus. Esc is the deliberate way out for keyboard users.
     const reclaim = (e: MouseEvent) => {
       const t = e.target as HTMLElement
-      if (root.current?.contains(t) || t.closest('a[href], select, textarea, input:not([type=checkbox])')) return
+      // Not connected: an entry of the context menu, which is gone by now. Its focus is already where it belongs.
+      if (!t.isConnected || root.current?.contains(t) || t.closest('a[href], select, textarea, input:not([type=checkbox])')) return
       requestAnimationFrame(() => root.current?.focus({ preventScroll: true }))
     }
     document.addEventListener('click', reclaim)
-    const mark = (e: PointerEvent) => { const el = e.target as Element; hist.current.cut = true; if (root.current?.contains(el)) clicked.current = zoneOf(el) }
+    const mark = (e: PointerEvent) => { const el = e.target as Element; hist.current.cut = true; if (root.current?.contains(el) && !el.closest('.menu')) clicked.current = zoneOf(el) }
     document.addEventListener('pointerdown', mark, true)
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKeyUp)
     return () => { document.removeEventListener('click', reclaim); document.removeEventListener('pointerdown', mark, true); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKeyUp) }
-    // `step` and `markAt` read refs only, so the handler from the first render stays right.
+    // `step`, `markAt`, `edit`, `rename` and `openMenu` read refs only, so the handler from the first render stays right.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch])
 
   return (
-    <div className="daw" ref={root} tabIndex={-1}>
+    <div className="daw" ref={root} tabIndex={-1} onContextMenu={e => { if (openMenu(e.target as Element, e.clientX, e.clientY)) e.preventDefault() }}>
       <ControlBar state={state} dispatch={dispatch} pos={pos} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} can={can} onStep={step} />
       <div className="daw-main">
         <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name}
@@ -370,6 +479,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
             : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
           : <DeviceChain t={focusTrack} state={state} at={state.playing && pos >= 0 ? state.insert + pos : null} dispatch={dispatch} synth={synth} />}
       </div>
+      {menu && <Menu at={menu} onClose={closeMenu} />}
       {sheet === 'keys' && <ShortcutSheet onClose={() => setSheet(false)} />}
       {sheet === 'export' && <ExportDialog state={state} onClose={() => setSheet(false)} onDone={() => { dispatch({ type: 'mark', value: 'exported' }); setSheet(false) }} />}
     </div>
@@ -474,7 +584,7 @@ function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceTyp
 }
 
 const SHEET: [string, [string, string][]][] = [
-  ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Esc', 'Back one level'], [`${MOD} Z`, 'Undo'], [isMac ? '⌘ ⇧ Z' : 'Ctrl Y', 'Redo'], [`${ALT} 0`, 'Focus the Control Bar'], [`${ALT} 1 / 2`, 'Focus the Session / Arrangement View'], [`${ALT} 3 / 4`, 'Focus the Clip / Device View'], [`${ALT} 5`, 'Focus the Browser'], ['?', 'This sheet']]],
+  ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Right-click', 'Context menu: the actions for a clip, track, note, device or control'], ['⇧ F10', 'Context menu of the focused element'], ['Esc', 'Back one level'], [`${MOD} Z`, 'Undo'], [isMac ? '⌘ ⇧ Z' : 'Ctrl Y', 'Redo'], [`${ALT} 0`, 'Focus the Control Bar'], [`${ALT} 1 / 2`, 'Focus the Session / Arrangement View'], [`${ALT} 3 / 4`, 'Focus the Clip / Device View'], [`${ALT} 5`, 'Focus the Browser'], ['?', 'This sheet']]],
   ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} C / X`, 'Copy / cut clip'], [`${MOD} V`, 'Paste clip into the selected empty slot'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip'], ['Home', 'First track of the scene'], ['S', 'Solo the selected track'], ['0', 'Deactivate the track (its title selected)']]],
   ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['Click the grid', 'Set the insert marker'], [`${MOD} C / X`, 'Copy / cut selected notes'], [`${MOD} V`, 'Paste notes at the insert marker'], ['Home', 'Insert marker to the start'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
   ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], ['Stop twice', 'Back to bar 1'], ['Home', 'Insert marker to the start'], ['S', 'Solo the selected track'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],

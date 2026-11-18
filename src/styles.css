@@ -722,6 +722,12 @@ button.browser-cat:hover { color: var(--tx); background: var(--slot) !important;
 .chain-drop { min-width: 180px; flex: 1; display: grid; place-items: center; place-content: center; color: #6b655b; border: 1.5px dashed var(--rule); border-radius: 10px; padding: 12px; text-align: center; font-size: 12px; gap: 4px; }
 .chain-drop small { font-size: 10px; }
 
+/* Context menu (Menu.tsx). A popover in the top layer; it sits inside .daw in the DOM, so the tokens above apply. */
+.menu { position: fixed; inset: auto; margin: 0; min-width: 172px; padding: 4px; background: var(--surf); color: var(--tx); border: 1px solid #55504a; border-radius: 8px; box-shadow: 0 12px 32px #000a; font: 11px/1.2 var(--ui); user-select: none; }
+.menu:focus { outline: none; }
+.menu [role="menuitem"] { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 5px 8px; border-radius: 5px; cursor: default; }
+.menu [role="menuitem"]:hover, .daw .menu [role="menuitem"]:focus { outline: none; background: color-mix(in srgb, var(--acc) 22%, transparent); }
+.daw .menu [role="menuitem"][aria-disabled="true"] { color: var(--dim); background: none; opacity: .55; }
 /* Shortcut sheet */
 .sheet-bg, .dialog-bg { position: absolute; inset: 0; z-index: 20; background: #000a; display: grid; place-items: center; padding: 24px; }
 .sheet { background: var(--surf); border: 1px solid #55504a; border-radius: 12px; padding: 16px 18px 18px; width: min(700px, 100%); box-shadow: 0 20px 60px #000a; font-size: 12px; }
