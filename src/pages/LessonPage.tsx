@@ -6,6 +6,7 @@ import { fill } from '../i18n/index.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
 import { SOLUTIONS } from '../lessons/solutions.ts'
 import { update, useProgress } from '../progress.ts'
+import { XpBurst } from './XpBurst.tsx'
 import { PricingCards } from './Pricing.tsx'
 import { Guide } from './Guide.tsx'
 import { useT } from '../i18n/useT.ts'
@@ -246,7 +247,7 @@ function Player({ id }: { id: string }) {
         {!finished && (
           <div className="task">
             <span className="task-label">{run ? <>{t('Speed run')} · <Clock from={run.from} /></> : t('Now')}</span>
-            {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash ? ` · +${flash} XP` : ''}</div>}
+            {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash ? ` · +${flash} XP` : ''}{flash > 0 && <XpBurst />}</div>}
             <p className="task-text"><Instr text={t(step.text)} /></p>
             {step.target && (
               <button className={`listen ${sounding === 't' ? 'on' : ''}`} onClick={() => listen('t', step.target!)}>{sounding === 't' ? `■ ${t('Stop')}` : `▶ ${t('Hear the target')}`}</button>

@@ -1,4 +1,4 @@
-import { Component, StrictMode, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Component, StrictMode, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Fonts are served from our own origin: no request to Google Fonts (GDPR).
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
@@ -9,6 +9,7 @@ import './pages/classroom.css'
 import { Landing } from './pages/Landing.tsx'
 import { Learn } from './pages/Learn.tsx'
 import { LessonPage } from './pages/LessonPage.tsx'
+import { XP_LAND_MS } from './pages/XpBurst.tsx'
 import { PricingPage } from './pages/Pricing.tsx'
 import { Certificate } from './pages/Certificate.tsx'
 import { Present, Watch } from './pages/Live.tsx'
@@ -45,8 +46,31 @@ export function Logo() {
   )
 }
 
+/** A number that climbs to its new value, starting when the XP dots land on it. A lower value and "reduce motion" change it at once. */
+function useCountUp(value: number, delay = XP_LAND_MS, ms = 450) {
+  const [shown, setShown] = useState(value)
+  const last = useRef(value)
+  useEffect(() => {
+    const start = last.current
+    last.current = value
+    if (value <= start || matchMedia('(prefers-reduced-motion: reduce)').matches) { setShown(value); return }
+    let raf = 0
+    const t0 = performance.now() + delay
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / ms))
+      setShown(Math.round(start + (value - start) * k))
+      if (k < 1) raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [value, delay, ms])
+  return shown
+}
+
 function Nav({ path }: { path: string }) {
   const p = useProgress()
+  const xpShown = useCountUp(p.xp)
+  const xpAtLoad = useRef(p.xp) // the counter jumps only for XP earned on this page, not when the page loads
   const t = useT()
   const lv = level(p.xp)
   const next = LESSONS.find(l => !p.done.includes(l.id)) ?? LESSONS[0]
@@ -73,7 +97,7 @@ function Nav({ path }: { path: string }) {
           <a href="#/learn" className="xp-chip" title={`${lv.title}: ${lv.into}/${lv.span} XP to next level`}>
             <span className="xp-lv">LV{lv.n}</span>
             <span className="xp-bar"><i style={{ width: `${(lv.into / lv.span) * 100}%` }} /></span>
-            <span className="xp-n">{p.xp} XP</span>
+            <span className={p.xp === xpAtLoad.current ? 'xp-n' : 'xp-n bump'} key={p.xp}>{xpShown} XP</span>
           </a>
         )}
         {plan && <a className="pro-badge" href="#/account" title={t('Your account')}>PRO</a>}
