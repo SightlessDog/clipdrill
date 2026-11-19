@@ -987,13 +987,14 @@ a.pro-badge { text-decoration: none; }
 .hero-daily { flex-basis: 100%; font-weight: 600; color: var(--ink-2); text-underline-offset: 4px; }
 
 /* ---------- Daily beat (src/pages/Daily.tsx) ---------- */
-.daily { max-width: 860px; margin: 0 auto; display: grid; gap: 22px; }
-.daily-head h1 { margin: 8px 0; font: 800 clamp(30px, 5vw, 48px)/1.02 var(--display); letter-spacing: -.03em; }
+.daily { max-width: 860px; margin: 0 auto; display: grid; gap: 28px; padding-top: 48px; padding-bottom: 96px; }
+.daily-head { display: grid; justify-items: start; gap: 12px; }
+.daily-head h1 { margin: 0; font: 800 clamp(30px, 5vw, 48px)/1.02 var(--display); letter-spacing: -.03em; }
 .daily-head p { margin: 0; color: var(--ink-2); max-width: 600px; }
 .daily-host { display: flex; align-items: center; gap: 14px; }
 .daily-say { margin: 0; flex: 1; background: #fffdf8; border: 2px solid var(--ink); border-radius: 14px; padding: 12px 16px; font-weight: 600; position: relative; }
 .daily-say::before { content: ''; position: absolute; left: -9px; top: 50%; width: 14px; height: 14px; background: #fffdf8; border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: translateY(-50%) rotate(45deg); }
-.daily-machine { transform: none; }
+.daily-machine { transform: none; margin-bottom: 12px; } /* room for its 12px shadow */
 .daily-row { grid-template-columns: 84px repeat(16, minmax(0, 1fr)); }
 .daily-row .machine-name { font-size: 11px; color: var(--ink-2); }
 .daily-machine .mpad:disabled { cursor: default; }
@@ -1014,19 +1015,21 @@ a.pro-badge { text-decoration: none; }
 .daily-done { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .daily-streak { font: 700 14px/1 var(--mono); background: #0f1a12; color: var(--led); padding: 8px 10px; border-radius: 6px; }
 .daily-next { font: 600 13px/1 var(--mono); color: var(--ink-2); }
-.daily-learn { border-top: 2px dashed var(--line); padding-top: 18px; display: grid; gap: 8px; justify-items: start; }
+.daily-learn { border-top: 2px dashed var(--line); padding-top: 28px; margin-top: 8px; display: grid; gap: 10px; justify-items: start; }
+.daily-learn .btn { margin-top: 6px; }
 .daily-learn p { margin: 0; color: var(--ink-2); }
 /* On a phone, each drum row wraps to two lines of eight steps: pads stay big enough to tap. */
 @media (max-width: 600px) {
   .daily-row { grid-template-columns: repeat(8, minmax(0, 1fr)); row-gap: 5px; }
   .daily-row .machine-name { grid-column: 1 / -1; margin-top: 6px; }
-  .daily-machine { padding: 14px; box-shadow: 6px 6px 0 var(--ink); }
+  .daily, .beat-page { padding-top: 28px; padding-bottom: 64px; }
+  .daily-machine { padding: 14px; box-shadow: 6px 6px 0 var(--ink); margin-bottom: 6px; }
   .daily-check { margin-left: 0; flex: 1 0 100%; }
   .daily-actions .machine-play { flex: 1; }
 }
 
 /* ---------- A shared beat (src/pages/Beat.tsx) ---------- */
-.beat-page { max-width: 720px; margin: 0 auto; display: grid; gap: 28px; }
+.beat-page { max-width: 720px; margin: 0 auto; display: grid; gap: 40px; padding-top: 48px; padding-bottom: 96px; }
 .beat-card { display: grid; justify-items: center; text-align: center; gap: 12px; background: #fffdf8; border: 2px solid var(--ink); border-radius: 18px; padding: 28px 20px; box-shadow: 8px 8px 0 var(--ink); }
 .beat-card h1 { margin: 0; font: 800 clamp(26px, 5vw, 40px)/1.05 var(--display); letter-spacing: -.03em; }
 .beat-meta { margin: 0; font: 600 13px/1 var(--mono); color: var(--ink-2); }
