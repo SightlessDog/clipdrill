@@ -70,7 +70,7 @@ export const CREW: Record<CrewId, Member> = {
     body: <>
       <circle cx="60" cy="62" r="40" fill="#36332e" stroke={INK} {...s3} />
       <circle cx="60" cy="62" r="29" fill="#4a463f" />
-      <line className="crew-needle" x1="60" y1="46" x2="72" y2="20" stroke={CREAM} strokeWidth={6} strokeLinecap="round" />
+      <line className="crew-needle" x1="71.8" y1="36.5" x2="77.6" y2="23.8" stroke={CREAM} strokeWidth={6} strokeLinecap="round" />
     </>,
     rest: <path d="M50 76Q62 84 72 73" stroke={CREAM} strokeWidth={3.5} fill="none" strokeLinecap="round" />,
   },
@@ -88,7 +88,7 @@ export const CREW: Record<CrewId, Member> = {
       <rect x="52" y="10" width="16" height="100" rx="8" fill="#2c2a26" stroke={INK} {...s3} />
     </>,
     front: <rect x="28" y="40" width="64" height="38" rx="11" fill={CREAM} stroke={INK} {...s3} />,
-    rest: <path d="M52 67Q60 63 68 67" stroke={INK} strokeWidth={3} fill="none" strokeLinecap="round" />,
+    rest: <path d="M49 63Q60 78 71 63Z" fill={INK} stroke={INK} strokeWidth={2} strokeLinejoin="round" />,
   },
   hat: {
     name: 'Hat', eyes: [47, 42, 71, 38], r: 4, ink: INK, mouth: null,

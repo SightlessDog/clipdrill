@@ -946,9 +946,9 @@ a.pro-badge { text-decoration: none; }
 @keyframes crew-bob { 50% { transform: translateY(-8%) rotate(-3deg); } }
 .crew-sleep * { animation: none !important; }
 .crew-front, .crew-needle, .crew-swing, .crew-cone { transform-box: view-box; }
-/* Kick: thumps on the beat, squashed from the floor. */
-.crew-is-kick .crew-front { transform-origin: 60px 96px; animation: crew-thump calc(1s * var(--k)) ease-out infinite; }
-@keyframes crew-thump { 0%, 40%, 100% { transform: none; } 8% { transform: scale(1.06, .93); } 20% { transform: scale(.98, 1.03); } }
+/* Kick: one thump every few seconds, squashed from the floor. */
+.crew-is-kick .crew-front { transform-origin: 60px 96px; animation: crew-thump calc(4s * var(--k)) ease-out infinite; }
+@keyframes crew-thump { 0%, 10%, 100% { transform: none; } 2% { transform: scale(1.05, .94); } 5% { transform: scale(.99, 1.02); } }
 /* Knob: the pointer turns up and back down. */
 .crew-is-knob .crew-needle { transform-origin: 60px 62px; animation: crew-turn calc(3s * var(--k)) ease-in-out infinite; }
 @keyframes crew-turn { 0%, 100% { transform: rotate(-70deg); } 50% { transform: rotate(60deg); } }
