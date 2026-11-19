@@ -61,10 +61,10 @@ const L = {
   export: async () => {
     await click('[data-t="arr-bar-1"]'); await W(600); await key('Space'); await click('[data-t="export"]'); await p.screenshot({ path: `${OUT}/export.png` })
     const [file] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-t="export-go"]')])
-    // 8 bars at 120 BPM = 16 s of 16-bit stereo at 44.1 kHz, and it must not be silence.
+    // 8 bars at 124 BPM (the tempo of the course's music) of 16-bit stereo at 44.1 kHz, and it must not be silence.
     const { statSync, readFileSync } = await import('node:fs'), path = await file.path(), size = statSync(path).size, data = new Int16Array(readFileSync(path).buffer.slice(44))
     let peak = 0; for (let i = 0; i < data.length; i += 97) peak = Math.max(peak, Math.abs(data[i]))
-    if (file.suggestedFilename() !== 'clipdrill-song.wav' || Math.abs(size - (44 + 16 * 44100 * 4)) > 8 || peak < 3000) throw new Error(`bad export: ${file.suggestedFilename()} ${size} bytes, peak ${peak}`)
+    if (file.suggestedFilename() !== 'clipdrill-song.wav' || Math.abs(size - (44 + Math.ceil(((8 * 4 * 60) / 124) * 44100) * 4)) > 8 || peak < 3000) throw new Error(`bad export: ${file.suggestedFilename()} ${size} bytes, peak ${peak}`)
     console.log(`  export file: ${size} bytes, peak ${peak} of 32767`)
   },
   'auto-fade': async () => { await key('a'); await env(2, 1, 'lo'); await env(2, 5, 'hi'); await p.screenshot({ path: `${OUT}/auto-fade.png` }); await click('[data-t="arr-bar-1"]') },

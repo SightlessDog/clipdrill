@@ -38,14 +38,15 @@ const CORE: Record<string, Move[][]> = {
   chords: [[{ type: 'createClip', t: 2, s: 0 }], [...draw(60, [0]), ...draw(63, [0]), ...draw(67, [0])], [...draw(65, [8]), ...draw(68, [8]), ...draw(72, [8])],
     [{ type: 'selectNotes', ids: [0, 1, 2] }, s => k({ type: 'pasteNotes', notes: s.tracks[2].clips[0]!.notes.slice(0, 3), at: 4 })]],
   'mute-solo': [[{ type: 'scene', s: 0 }], [{ type: 'solo', t: 1 }], [{ type: 'solo', t: 1 }, { type: 'mute', t: 2 }]],
-  volume: [[{ type: 'volume', t: 2, db: -12 }], [{ type: 'volume', t: 1, db: -4 }], [{ type: 'scene', s: 0 }]],
+  volume: [[{ type: 'volume', t: 2, db: -12 }], [{ type: 'volume', t: 1, db: -6 }], [{ type: 'scene', s: 0 }]],
   pan: [[{ type: 'pan', t: 2, pan: 35 }], [{ type: 'pan', t: 0, pan: -15 }], [{ type: 'pan', t: 0, pan: 0 }]],
   filter: [[{ type: 'addDevice', t: 1, device: 'Auto Filter' }], [param(1, 'freq', 400)], [param(1, 'res', 0.7)],
     [s => ({ type: 'toggleDevice', t: 1, id: dev(s, 1) }), s => ({ type: 'toggleDevice', t: 1, id: dev(s, 1) })]],
   reverb: [[{ type: 'addDevice', t: 2, device: 'Reverb' }], [param(2, 'decay', 5)], [param(2, 'mix', 0.6), { type: 'launch', t: 2, s: 0 }], [param(2, 'decay', 1.5)], [param(2, 'mix', 0.3)]],
   compressor: [[{ type: 'addDevice', t: 0, device: 'Compressor' }], [param(0, 'threshold', -30)], [param(0, 'ratio', 6)]],
-  capstone: [[{ type: 'createClip', t: 0, s: 0 }, ...draw(KICK, [0, 4, 8, 12])], [{ type: 'createClip', t: 1, s: 0 }, ...draw(36, [0, 4, 8, 12])],
-    [{ type: 'createClip', t: 2, s: 0 }, ...draw(60, [0]), ...draw(63, [0]), ...draw(67, [0])], [{ type: 'addDevice', t: 2, device: 'Reverb' }, { type: 'scene', s: 0 }]],
+  // A loop that fits the band on C minor: four on the floor with claps and offbeat hats, a bass between the beats, and Cm9.
+  capstone: [[{ type: 'createClip', t: 0, s: 0 }, ...draw(KICK, [0, 4, 8, 12]), ...draw(CLAP, [4, 12]), ...draw(HAT, [2, 6, 10, 14])], [{ type: 'createClip', t: 1, s: 0 }, ...draw(36, [0, 3, 6, 10]), ...draw(48, [14])],
+    [{ type: 'createClip', t: 2, s: 0 }, ...[63, 67, 70, 74].flatMap(p => draw(p, [0]))], [{ type: 'addDevice', t: 2, device: 'Reverb' }, { type: 'scene', s: 0 }]],
 }
 
 export const SOLUTIONS: Record<string, Move[][]> = { ...CORE, ...THEORY_SOLUTIONS, ...EAR_SOLUTIONS, ...MORE_SOLUTIONS }

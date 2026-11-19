@@ -1,6 +1,6 @@
 // Module "Music basics": the minimum theory a beginner producer needs, taught by ear and by doing.
 import { CLAP, HAT, KICK, noteName, steps, type Action, type Clip } from '../daw/model.ts'
-import { BEAT, KEYS, answered, clip, work, every, hasChord, inClip, inScale, missing, n, rig, type Module, type Move } from './kit.ts'
+import { BEAT, KEYS_CF, PERC, PERCUSSION, STRINGS_A, answered, band, clip, work, every, hasChord, inClip, inScale, missing, n, rig, type Module, type Move } from './kit.ts'
 
 // ---- local helpers ----
 const chord = (pitches: number[], step: number, len: number) => pitches.map(p => n(p, step, len))
@@ -90,6 +90,8 @@ const STRAIGHT = clip('Beat', [...every(KICK, KICKS), ...every(CLAP, [4, 12]), .
 const GROOVY = clip('Beat', [...every(KICK, [0, 4, 8, 10, 12]), ...every(CLAP, [4, 12]), ...every(HAT, ANDS), ...[3, 7, 11, 15].map(st => n(HAT, st, 1, 45))])
 const BASS_ON = clip('Bass', [n(36, 0, 2), n(36, 4, 2), n(41, 8, 2), n(41, 12, 2)])
 const BASS_OFF = clip('Bass', [n(36, 2, 2), n(36, 6, 2), n(41, 10, 2), n(41, 14, 2)])
+/** Strings for one bar of C minor, then F minor: Eb and G, then F and Ab. */
+const STRINGS_CF = clip('Strings', [n(75, 0, 8, 56), n(79, 0, 8, 62), n(77, 8, 8, 56), n(80, 8, 8, 60)])
 
 export const THEORY: Module[] = [
   {
@@ -97,7 +99,7 @@ export const THEORY: Module[] = [
     lessons: [
       {
         id: 'th-major-minor', title: 'Major and minor', blurb: 'One note decides the mood.',
-        setup: rig([[2, 0, clip('Chord', [])]], { sel: { t: 2, s: 0 } }),
+        setup: band(rig([[2, 0, clip('Chord', [])]], { sel: { t: 2, s: 0 } })),
         inLive: [
           'In the MIDI Note Editor, count semitones on the piano keys at the left: +4 and +7 for major, +3 and +7 for minor.',
           'Select a note and press ↑ or ↓ to move it one semitone.',
@@ -107,8 +109,8 @@ export const THEORY: Module[] = [
             text: 'Play A and Play B. Both are chords built on C. Which one is the minor chord?',
             hint: 'Minor sounds darker or sadder. Major sounds brighter. Play each one twice if you are unsure.',
             why: 'Most chords in pop and electronic music are major or minor. When you hear the difference, you can choose the mood of a track on purpose.',
-            quiz: [rig([[2, 0, clip('Major', [...chord([60, 64, 67], 0, 8), ...chord([60, 64, 67], 8, 8)])]]),
-              rig([[2, 0, clip('Minor', [...chord([60, 63, 67], 0, 8), ...chord([60, 63, 67], 8, 8)])]])],
+            quiz: [band(rig([[2, 0, clip('Major', [...chord([60, 64, 67], 0, 8), ...chord([60, 64, 67], 8, 8)])]])),
+              band(rig([[2, 0, clip('Minor', [...chord([60, 63, 67], 0, 8), ...chord([60, 63, 67], 8, 8)])]]))],
             check: (_, log) => answered(log, 'b'),
           },
           {
@@ -146,7 +148,9 @@ export const THEORY: Module[] = [
       },
       {
         id: 'th-scales', title: 'Scales: the safe notes', blurb: 'Write a melody that stays in key.',
-        setup: rig([[2, 0, clip('C minor scale', [])], [2, 1, clip('Melody', [])], [1, 1, clip('C bass', [n(36, 0, 8), n(36, 8, 8)])]], { sel: { t: 2, s: 0 } }),
+        // Scene 2 has a band on C minor for the learner's melody: drums, the low C, percussion and strings on Eb and G.
+        setup: band(rig([[2, 0, clip('C minor scale', [])], [2, 1, clip('Melody', [])], [1, 1, clip('C bass', [n(36, 0, 7, 96), n(36, 8, 7, 90)])], [0, 1, BEAT]], { sel: { t: 2, s: 0 } }),
+          [['perc', [null, PERC]], ['strings', [null, STRINGS_A]]]),
         inLive: [
           'In Live 12, turn on Scale Mode in Clip View and pick C Minor. The MIDI Note Editor then highlights the scale notes.',
           'Write the melody, then loop it over the bass and chords. Start and end phrases on the root.',
@@ -156,7 +160,7 @@ export const THEORY: Module[] = [
             text: 'Play A and Play B. Each plays a scale from C3 up to C4. Which one is C minor?',
             hint: 'Listen to the third note. In minor it sits lower and sounds darker, like the chord in the last lesson.',
             why: 'A scale is the set of notes a key uses. C minor and C major share C, D, F and G. C minor has D#, G# and A# where C major has E, A and B.',
-            quiz: [rig([[2, 0, clip('A', run(C_MINOR))]]), rig([[2, 0, clip('B', run(C_MAJOR))]])],
+            quiz: [band(rig([[2, 0, clip('A', run(C_MINOR))]])), band(rig([[2, 0, clip('B', run(C_MAJOR))]]))],
             check: (_, log) => answered(log, 'a'),
           },
           {
@@ -185,7 +189,7 @@ export const THEORY: Module[] = [
       },
       {
         id: 'th-bass-kick', title: 'Bass meets kick', blurb: 'Roots, low end and space.',
-        setup: rig([[0, 0, BEAT], [1, 0, clip('Bass', [])], [2, 0, KEYS]], { sel: { t: 1, s: 0 } }),
+        setup: band(rig([[0, 0, BEAT], [1, 0, clip('Bass', [])], [2, 0, KEYS_CF]], { sel: { t: 1, s: 0 } }), [PERCUSSION, ['strings', [STRINGS_CF]]]),
         inLive: [
           'Select the drum clip and the bass clip together to see both in the MIDI Note Editor (Live 11 and later).',
           'If the bass must hit with the kick, put a Compressor on the bass and sidechain it from the kick.',
@@ -202,7 +206,7 @@ export const THEORY: Module[] = [
             text: 'Play A and Play B. In one, the bass hits with the kick. In the other, it plays between the kicks. Which one has the bass between the kicks?',
             hint: 'Listen to the low end only. When bass and kick start together, they merge into one thump.',
             why: 'Kick and bass share the same low frequencies. When both start at once, they blur together and the kick loses its punch.',
-            quiz: [rig([[0, 0, BEAT], [1, 0, BASS_ON], [2, 0, KEYS]]), rig([[0, 0, BEAT], [1, 0, BASS_OFF], [2, 0, KEYS]])],
+            quiz: [band(rig([[0, 0, BEAT], [1, 0, BASS_ON], [2, 0, KEYS_CF]])), band(rig([[0, 0, BEAT], [1, 0, BASS_OFF], [2, 0, KEYS_CF]]))],
             check: (_, log) => answered(log, 'b'),
           },
           {
@@ -223,7 +227,7 @@ export const THEORY: Module[] = [
       },
       {
         id: 'th-groove', title: 'Groove', blurb: 'On-beat, off-beat and feel.',
-        setup: rig([[0, 0, STRAIGHT]], { sel: { t: 0, s: 0 } }),
+        setup: band(rig([[0, 0, STRAIGHT]], { sel: { t: 0, s: 0 } })),
         inLive: [
           'Select notes in the MIDI Note Editor and drag their bars in the Velocity lane.',
           'For swing, drag a groove from the Browser\'s Grooves folder onto the clip.',
@@ -233,7 +237,7 @@ export const THEORY: Module[] = [
             text: 'Play A and Play B. One puts every sound on the beat. The other adds sounds between the beats. Which one has groove?',
             hint: 'Tap your foot along. In the groovy one, some sounds land between your taps.',
             why: 'On-beat steps are where you tap your foot: steps 1, 5, 9 and 13. Off-beat steps fall between them. Groove comes from the off-beats pulling against the steady beat.',
-            quiz: [rig([[0, 0, GROOVY]]), rig([[0, 0, STRAIGHT]])],
+            quiz: [band(rig([[0, 0, GROOVY]])), band(rig([[0, 0, STRAIGHT]]))],
             check: (_, log) => answered(log, 'a'),
           },
           {

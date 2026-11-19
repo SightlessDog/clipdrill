@@ -3,7 +3,10 @@
 import type { Action, ArrClip, Clip, DawState } from '../daw/model.ts'
 import { HAT, reduce } from '../daw/model.ts'
 import { review, type Rule } from '../coach.ts'
-import { BASS, BASS_B, BEAT, BEAT_B, KEYS, answered, clip, device, inClip, n, onTrack, rig, used, work, type Lesson, type Move } from './kit.ts'
+import {
+  BASS, BASS_A, BASS_B, BEAT, BEAT_B, BEAT_FLAT, HOOKS, KALIMBA_A, KALIMBA_B, KEYS, KEYS_A, KEYS_B, PAD, PERC, PERCUSSION, SHAKE, STABS,
+  answered, band, clip, device, inClip, n, onTrack, rig, used, work, type Lesson, type Move,
+} from './kit.ts'
 
 type A = Action & { via?: 'kbd' | 'mouse' }
 const k = (a: Action): A => ({ ...a, via: 'kbd' })
@@ -20,11 +23,17 @@ const delay = (s: DawState) => device(s, 2, 'Delay')?.p
 const arrHas = (s: DawState, t: number, name: string) => s.arr[t].some(c => c.clip.name === name)
 const arrAt = (s: DawState, t: number, start: number) => s.arr[t].findIndex(c => c.start === start)
 const rec = (t: number, slot: number, start: number): A => ({ type: 'arrRecord', t, slot, start, len: 32 })
-/** Eight bars, two per clip: the first loop twice, then the second loop twice. */
-const lane = (a: Clip, b: Clip): ArrClip[] => [a, a, b, b].map((clip, i) => ({ start: i * 32, len: 32, clip: structuredClone(clip) }))
-const TWO_SCENES: [number, number, Clip][] = [[0, 0, BEAT], [1, 0, BASS], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS]]
-
-const SONG = { view: 'arrangement' as const, arr: [lane(BEAT, BEAT_B), lane(BASS, BASS_B), lane(KEYS, KEYS)] }
+/** Two bars per clip, from bar 1 on. Null: the track rests for those two bars. */
+const lane = (...clips: (Clip | null)[]): ArrClip[] => clips.flatMap((clip, i) => (clip ? [{ start: i * 32, len: 32, clip: structuredClone(clip) }] : []))
+// Scene 1 is the first half of the progression (Cm, Ab) with drums, bass and a shaker. Scene 2 is the second half
+// (Eb, Bb) and brings in the chords, the congas and the kalimba's answer.
+const TWO_SCENES: [number, number, Clip][] = [[0, 0, BEAT], [1, 0, BASS_A], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS_B]]
+const scenes = (patch: Partial<DawState> = {}) => band(rig(TWO_SCENES, patch), [['perc', [SHAKE, PERC]], ['pluck', [null, KALIMBA_B]]])
+/** The two scenes as an eight-bar song: each half twice. The chords play from bar 1, the kalimba from bar 3. */
+const song = (patch: Partial<DawState> = {}) => (): DawState => ({
+  ...scenes(patch)(), view: 'arrangement',
+  arr: [lane(BEAT, BEAT, BEAT_B, BEAT_B), lane(BASS_A, BASS_A, BASS_B, BASS_B), lane(KEYS_A, KEYS_A, KEYS_B, KEYS_B), lane(SHAKE, SHAKE, PERC, PERC), lane(null, KALIMBA_A, KALIMBA_B, KALIMBA_B)],
+})
 // ---- automation ----
 const FILTER = 9100, FREQ = `${FILTER}:freq`
 const pts = (s: DawState, id: string) => s.auto[2][id] ?? []
@@ -50,7 +59,7 @@ const B = 16
 // ---- device order: the same two devices with the same settings, in the order given ----
 const CHAIN = { Saturator: { drive: 18, output: -8 }, Reverb: { decay: 2.5, mix: 0.35 } }
 const chained = (...order: (keyof typeof CHAIN)[]) => () => {
-  let s = rig([[0, 0, BEAT]], { tempo: 124 })()
+  let s = band(rig([[0, 0, BEAT]]))()
   for (const type of order) {
     s = reduce(s, { type: 'addDevice', t: 0, device: type })
     const id = s.tracks[0].devices[s.tracks[0].devices.length - 1].id
@@ -61,13 +70,15 @@ const chained = (...order: (keyof typeof CHAIN)[]) => () => {
 const place = (s: DawState, type: string) => s.tracks[0].devices.findIndex(d => d.type === type)
 const idOf = (s: DawState, type: string) => device(s, 0, type)!.id
 
-const STABS = clip('Chords', [...[60, 63, 67].map(p => n(p, 0, 2)), ...[65, 68, 72].map(p => n(p, 8, 2))])
+// One bar of C minor for the lesson on note length: two short chords (C minor, F minor with C at the bottom) and a bass riff.
+const PAIR = clip('Chords', [...[60, 63, 67].map((p, i) => n(p, 0, 2, [70, 66, 78][i])), ...[60, 65, 68].map((p, i) => n(p, 8, 2, [68, 72, 76][i]))])
+const RIFF = clip('Bass', [n(36, 0, 2, 96), n(36, 3, 1, 88), n(43, 6, 2, 100), n(46, 12, 2, 92)])
 
 export const MORE: Lesson[] = [
   {
     id: 'note-length', title: 'Short and long notes', blurb: 'Change how long a note lasts.',
     inLive: ['Drag the right edge of a note to change its length.', 'Select several notes and press Shift+Right or Shift+Left to change them together.', 'Play the same chords once as short stabs and once as long held notes.'],
-    setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, STABS]], { sel: { t: 2, s: 0 } }),
+    setup: band(rig([[0, 0, BEAT], [1, 0, RIFF], [2, 0, PAIR]], { sel: { t: 2, s: 0 } }), [PERCUSSION], { armed: [0, 1, 3] }),
     steps: [
       { text: 'Launch the Chords clip and listen. Every note lasts 2 steps: short stabs.', hint: 'Click ▶ on the left edge of the Chords clip.', check: s => s.playing && s.playingSlot[2] === 0, at: () => [['launch-2-0', 'Click ▶']] },
       {
@@ -95,7 +106,7 @@ export const MORE: Lesson[] = [
   {
     id: 'eq', title: 'EQ: make room', blurb: 'Cut what a part does not need.',
     inLive: ['Drag EQ Eight onto a chord or pad track.', 'Switch filter 1 to a low cut and raise its frequency until the part gets thin, then go back a little.', 'Boost one peak filter, sweep its frequency to find a harsh area, then turn the boost into a small cut.'],
-    setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 2, s: 0 } }),
+    setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 2, s: 0 } }), [PERCUSSION, HOOKS]),
     steps: [
       { text: 'Drag EQ Eight from the Browser onto the Keys track.', hint: 'Or select the Keys track and double-click EQ Eight in the Browser.', check: s => !!eq(s), at: () => [['browser-EQ Eight', 'Drag onto Keys'], 'track-2'] },
       {
@@ -118,7 +129,8 @@ export const MORE: Lesson[] = [
   {
     id: 'delay', title: 'Echoes in time', blurb: 'Delay time, feedback and dry/wet.',
     inLive: ['Drag Delay onto a track with short notes.', 'Keep Sync on and try the delay times 3, 4 and 6.', 'Raise Feedback for more repeats, then lower Dry/Wet until the echoes sit behind the part.'],
-    setup: rig([[0, 0, BEAT], [2, 0, STABS]], { sel: { t: 2, s: 0 } }),
+    // No kalimba here: it has an echo of its own, and the lesson is to hear the one on the keys.
+    setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, STABS]], { sel: { t: 2, s: 0 } }), [PERCUSSION]),
     steps: [
       { text: 'Drag Delay from the Browser onto the Keys track.', hint: 'Or select the Keys track and double-click Delay in the Browser.', check: s => !!delay(s), at: () => [['browser-Delay', 'Drag onto Keys'], 'track-2'] },
       {
@@ -141,7 +153,7 @@ export const MORE: Lesson[] = [
   {
     id: 'arr-record', title: 'From loops to a song', blurb: 'Record your scenes into the Arrangement.',
     inLive: ['Build two or three scenes in Session View.', 'Click the Arrangement Record button in the Control Bar and launch the scenes one after the other.', 'Stop, press Tab, click Back to Arrangement and listen to the result.'],
-    setup: rig(TWO_SCENES),
+    setup: scenes(),
     steps: [
       { text: 'Click the Arrangement Record button (●) in the Control Bar. The song starts to run.', hint: 'It is the round button to the right of Stop.', check: s => s.rec && s.playing, at: () => [['arr-rec', 'Click']] },
       {
@@ -165,7 +177,7 @@ export const MORE: Lesson[] = [
   {
     id: 'arr-edit', title: 'Shape the song', blurb: 'Delete, duplicate and move clips on the timeline.',
     inLive: ['In Arrangement View, click a clip and press Delete to remove it.', 'Select a clip and press Cmd+D (Ctrl+D on Windows) to duplicate it.', 'Drag clips to a new position and listen from the start again.'],
-    setup: rig(TWO_SCENES, SONG),
+    setup: song(),
     steps: [
       {
         why: 'An intro gives the listener time to arrive. Start with fewer parts and let the others come in.',
@@ -188,7 +200,7 @@ export const MORE: Lesson[] = [
   {
     id: 'auto-fade', title: 'Automation: a fade-in', blurb: 'Draw how a control moves over time.',
     inLive: ['In Arrangement View, press A to show automation.', 'Click a track volume fader: its envelope appears on the track.', 'Double-click to add breakpoints and drag them. Press A again to hide the envelopes.'],
-    setup: rig(TWO_SCENES, SONG),
+    setup: song(),
     steps: [
       { text: 'Press [[A]] to switch on Automation Mode.', hint: 'Or click the button with the zigzag line, above the track names.', check: s => s.autoMode, at: () => [['auto-mode', 'Or press A']] },
       {
@@ -207,7 +219,7 @@ export const MORE: Lesson[] = [
     id: 'auto-filter', title: 'Automation: a filter sweep', blurb: 'Automate a device control.',
     inLive: ['Put Auto Filter on a chord track and click its Frequency knob.', 'In Automation Mode, set one breakpoint low at the start and one high eight bars later.', 'Play it and watch the knob follow the line.'],
     setup: () => {
-      const s = rig(TWO_SCENES, { ...SONG, autoMode: true })()
+      const s = song({ autoMode: true })()
       s.tracks[2].devices = [{ id: FILTER, type: 'Auto Filter', on: true, p: { freq: 20000, res: 0.3 } }]
       return s
     },
@@ -229,7 +241,7 @@ export const MORE: Lesson[] = [
   {
     id: 'export', title: 'Export your song', blurb: 'Turn the Arrangement into an audio file.',
     inLive: ['Play the whole song once and listen for mistakes.', 'Choose Export Audio/Video from the File menu, or press Cmd+Shift+R (Ctrl+Shift+R on Windows).', 'Leave Rendered Track on Main, click Export and choose where to save the file.'],
-    setup: rig(TWO_SCENES, SONG),
+    setup: song(),
     steps: [
       {
         why: 'An export contains exactly what you hear. Listen from the start before you make the file.',
@@ -250,7 +262,9 @@ export const MORE: Lesson[] = [
   {
     id: 'sidechain', title: 'Sidechain: room for the kick', blurb: 'Let the drums push the bass down.',
     inLive: ['Put Compressor on the bass track and unfold its Sidechain section with the toggle in the title bar.', 'Switch Sidechain on and choose the kick or drum track under Audio From.', 'Lower the Threshold until the bass dips on every kick.'],
-    setup: rig([[0, 0, BEAT], [1, 0, SUB]], { sel: { t: 1, s: 0 } }),
+    // The bass holds C under all four chords, so the dip on every kick is easy to hear. No kalimba: it would cover that.
+    // The fader is lower than elsewhere, because the note never stops.
+    setup: band(rig([[0, 0, BEAT], [1, 0, SUB], [2, 0, KEYS]], { sel: { t: 1, s: 0 } }), [PERCUSSION], { mix: [{}, { volume: -13 }] }),
     steps: [
       { text: 'Drag Compressor from the Browser onto the Bass track.', hint: 'Or select the Bass track and double-click Compressor in the Browser.', check: s => !!comp(s), at: () => [['browser-Compressor', 'Drag onto Bass'], 'track-1'] },
       {
@@ -269,7 +283,9 @@ export const MORE: Lesson[] = [
   {
     id: 'add-track', title: 'A fourth track', blurb: 'Add an instrument and give it a part.',
     inLive: ['Open Instruments in the Browser and drag one into the empty area next to your tracks.', 'Or press Cmd+Shift+T (Ctrl+Shift+T on Windows) for an empty MIDI track and drop an instrument on it.', 'Make a clip on the new track and write a second melody.'],
-    setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]),
+    // No backing tracks: the track the learner adds must be the fourth one.
+    // The loop is 3 dB lower than elsewhere: a new track comes in at 0 dB and needs the room.
+    setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [], { mix: [{ volume: -7 }, { volume: -12 }, { volume: -10 }] }),
     steps: [
       {
         why: 'A song needs more than three parts. Every instrument gets a track of its own, with its own clips, fader and effects.',
@@ -292,7 +308,7 @@ export const MORE: Lesson[] = [
   {
     id: 'arr-loop', title: 'Loop a section', blurb: 'Repeat one part of the song while you work on it.',
     inLive: ['In Arrangement View, click the Arrangement Loop toggle in the Control Bar.', 'Drag the loop brace above the tracks over the section you work on. Drag its ends to change the length.', 'Select a clip and press Cmd+L (Ctrl+L on Windows): the loop brace jumps to the clip and the loop is on.'],
-    setup: rig(TWO_SCENES, { ...SONG, tempo: 124 }),
+    setup: song(),
     steps: [
       { text: 'Switch on the Arrangement Loop. Its toggle is in the Control Bar, to the right of the Record button.', hint: 'It is the button with the arrow that runs in a circle.', check: s => s.loop, at: () => [['loop', 'Click']] },
       {
@@ -317,7 +333,7 @@ export const MORE: Lesson[] = [
   {
     id: 'fx-order', title: 'The order of effects', blurb: 'The same devices in another order give another sound.',
     inLive: ['Put Saturator and Reverb on one track.', 'Drag a device by its title bar and drop it on the other side of the device next to it. Listen to the change.', 'Click the title bar of a device and press Delete to remove it from the chain.'],
-    setup: rig([[0, 0, BEAT], [1, 0, BASS]], { sel: { t: 0, s: 0 }, tempo: 124 }),
+    setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } })),
     steps: [
       { text: 'Add Saturator to the Drums track.', hint: 'Browser, Audio Effects, Saturator. Double-click it with the Drums track selected, or drag it onto the track.', check: s => place(s, 'Saturator') >= 0, at: () => [['browser-Saturator', 'Double-click'], 'track-0'] },
       {
@@ -355,7 +371,8 @@ export const MORE: Lesson[] = [
     // The forums' cure for "stuck in the 8-bar loop": copy the loop over the whole song, then take parts out.
     id: 'subtract', title: 'Loop to song: subtract', blurb: 'Copy the loop over the whole song, then take parts out.',
     inLive: ['Record or copy your full loop over 32 bars or more in Arrangement View.', 'Delete parts in 8-bar blocks: an intro without drums, a breakdown without the beat.', 'Play the song from the start and listen to each new section arrive.'],
-    setup: rig(TWO_SCENES, { view: 'arrangement', arr: [BEAT, BASS, KEYS].map(c => blocks(c, 4)) }),
+    // No backing tracks: the lesson says that the loop never changes and that the intro is the chords alone.
+    setup: band(rig(TWO_SCENES, { view: 'arrangement', arr: [BEAT, BASS, KEYS].map(c => blocks(c, 4)) })),
     steps: [
       {
         why: 'Most finished tracks start as one good loop. The fastest way out of the loop: copy it over the whole song, then take parts out. A part that was gone sounds new when it comes back.',
@@ -378,7 +395,8 @@ export const MORE: Lesson[] = [
     // Capstone: no rings. The step checks are the Studio's set check rules, so the learner meets the same feedback there.
     id: 'finish', title: 'Finish a song', blurb: 'From a loop to an exported song. The set check marks what is missing.',
     inLive: ['Fix the loop first: sidechain, low cut, softer offbeats.', 'Get it into the Arrangement, at least 32 bars, and give every 8-bar section its own set of parts.', 'Automate one control, listen from the start, then export.'],
-    setup: rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]),
+    // The hats are flat on purpose: the first step is to fix them.
+    setup: band(rig([[0, 0, BEAT_FLAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD]),
     steps: [
       {
         why: 'Fix the loop before you copy it. Every copy carries its problems.',
@@ -428,7 +446,7 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
   finish: [
     [{ type: 'addDevice', t: 1, device: 'Compressor' }, param(1, 'sc', 0), { type: 'addDevice', t: 2, device: 'EQ Eight' }, param(2, 'lowcut', 200),
       { type: 'select', t: 0, s: 0 }, pick(0, HAT, 2), { type: 'velocity', vel: 70 }],
-    [0, 1, 2].flatMap(t => [0, 1, 2, 3].map((b): A => ({ type: 'arrRecord', t, slot: 0, start: b * BLOCK, len: BLOCK }))),
+    [0, 1, 2, 3, 4, 5].flatMap(t => [0, 1, 2, 3].map((b): A => ({ type: 'arrRecord', t, slot: 0, start: b * BLOCK, len: BLOCK }))),
     [{ type: 'arrSelect', t: 0, i: 0 }, k({ type: 'arrDelete' }), s => ({ type: 'arrSelect', t: 0, i: arrAt(s, 0, 256) }), k({ type: 'arrDelete' })],
     [{ type: 'autoPoint', t: 2, id: 'volume', step: 0, v: 0.3 }, { type: 'autoPoint', t: 2, id: 'volume', step: BLOCK, v: 0.8 }],
     [...PLAY, { type: 'stop' }, { type: 'mark', value: 'export-open' }, { type: 'mark', value: 'exported' }],
@@ -441,8 +459,8 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
   ],
   'arr-record': [
     [{ type: 'arrRec' }],
-    [{ type: 'scene', s: 0 }, rec(0, 0, 0), rec(1, 0, 0), { type: 'scene', s: 1 }],
-    [rec(0, 1, 32), rec(1, 1, 32), rec(2, 1, 32), { type: 'stop' }],
+    [{ type: 'scene', s: 0 }, rec(0, 0, 0), rec(1, 0, 0), rec(3, 0, 0), { type: 'scene', s: 1 }],
+    [rec(0, 1, 32), rec(1, 1, 32), rec(2, 1, 32), rec(3, 1, 32), rec(4, 1, 32), { type: 'stop' }],
     [k({ type: 'toggleView' })],
     [{ type: 'backToArr' }, { type: 'insert', step: 0 }, { type: 'togglePlay' }],
   ],
@@ -453,13 +471,13 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
     [s => ({ type: 'arrMove', t: 0, i: arrAt(s, 0, 96), start: 128 })],
     [{ type: 'insert', step: 0 }, { type: 'togglePlay' }],
   ],
-  'auto-fade': [[k({ type: 'autoMode' })], [point('volume', 1, 0.1)], [point('volume', 5, 0.9)], PLAY],
+  'auto-fade': [[k({ type: 'autoMode' })], [point('volume', 1, 0.1)], [point('volume', 5, 0.8)], PLAY],
   'auto-filter': [[{ type: 'autoShow', t: 2, id: FREQ }], [point(FREQ, 1, 0.1)], [point(FREQ, 9, 0.9)], PLAY],
   export: [PLAY, [{ type: 'stop' }, { type: 'mark', value: 'export-open' }], [{ type: 'mark', value: 'exported' }]],
   sidechain: [[{ type: 'addDevice', t: 1, device: 'Compressor' }], [param(1, 'sc', 0)], [{ type: 'scene', s: 0 }, param(1, 'threshold', -36)], [param(1, 'ratio', 8)]],
   'add-track': [
     [{ type: 'mark', value: 'cat:Instruments' }], [{ type: 'addTrack', kind: 'keys' }],
-    [{ type: 'createClip', t: 3, s: 0 }, ...[[72, 0], [75, 4], [79, 8], [77, 12]].map(([pitch, step]): A => ({ type: 'toggleNote', pitch, step }))],
+    [{ type: 'createClip', t: 3, s: 0 }, ...[[79, 0], [82, 3], [84, 6], [82, 11], [79, 14]].map(([pitch, step]): A => ({ type: 'toggleNote', pitch, step }))],
     [{ type: 'scene', s: 0 }],
   ],
   eq: [[{ type: 'addDevice', t: 2, device: 'EQ Eight' }], [{ type: 'scene', s: 0 }, param(2, 'lowcut', 250)], [param(2, 'gain', 9), param(2, 'freq', 3000)], [param(2, 'gain', -4)]],
