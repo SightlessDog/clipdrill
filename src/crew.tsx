@@ -11,7 +11,7 @@ const INK = '#141311', CREAM = '#ebe6da'
 
 interface Member {
   name: string
-  body: ReactNode
+  body: ReactNode | ((mood: Mood) => ReactNode)
   /** The two eyes: x, y. */
   eyes: [number, number, number, number]
   r: number
@@ -20,16 +20,49 @@ interface Member {
   mouth: [number, number] | null
   /** The mouth when nothing happens. */
   rest?: ReactNode
+  /** The part that carries the face and moves with it (the Fader's cap, the Hat's top cymbal). Drawn after `body`. */
+  front?: ReactNode
 }
 
 const s3 = { strokeWidth: 3 }
+
+/**
+ * Sine's body as a wave that travels along it in place: the tail swings, the head (where the face is) stays still.
+ * Eight frames of one period, each the same path shape, so SVG can morph between them. SMIL, not CSS: Safari cannot
+ * animate a path's shape from CSS.
+ */
+const WAVE_FRAMES = 8
+function wavePath(phase: number) {
+  const pts = Array.from({ length: 17 }, (_, i) => {
+    const x = 18 + i * 5, env = Math.min(1, (98 - x) / 36) // full swing along the body, fading out at the head
+    // Wavelength 96, height 15: the bend stays rounder (radius about 16) than half the body is thick (14), so no kink.
+    return [x, 58 + 15 * env * Math.sin(((x - 18) / 96) * 2 * Math.PI - phase)]
+  })
+  // Catmull-Rom through the points, as cubic Béziers.
+  let d = `M${pts[0][0]} ${pts[0][1].toFixed(1)}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [p0, p1, p2, p3] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(pts.length - 1, i + 2)]]
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
+    d += `C${c1[0].toFixed(1)} ${c1[1].toFixed(1)} ${c2[0].toFixed(1)} ${c2[1].toFixed(1)} ${p2[0]} ${p2[1].toFixed(1)}`
+  }
+  return d
+}
+const WAVE = Array.from({ length: WAVE_FRAMES + 1 }, (_, i) => wavePath((i / WAVE_FRAMES) * 2 * Math.PI))
+const still = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+function Wave({ stroke, width, mood }: { stroke: string; width: number; mood: Mood }) {
+  return (
+    <path d={WAVE[0]} stroke={stroke} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {mood !== 'sleep' && !still() && <animate key={mood} attributeName="d" dur={mood === 'happy' ? '0.7s' : '1.6s'} repeatCount="indefinite" values={WAVE.join(';')} />}
+    </path>
+  )
+}
 export const CREW: Record<CrewId, Member> = {
   kick: {
     name: 'Kick', eyes: [46, 50, 74, 50], r: 4, ink: INK, mouth: [60, 70],
     body: <>
       <path d="M48 94v16M72 94v16M40 110h10M70 110h10" stroke={INK} strokeWidth={4} strokeLinecap="round" />
-      <circle cx="60" cy="56" r="40" fill="#ff2e7e" stroke={INK} {...s3} />
     </>,
+    front: <circle cx="60" cy="56" r="40" fill="#ff2e7e" stroke={INK} {...s3} />,
     rest: <ellipse cx="60" cy="68" rx="9" ry="7" fill={INK} />,
   },
   knob: {
@@ -42,19 +75,19 @@ export const CREW: Record<CrewId, Member> = {
     rest: <path d="M50 76Q62 84 72 73" stroke={CREAM} strokeWidth={3.5} fill="none" strokeLinecap="round" />,
   },
   sine: {
-    name: 'Sine', eyes: [93, 50, 103, 52], r: 3.2, ink: '#fff', mouth: [97, 61],
-    body: <g className="crew-wave">
-      <path d="M18 74C30 30 48 30 58 60S84 92 98 52" stroke={INK} strokeWidth={28} fill="none" strokeLinecap="round" />
-      <path d="M18 74C30 30 48 30 58 60S84 92 98 52" stroke="#2747f5" strokeWidth={22} fill="none" strokeLinecap="round" />
-    </g>,
-    rest: <path d="M92 59Q97 63 102 60" stroke="#fff" strokeWidth={2.5} fill="none" strokeLinecap="round" />,
+    name: 'Sine', eyes: [92, 52, 102, 53], r: 3.2, ink: '#fff', mouth: [97, 62],
+    body: mood => <>
+      <Wave stroke={INK} width={28} mood={mood} />
+      <Wave stroke="#2747f5" width={22} mood={mood} />
+    </>,
+    rest: <path d="M92 61Q97 65 102 62" stroke="#fff" strokeWidth={2.5} fill="none" strokeLinecap="round" />,
   },
   fader: {
     name: 'Fader', eyes: [48, 55, 72, 55], r: 4, ink: INK, mouth: [60, 67],
     body: <>
       <rect x="52" y="10" width="16" height="100" rx="8" fill="#2c2a26" stroke={INK} {...s3} />
-      <rect x="28" y="40" width="64" height="38" rx="11" fill={CREAM} stroke={INK} {...s3} />
     </>,
+    front: <rect x="28" y="40" width="64" height="38" rx="11" fill={CREAM} stroke={INK} {...s3} />,
     rest: <path d="M52 67Q60 63 68 67" stroke={INK} strokeWidth={3} fill="none" strokeLinecap="round" />,
   },
   hat: {
@@ -62,13 +95,15 @@ export const CREW: Record<CrewId, Member> = {
     body: <>
       <path d="M60 62v42M60 104l-18 8M60 104l18 8" stroke={INK} strokeWidth={4} strokeLinecap="round" />
       <ellipse cx="60" cy="64" rx="46" ry="10" fill="#ffc53d" stroke={INK} {...s3} />
-      <ellipse className="crew-cymbal" cx="60" cy="42" rx="46" ry="11" fill="#ffc53d" stroke={INK} transform="rotate(-9 60 42)" {...s3} />
     </>,
+    front: <ellipse cx="60" cy="42" rx="46" ry="11" fill="#ffc53d" stroke={INK} transform="rotate(-9 60 42)" {...s3} />,
   },
   cable: {
     name: 'Cable', eyes: [72, 27, 87, 27], r: 3.6, ink: INK, mouth: [79.5, 38],
     body: <>
       <path d="M16 100C16 62 52 104 56 72S34 46 60 36" stroke={INK} strokeWidth={9} fill="none" strokeLinecap="round" />
+    </>,
+    front: <>
       <rect x="98" y="26" width="14" height="9" rx="3" fill="#dcd5c7" stroke={INK} {...s3} />
       <rect x="58" y="14" width="42" height="32" rx="10" fill="#3ee58f" stroke={INK} {...s3} />
     </>,
@@ -117,11 +152,11 @@ function Face({ m, mood }: { m: Member; mood: Mood }) {
 
 /** One crew member. `label`: the accessible name; leave it out where the name is written next to it. */
 export function Crew({ id, mood = 'idle', size = 48, label }: { id: string; mood?: Mood; size?: number; label?: string }) {
-  const m = CREW[(CREW_IDS as readonly string[]).includes(id) ? (id as CrewId) : 'kick']
+  const key: CrewId = (CREW_IDS as readonly string[]).includes(id) ? (id as CrewId) : 'kick', m = CREW[key]
   return (
-    <svg className={`crew crew-${mood}`} viewBox="0 0 120 120" width={size} height={size} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
-      {m.body}
-      <Face m={m} mood={mood} />
+    <svg className={`crew crew-${mood} crew-is-${key}`} viewBox="0 0 120 120" width={size} height={size} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
+      {typeof m.body === 'function' ? m.body(mood) : m.body}
+      <g className="crew-front">{m.front}<Face m={m} mood={mood} /></g>
     </svg>
   )
 }

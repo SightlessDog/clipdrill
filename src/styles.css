@@ -940,16 +940,35 @@ a.pro-badge { text-decoration: none; }
 .crew { display: block; flex: none; overflow: visible; }
 .crew-eyes { transform-box: fill-box; transform-origin: center; animation: crew-blink 4.5s infinite; }
 @keyframes crew-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-.crew-happy { animation: crew-bob .45s ease-in-out 3; }
+/* Each member moves the way its gear does. --k: faster when happy; asleep: still. */
+.crew { --k: 1; }
+.crew-happy { --k: .45; animation: crew-bob .45s ease-in-out 3; }
 @keyframes crew-bob { 50% { transform: translateY(-8%) rotate(-3deg); } }
-.crew-swing { transform-origin: 60px 96px; animation: crew-swing 1s ease-in-out infinite alternate; }
-@keyframes crew-swing { from { transform: rotate(-14deg); } to { transform: rotate(10deg); } }
-.crew-sleep .crew-swing { animation: none; }
-.crew-happy .crew-cone { transform-box: fill-box; transform-origin: center; animation: crew-cone .25s ease-in-out infinite alternate; }
-@keyframes crew-cone { to { transform: scale(1.5); } }
-.crew-happy .crew-cymbal { transform-box: fill-box; transform-origin: center; animation: crew-chick .2s ease-in-out infinite alternate; }
-@keyframes crew-chick { to { transform: translateY(5px) rotate(-9deg); } }
+.crew-sleep * { animation: none !important; }
+.crew-front, .crew-needle, .crew-swing, .crew-cone { transform-box: view-box; }
+/* Kick: thumps on the beat, squashed from the floor. */
+.crew-is-kick .crew-front { transform-origin: 60px 96px; animation: crew-thump calc(1s * var(--k)) ease-out infinite; }
+@keyframes crew-thump { 0%, 40%, 100% { transform: none; } 8% { transform: scale(1.06, .93); } 20% { transform: scale(.98, 1.03); } }
+/* Knob: the pointer turns up and back down. */
+.crew-is-knob .crew-needle { transform-origin: 60px 62px; animation: crew-turn calc(3s * var(--k)) ease-in-out infinite; }
+@keyframes crew-turn { 0%, 100% { transform: rotate(-70deg); } 50% { transform: rotate(60deg); } }
+/* Fader: the cap, face and all, slides up and down its slot. */
+.crew-is-fader .crew-front { animation: crew-slide calc(3.2s * var(--k)) ease-in-out infinite; }
+@keyframes crew-slide { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-24px); } 70% { transform: translateY(26px); } }
+/* Hat: the top cymbal closes twice on the bottom one, then rests. Tss tss. */
+.crew-is-hat .crew-front { animation: crew-chick calc(1.2s * var(--k)) ease-in-out infinite; }
+@keyframes crew-chick { 0%, 20%, 40%, 100% { transform: none; } 10%, 30% { transform: translateY(8px); } }
+/* Cable: the plug sways on the end of its cable. */
+.crew-is-cable .crew-front { transform-origin: 60px 38px; transform-box: view-box; animation: crew-sway calc(1.8s * var(--k)) ease-in-out infinite; }
+@keyframes crew-sway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(7deg); } }
+/* Metro: the pendulum ticks. */
+.crew-is-metro .crew-swing { transform-origin: 60px 96px; animation: crew-swing calc(.5s * var(--k)) ease-in-out infinite alternate; }
+@keyframes crew-swing { from { transform: rotate(-16deg); } to { transform: rotate(12deg); } }
+/* Speaker: the cone pumps. */
+.crew-is-speaker .crew-cone { transform-origin: 60px 78px; animation: crew-cone calc(.5s * var(--k)) ease-out infinite; }
+@keyframes crew-cone { 0% { transform: scale(1.45); } 60%, 100% { transform: scale(1); } }
 .crew-z { animation: crew-z 2s ease-in-out infinite; }
+.crew-sleep .crew-z { animation: crew-z 2s ease-in-out infinite !important; }
 @keyframes crew-z { 50% { transform: translate(3px, -4px); opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .crew, .crew * { animation: none !important; } }
 
