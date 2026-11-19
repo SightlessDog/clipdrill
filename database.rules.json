@@ -164,6 +164,8 @@
             ".validate": "newData.hasChildren(['name', 'joined'])",
             "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && newData.val().matches(/[^ \t\u00a0]/) && !newData.val().contains('\\n') && !newData.val().contains('\\r')" },
             "joined": { ".validate": "newData.val() == now" },
+            // Studio crew id (src/game.ts, CREW_IDS).
+            "avatar": { ".validate": "newData.isString() && newData.val().matches(/^(kick|knob|sine|fader|hat|cable|metro|speaker)$/)" },
             "$other": { ".validate": false }
           }
         },

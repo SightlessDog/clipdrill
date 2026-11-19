@@ -10,6 +10,8 @@ import { useBroadcast } from './Live.tsx'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
 import { ask, toast } from '../ui.tsx'
+import { hasNotes } from '../game.ts'
+import { shareBeat } from './Beat.tsx'
 
 const KEY = 'clipdrill:studio:v1'
 /** Why a save did not work, by ClassError code. The texts are translated in src/i18n/site.ts. */
@@ -25,6 +27,13 @@ function stored(): { name: string; id: string | null; state: DawState } {
     if (state) return { name: String(x.name ?? '').slice(0, 60), id: typeof x.id === 'string' ? x.id : null, state }
   } catch { /* nothing stored, or private mode */ }
   return { name: '', id: null, state: initialState() }
+}
+
+/** Put a set into the Studio (from a shared beat). Asks first when the Studio's own set has notes. */
+export async function openInStudio(s: DawState, t: (x: string) => string): Promise<boolean> {
+  if (hasNotes(stored().state) && !(await ask(t('Open this beat in the Studio? The set in your Studio is replaced.'), t('Replace set')))) return false
+  try { localStorage.setItem(KEY, JSON.stringify({ name: t('Shared beat'), id: null, state: JSON.parse(pack(s)) })); return true }
+  catch { toast('error', t('That did not work. Try again.')); return false }
 }
 
 export function Studio() {
@@ -96,6 +105,7 @@ export function Studio() {
           </>
         ) : <span className="studio-hint">{t('Your set is kept in this browser.')} {!session && <a href="#/teach">{t('Teachers: sign in to save sets to your account.')}</a>}</span>}
         <span className="studio-note" />
+        <button className="btn btn-ghost" onClick={() => shareBeat(state, t)}>{t('Share as a link')}</button>
         <button className="btn btn-signal" aria-expanded={checking} onClick={() => setChecking(!checking)}>{t('Check my set')}</button>
         {checking && <SetCheck state={state} close={() => setChecking(false)} />}
       </div>

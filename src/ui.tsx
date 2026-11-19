@@ -25,6 +25,22 @@ export function ask(text: string, yes: string, danger = true): Promise<boolean> 
   state.ask?.done(false)
   return new Promise(done => set({ ...state, ask: { text, yes, danger, done } }))
 }
+/**
+ * Share text or a link: the phone's own share sheet on a touch screen, else the clipboard and a toast that says so.
+ * `copied`: the toast text, already translated.
+ */
+export async function shareOrCopy(data: { text?: string; url?: string; title?: string }, copied: string) {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { return void await navigator.share(data) } catch (e) { if ((e as Error).name === 'AbortError') return }
+  }
+  try {
+    await navigator.clipboard.writeText([data.text, data.url].filter(Boolean).join('\n'))
+    toast('done', copied)
+  } catch { toast('error', COPY_FAILED) }
+}
+/** Shown when the browser refuses the clipboard. Translated in src/i18n/site.ts; ui.tsx sets it from the course language. */
+let COPY_FAILED = 'Copying did not work in this browser. Try another browser.'
+
 const answer = (yes: boolean) => { const a = state.ask; set({ ...state, ask: null }); a?.done(yes) }
 
 export function UiHost() {
@@ -40,6 +56,7 @@ export function UiHost() {
   // The native dialog keeps the focus inside, closes on Escape and dims the page.
   // The focus starts on Cancel: Enter must not confirm a deletion by accident.
   useEffect(() => { if (s.ask && !dialog.current?.open) { dialog.current?.showModal(); dialog.current?.querySelector<HTMLElement>('[data-t="ask-no"]')?.focus() } }, [s.ask])
+  COPY_FAILED = t('Copying did not work in this browser. Try another browser.')
   const TAG: Record<ToastKind, string> = { done: t('DONE'), info: t('INFO'), check: t('CHECK'), error: t('ERROR'), xp: 'XP' }
   return (
     <>

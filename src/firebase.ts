@@ -14,6 +14,7 @@ import {
 import { forceWebSockets } from 'firebase/database'
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions'
 import { ClassError, EMULATOR, setSession, store, type PlanId, type CancelForm, type CancelReceipt, type Account, type ClassInfo, type Cursor, type Live, type SavedSet, type Session, type Student } from './classroom.ts'
+import { isCrew } from './game.ts'
 import { coalesce, type Action, type DawState } from './daw/model.ts'
 import { getProgress, onProgress, update as updateProgress } from './progress.ts'
 import { fromAccount, merge, toAccount, type Synced } from './account-progress.ts'
@@ -268,7 +269,7 @@ export async function createClass(name: string, teacher: string) {
   }
 }
 
-export async function joinClass(rawCode: string, name: string) {
+export async function joinClass(rawCode: string, name: string, avatar: string) {
   const code = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, '')
   const n = clean(name)
   if (code.length !== 8 || !n) throw new ClassError('invalid')
@@ -285,7 +286,7 @@ export async function joinClass(rawCode: string, name: string) {
     if (!meta) throw new ClassError('not-found')
     const C = `classes/${id}`
     try {
-      await acked(update(r(C), { [`members/${uid}`]: { name: n, joined: serverTimestamp() }, [`progress/${uid}`]: progressNow(null, 0, true) }))
+      await acked(update(r(C), { [`members/${uid}`]: { name: n, joined: serverTimestamp(), ...(isCrew(avatar) ? { avatar } : {}) }, [`progress/${uid}`]: progressNow(null, 0, true) }))
     } catch (e) {
       // Refused: already a member (a second join from this browser), or closed to new students, or removed.
       if ((e as Error).message !== 'invalid') throw e
@@ -512,7 +513,7 @@ function unbind() {
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, x) : 0)
 function toStudent(id: string, m: any, p: any, presence: unknown): Student {
   return {
-    id, name: typeof m?.name === 'string' ? m.name : '', online: !!presence && typeof presence === 'object' && Object.keys(presence).length > 0,
+    id, name: typeof m?.name === 'string' ? m.name : '', avatar: isCrew(m?.avatar) ? m.avatar : 'kick', online: !!presence && typeof presence === 'object' && Object.keys(presence).length > 0,
     done: typeof p?.done === 'string' && p.done ? p.done.split(',') : [], xp: Math.round(num(p?.xp)), lesson: typeof p?.lesson === 'string' ? p.lesson : null,
     step: Math.floor(num(p?.step)), stepSince: num(p?.stepSince), lastSeen: num(p?.lastSeen),
   }

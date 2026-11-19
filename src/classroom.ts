@@ -9,7 +9,7 @@ import type { Action, DawState } from './daw/model.ts'
  * Identity is the Firebase user (`uid`): a student is an anonymous user, a teacher a signed-in one.
  */
 export interface Session { role: 'teacher' | 'student'; uid: string; classId: string; code: string; className: string; teacher: string; name: string }
-export interface Student { id: string; name: string; online: boolean; done: string[]; xp: number; lesson: string | null; step: number; stepSince: number; lastSeen: number }
+export interface Student { id: string; name: string; /** Studio crew id, checked against the list. */ avatar: string; online: boolean; done: string[]; xp: number; lesson: string | null; step: number; stepSince: number; lastSeen: number }
 /** Pointer position as fractions of the control `t` it is over (or of the whole simulator), so it lands right at any window size. `d`: button down. */
 export interface Cursor { x: number; y: number; t?: string; d?: boolean }
 export interface Live { from: string; lesson: string | null; step: number; state: DawState; cursor: Cursor | null }
@@ -153,7 +153,7 @@ addEventListener('hashchange', () => { if (CONFIGURED && wanted()) start().catch
 
 // ---- actions where a person waits for the answer: they reject with a ClassError ----
 export const createClass = async (name: string, teacher: string) => (await start()).createClass(name, teacher)
-export const joinClass = async (code: string, name: string) => (await start()).joinClass(code, name)
+export const joinClass = async (code: string, name: string, avatar: string) => (await start()).joinClass(code, name, avatar)
 /** Student: leave the class. Teacher: delete the class and every student's data in it. */
 export const leaveClass = async () => (await start()).leaveClass()
 export const lockClass = async (on: boolean) => (await start()).lockClass(on)

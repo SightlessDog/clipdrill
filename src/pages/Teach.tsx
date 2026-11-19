@@ -7,6 +7,7 @@ import {
 import { LESSONS, lessonById } from '../lessons.ts'
 import { useProgress } from '../progress.ts'
 import { fill } from '../i18n/index.ts'
+import { Crew } from '../crew.tsx'
 import { useT } from '../i18n/useT.ts'
 import { ask } from '../ui.tsx'
 
@@ -321,7 +322,29 @@ export function LeaveButton({ session }: { session: Session }) {
 
 // ---- teacher dashboard ----
 
-interface Row { id: string; name: string; online: boolean; done: number; xp: number; lesson?: ReturnType<typeof lessonById>; /** Works in the Studio, the free simulator. */ studio: boolean; step: number; since: number; lastSeen: number; help: boolean }
+/** The class by XP, for a teacher to show on the projector. Only the teacher sees it: students never read each other's data. */
+function Leaderboard({ rows }: { rows: Row[] }) {
+  const t = useT()
+  const top = [...rows].filter(r => r.xp > 0).sort((a, b) => b.xp - a.xp || b.done - a.done || a.name.localeCompare(b.name)).slice(0, 10)
+  return (
+    <section className="cls-card cls-board" aria-labelledby="board-h">
+      <header><h2 id="board-h">{t('Leaderboard')}</h2><p className="cls-small">{t('The ten students with the most XP. Only you see this list. Show it on the projector at the end of a lesson.')}</p></header>
+      <ol>
+        {top.map((r, i) => (
+          <li key={r.id} className={i < 3 ? `podium p${i + 1}` : ''}>
+            <span className="board-rank">{i + 1}</span>
+            <Crew id={r.avatar} mood={i === 0 ? 'happy' : 'idle'} size={i < 3 ? 44 : 32} />
+            <span className="board-name">{r.name || '?'}</span>
+            <span className="board-xp">{r.xp} XP</span>
+            <span className="board-done">{fill(t('{n} lessons'), { n: r.done })}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+interface Row { id: string; name: string; avatar: string; online: boolean; done: number; xp: number; lesson?: ReturnType<typeof lessonById>; /** Works in the Studio, the free simulator. */ studio: boolean; step: number; since: number; lastSeen: number; help: boolean }
 
 /** A roster entry (already checked in src/firebase.ts), with what the dashboard shows. */
 function toRow(s: Student, now: number): Row {
@@ -444,6 +467,7 @@ function Dashboard({ session }: { session: Session }) {
                     <td>
                       <div className="cls-who">
                         <span className={`cls-led ${r.online ? 'on' : ''}`} title={t(r.online ? 'Online' : 'Offline')} />
+                        <Crew id={r.avatar} size={28} />
                         <span className="cls-name">{r.name || '?'}</span>
                         {r.help && <span className="cls-flag">{t('NEEDS HELP')}</span>}
                       </div>
@@ -470,6 +494,8 @@ function Dashboard({ session }: { session: Session }) {
           </table>
         </div>
       )}
+
+      {rows.some(r => r.xp > 0) && <Leaderboard rows={rows} />}
 
       <Privacy />
 

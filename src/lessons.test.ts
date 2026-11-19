@@ -7,6 +7,8 @@ import { COACH_STRINGS, review } from './coach.ts'
 import { fromAccount, merge, toAccount } from './account-progress.ts'
 import { UI_STRINGS, isCovered, translate, type Lang } from './i18n/index.ts'
 import { SOLUTIONS as ALL } from './lessons/solutions.ts'
+import { CREW_IDS, CREW_TRAITS, MAX_LINK, NO_STREAK, atRisk, bump, dailyNumber, decodeBeat, encodeBeat, grade, puzzle, puzzleCells, shareText, solved, streakNow, type Cells } from './game.ts'
+import { rig, BEAT, BASS, KEYS } from './lessons/kit.ts'
 
 // Generated lines (progress feedback, guide labels) seen while replaying; they need translations too.
 const dynamic = new Set<string>()
@@ -181,7 +183,7 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
     }
     return out
   }
-  const files = ['pages/Account.tsx', 'pages/Studio.tsx', 'pages/Teach.tsx', 'pages/Join.tsx', 'pages/Live.tsx', 'pages/LessonPage.tsx', 'pages/Landing.tsx', 'pages/Pricing.tsx', 'pages/Legal.tsx', 'main.tsx', 'ui.tsx']
+  const files = ['pages/Account.tsx', 'pages/Studio.tsx', 'pages/Teach.tsx', 'pages/Join.tsx', 'pages/Live.tsx', 'pages/LessonPage.tsx', 'pages/Landing.tsx', 'pages/Pricing.tsx', 'pages/Legal.tsx', 'main.tsx', 'ui.tsx', 'pages/Daily.tsx', 'pages/Beat.tsx', 'pages/Learn.tsx', 'crew.tsx']
   const strings = new Set(files.flatMap(f => [...literalsInT(readFileSync(new URL(f, import.meta.url), 'utf8'))]))
   assert.ok(strings.has('Your teacher is watching this simulator') && strings.has('Take control'), 'page string scan finds nothing')
   for (const lang of ['es', 'de'] as const) {
@@ -354,6 +356,59 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
   assert.deepEqual(fromAccount({ done: 'views,<script>,views', xp: 'NaN', best: '{"views":-1,"x y":3,"ok":2,"__proto__":1}', name: 7, plan: 'lifetime' }), { done: ['views'], xp: 0, best: { ok: 2 }, name: '' })
   assert.deepEqual(fromAccount(null), { done: [], xp: 0, best: {}, name: '' })
   assert.deepEqual(fromAccount({ best: 'not json', xp: 1e9 }), { done: [], xp: 100000, best: {}, name: '' })
+}
+
+
+// ---- game: streak, daily beat, shared beat link ----
+{
+  let s = bump(NO_STREAK, '2026-11-19')
+  assert.deepEqual(s, { day: '2026-11-19', n: 1, best: 1 })
+  assert.equal(bump(s, '2026-11-19'), s, 'a second activity on one day counts twice')
+  s = bump(bump(s, '2026-11-20'), '2026-11-21')
+  assert.equal(s.n, 3, 'three days in a row')
+  assert.ok(atRisk(s, '2026-11-22') && streakNow(s, '2026-11-22') === 3, 'the day after: the streak holds and is at risk')
+  assert.equal(streakNow(s, '2026-11-23'), 0, 'a missed day shows 0')
+  assert.deepEqual(bump(s, '2026-11-24'), { day: '2026-11-24', n: 1, best: 3 }, 'a missed day starts again, best stays')
+  assert.equal(bump(s, '2026-11-01'), s, 'a clock set back changes the streak')
+  assert.equal(bump({ day: '2026-12-31', n: 4, best: 4 }, '2027-01-01').n, 5, 'the streak breaks at the new year')
+
+  assert.equal(dailyNumber('2026-11-19'), 1)
+  assert.deepEqual(puzzle('2027-03-05'), puzzle('2027-03-05'), 'the same day gives another beat')
+  const days = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 10, 19 + i)).toISOString().slice(0, 10))
+  const beats = new Set(days.map(d => JSON.stringify(puzzleCells(puzzle(d)))))
+  assert.ok(beats.size >= 50, `60 days give only ${beats.size} different beats`)
+  for (const d of days) {
+    const p = puzzle(d), cells = puzzleCells(p)
+    assert.ok(p.kick.includes(0) && p.back.length && p.hat.length, `${d}: a beat with no kick on 1, no backbeat or no hats`)
+    assert.ok(!p.hat.some(st => p.open.includes(st)), `${d}: open and closed hat on one step`)
+    assert.ok(solved(grade(cells, p).map(r => r.mark).join('')), `${d}: the answer does not solve the beat`)
+    assert.equal(grade([], p).map(r => r.mark).join(''), p.open.length ? 'xxxx' : 'xxxg', `${d}: empty pads`)
+  }
+  const p = { n: 1, tempo: 120, kick: [0, 4, 8, 12], back: [4, 12], backPitch: SNARE, hat: [2, 6, 10, 14], open: [] }
+  const right = puzzleCells(p)
+  const swapped: Cells = right.map(([pitch, st]) => [pitch === SNARE ? CLAP : pitch, st])
+  const g = grade(swapped, p)
+  assert.equal(g[1].mark, 'y', 'a clap on the snare steps is half right'); assert.ok(g[1].sound)
+  assert.deepEqual(grade([...right, [OPEN_HAT, 14], [KICK, 3]], p).map(r => r.mark).join(''), 'ygg' + 'x', 'extra kick or an open hat that the beat has not')
+  assert.deepEqual(grade([[KICK, 0], [KICK, 4]], p)[0], { mark: 'y', right: 2, total: 4, extra: 0, sound: false })
+  const text = shareText({ title: 'Clipdrill daily beat', n: 7, rows: ['xyyg', 'gggg'], won: true, streak: '3-day streak', url: 'https://clipdrill.app/#/daily' })
+  assert.equal(text, 'Clipdrill daily beat #7 · 2/6\n⬛🟨🟨🟩\n🟩🟩🟩🟩\n3-day streak\nhttps://clipdrill.app/#/daily')
+  assert.ok(!/\b(36|38|39|42|46)\b/.test(text.split('\n').slice(1, 3).join()), 'the share text gives notes away')
+
+  // A shared beat: what goes into the link comes back, and a bad link gives nothing.
+  const set = rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]])()
+  const code = await encodeBeat(reduce(set, { type: 'addDevice', t: 2, device: 'Reverb' }), 'metro')
+  assert.ok(code && code.length < 4000, `a three-track set makes a link of ${code?.length} characters`)
+  const back = await decodeBeat(code!)
+  assert.equal(back?.crew, 'metro')
+  assert.deepEqual(back?.state.tracks.map(tr => tr.clips[0]?.notes.length), set.tracks.map(tr => tr.clips[0]?.notes.length))
+  assert.equal(back?.state.tracks[2].devices[0].type, 'Reverb'); assert.equal(back?.state.tempo, set.tempo); assert.equal(back?.state.playing, false)
+  for (const bad of ['', 'not base64!', 'AAAA', code!.slice(0, 40), 'A'.repeat(MAX_LINK + 1)]) assert.equal(await decodeBeat(bad), null, `bad link "${bad.slice(0, 20)}" opens`)
+  // A link that inflates to a huge text (a zip bomb) is refused before it is parsed.
+  const bomb = new Uint8Array(await new Response(new Blob(['{"v":1,"s":"' + 'a'.repeat(3_000_000) + '"}']).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer())
+  assert.equal(await decodeBeat(btoa(String.fromCharCode(...bomb)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')), null, 'a zip bomb opens')
+
+  for (const lang of ['es', 'de'] as const) assert.deepEqual(CREW_IDS.map(id => CREW_TRAITS[id]).filter(x => !isCovered(lang, x)), [], `${lang}: crew traits without a translation`)
 }
 
 console.log(`ok: ${LESSONS.length} lessons, ${LESSONS.reduce((n, l) => n + l.steps.length, 0)} steps`)

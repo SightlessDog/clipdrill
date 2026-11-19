@@ -935,3 +935,124 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .paid-note { padding: 12px clamp(16px, 4vw, 56px); background: var(--led); color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--ink); }
 .paid-note .link-btn { color: var(--ink); margin-left: 12px; }
 a.pro-badge { text-decoration: none; }
+
+/* ---------- Studio crew (src/crew.tsx) ---------- */
+.crew { display: block; flex: none; overflow: visible; }
+.crew-eyes { transform-box: fill-box; transform-origin: center; animation: crew-blink 4.5s infinite; }
+@keyframes crew-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+.crew-happy { animation: crew-bob .45s ease-in-out 3; }
+@keyframes crew-bob { 50% { transform: translateY(-8%) rotate(-3deg); } }
+.crew-swing { transform-origin: 60px 96px; animation: crew-swing 1s ease-in-out infinite alternate; }
+@keyframes crew-swing { from { transform: rotate(-14deg); } to { transform: rotate(10deg); } }
+.crew-sleep .crew-swing { animation: none; }
+.crew-happy .crew-cone { transform-box: fill-box; transform-origin: center; animation: crew-cone .25s ease-in-out infinite alternate; }
+@keyframes crew-cone { to { transform: scale(1.5); } }
+.crew-happy .crew-cymbal { transform-box: fill-box; transform-origin: center; animation: crew-chick .2s ease-in-out infinite alternate; }
+@keyframes crew-chick { to { transform: translateY(5px) rotate(-9deg); } }
+.crew-z { animation: crew-z 2s ease-in-out infinite; }
+@keyframes crew-z { 50% { transform: translate(3px, -4px); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .crew, .crew * { animation: none !important; } }
+
+.crew-picker { display: grid; gap: 10px; }
+.crew-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.crew-pick { display: grid; justify-items: center; gap: 4px; padding: 8px 4px 6px; border: 2px solid var(--line); border-radius: 12px; background: #fffdf8; font: 600 12px/1.1 var(--body); color: var(--ink-2); cursor: pointer; min-height: 44px; }
+.crew-pick:hover { border-color: var(--ink); }
+.crew-pick[aria-pressed='true'] { border-color: var(--ink); background: var(--paper-2); color: var(--ink); box-shadow: 3px 3px 0 var(--signal); }
+.crew-trait { margin: 0; font-size: 14px; color: var(--ink-2); min-height: 1.4em; }
+@media (max-width: 640px) { .crew-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.task-crew { position: absolute; pointer-events: none; }
+.task .task-crew { bottom: 12px; right: 12px; }
+.complete .task-crew { top: -24px; right: 14px; }
+.task { padding-right: 66px; }
+.complete { position: relative; }
+
+/* Streak in the nav: the crew member and the days, an LCD digit. */
+.streak-chip { display: flex; align-items: center; gap: 4px; text-decoration: none; font: 700 13px/1 var(--mono); background: #0f1a12; color: var(--led); padding: 3px 9px 3px 4px; border-radius: 6px; box-shadow: inset 0 2px 5px #000a; }
+.streak-chip .crew { background: var(--paper); border-radius: 4px; padding: 1px; }
+.streak-chip.risk { color: var(--amber); }
+
+/* Course page: buddy picker and the daily card. */
+.learn-extras { display: grid; grid-template-columns: 1fr 300px; gap: 16px; margin: 0 0 28px; }
+.crew-panel { border: 2px solid var(--ink); border-radius: var(--r); padding: 18px; background: #fffdf8; }
+.crew-panel h2 { margin: 0 0 4px; font: 800 22px/1.1 var(--display); }
+.crew-panel > p { margin: 0 0 12px; color: var(--ink-2); }
+.daily-card { display: grid; align-content: start; gap: 10px; text-decoration: none; color: var(--paper); background: var(--ink); border-radius: var(--r); padding: 18px; box-shadow: 5px 5px 0 var(--amber); }
+.daily-card .tag { color: var(--amber); }
+.daily-card b { font: 800 22px/1.15 var(--display); }
+.daily-card span:last-child { color: var(--led); font: 600 13px/1.3 var(--mono); }
+.daily-card:hover { transform: translateY(2px); box-shadow: 3px 3px 0 var(--amber); }
+@media (max-width: 900px) { .learn-extras { grid-template-columns: 1fr; } }
+
+.hero-daily { flex-basis: 100%; font-weight: 600; color: var(--ink-2); text-underline-offset: 4px; }
+
+/* ---------- Daily beat (src/pages/Daily.tsx) ---------- */
+.daily { max-width: 860px; margin: 0 auto; display: grid; gap: 22px; }
+.daily-head h1 { margin: 8px 0; font: 800 clamp(30px, 5vw, 48px)/1.02 var(--display); letter-spacing: -.03em; }
+.daily-head p { margin: 0; color: var(--ink-2); max-width: 600px; }
+.daily-host { display: flex; align-items: center; gap: 14px; }
+.daily-say { margin: 0; flex: 1; background: #fffdf8; border: 2px solid var(--ink); border-radius: 14px; padding: 12px 16px; font-weight: 600; position: relative; }
+.daily-say::before { content: ''; position: absolute; left: -9px; top: 50%; width: 14px; height: 14px; background: #fffdf8; border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: translateY(-50%) rotate(45deg); }
+.daily-machine { transform: none; }
+.daily-row { grid-template-columns: 84px repeat(16, minmax(0, 1fr)); }
+.daily-row .machine-name { font-size: 11px; color: var(--ink-2); }
+.daily-machine .mpad:disabled { cursor: default; }
+.daily-machine .mpad:disabled:hover { background: #fffdf8; }
+.daily-machine .mpad.on:disabled { background: var(--signal); }
+.daily-actions { flex-wrap: wrap; gap: 10px; }
+.machine-play.ghost { background: transparent; color: var(--ink); border: 2px solid var(--ink); }
+.machine-play.ghost.on { background: var(--signal); }
+.daily-check { margin-left: auto; min-width: 120px; }
+.daily-result { display: grid; gap: 14px; }
+.daily-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.daily-grid li { display: flex; gap: 6px; }
+.sq { display: inline-block; width: 30px; height: 30px; border: 2px solid var(--ink); border-radius: 6px; background: var(--paper-3); vertical-align: middle; }
+.sq.g { background: var(--led); }
+.sq.y { background: var(--amber); }
+.daily-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }
+.daily-parts .sq { width: 16px; height: 16px; border-radius: 4px; }
+.daily-done { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.daily-streak { font: 700 14px/1 var(--mono); background: #0f1a12; color: var(--led); padding: 8px 10px; border-radius: 6px; }
+.daily-next { font: 600 13px/1 var(--mono); color: var(--ink-2); }
+.daily-learn { border-top: 2px dashed var(--line); padding-top: 18px; display: grid; gap: 8px; justify-items: start; }
+.daily-learn p { margin: 0; color: var(--ink-2); }
+/* On a phone, each drum row wraps to two lines of eight steps: pads stay big enough to tap. */
+@media (max-width: 600px) {
+  .daily-row { grid-template-columns: repeat(8, minmax(0, 1fr)); row-gap: 5px; }
+  .daily-row .machine-name { grid-column: 1 / -1; margin-top: 6px; }
+  .daily-machine { padding: 14px; box-shadow: 6px 6px 0 var(--ink); }
+  .daily-check { margin-left: 0; flex: 1 0 100%; }
+  .daily-actions .machine-play { flex: 1; }
+}
+
+/* ---------- A shared beat (src/pages/Beat.tsx) ---------- */
+.beat-page { max-width: 720px; margin: 0 auto; display: grid; gap: 28px; }
+.beat-card { display: grid; justify-items: center; text-align: center; gap: 12px; background: #fffdf8; border: 2px solid var(--ink); border-radius: 18px; padding: 28px 20px; box-shadow: 8px 8px 0 var(--ink); }
+.beat-card h1 { margin: 0; font: 800 clamp(26px, 5vw, 40px)/1.05 var(--display); letter-spacing: -.03em; }
+.beat-meta { margin: 0; font: 600 13px/1 var(--mono); color: var(--ink-2); }
+.beat-play { font: 800 20px/1 var(--display); background: var(--ink); color: var(--paper); border: 0; border-radius: 999px; padding: 18px 34px; min-width: 220px; cursor: pointer; }
+.beat-play.on { background: var(--signal); color: var(--on-signal); }
+.beat-tracks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.beat-tracks span { font: 700 11px/1 var(--mono); color: var(--ink); padding: 6px 9px; border-radius: 999px; border: 1.5px solid var(--ink); opacity: .55; }
+.beat-tracks span.on { opacity: 1; }
+.beat-bar { display: flex; gap: 4px; }
+.beat-bar i { width: 14px; height: 6px; border-radius: 3px; background: var(--paper-3); }
+.beat-bar i.on { background: var(--led); box-shadow: 0 0 8px var(--led); }
+.beat-cta h2 { margin: 0 0 8px; font: 800 28px/1.1 var(--display); }
+.beat-cta p { margin: 0 0 14px; color: var(--ink-2); }
+.beat-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.beat-cta .beat-actions { justify-content: flex-start; }
+.beat-note { font-size: 13px; }
+@media (max-width: 900px) { .beat-remix { display: none; } }
+
+/* ---------- Class leaderboard (src/pages/Teach.tsx) ---------- */
+.cls-board { margin: 24px 0; }
+.cls-board h2 { margin: 0; }
+.cls-board ol { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; }
+.cls-board li { display: grid; grid-template-columns: 34px auto 1fr auto auto; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 10px; }
+.cls-board li.podium { background: var(--paper-2); }
+.cls-board li.p1 { background: var(--amber); }
+.board-rank { font: 800 22px/1 var(--display); text-align: center; }
+.board-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-xp { font: 700 14px/1 var(--mono); }
+.board-done { font: 600 12px/1 var(--mono); color: var(--ink-2); }

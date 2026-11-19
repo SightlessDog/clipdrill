@@ -1,6 +1,6 @@
 # Clipdrill: product identity
 
-Status: 2026-11-18. Owner: Elyess Eleuch.
+Status: 2026-11-19. Owner: Elyess Eleuch.
 
 This document says what Clipdrill is, who it is for and which decisions bind future work. Read it before you add a
 feature, a page, a price or a line of marketing copy.
@@ -31,6 +31,8 @@ The promise on the site: "Tutorials make you watch. Clipdrill makes you do."
 | Studio | The simulator with no lesson around it. One set is saved in the browser |
 | Set check | Reads a set made in Clipdrill, names the next fix and links the lesson that teaches it |
 | Speed run | Repeat a finished lesson from memory against the clock |
+| Daily beat | One drum beat a day to rebuild by ear on pads, six checks, a result grid to share. Free, no account, works on a phone. Clipdrill's own game, not a move of Live |
+| Sharing and streak | "Share your beat" puts a set into a link that plays on any screen (no server keeps it). A streak counts days with a finished step or a daily beat. The studio crew guides the lessons, and the teacher sees a class leaderboard |
 | Classroom mode | A teacher creates a class with a code. Students join without an account. The teacher sees progress live, watches a student's simulator, takes control or presents |
 | Certificate | "Clipdrill Music Production Fundamentals", a printable page |
 | Languages | English, Spanish, German, each complete |
@@ -127,6 +129,7 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-18 | Avatars are the studio crew: 2D, "cute and funny", animated. Eight pieces of studio gear with a face and one trait each |
 | 2026-11-18 | More game feel: animations when XP is collected, with sparkles and sound (built the same day) |
 | 2026-11-18 | The synth's sound is editable "like a normal synth": a synth panel on the Bass track and a Synth instrument |
+| 2026-11-19 | "Build the game mechanics" and put the avatars in: daily beat, share card and beat link, streak, class leaderboard, studio crew in the lessons (built the same day). The leaderboard is for the teacher only; students never see each other's data |
 
 ## 7. Where the owner wants to go
 
@@ -147,7 +150,6 @@ The owner has seen these and has not said yes. They are here so nobody takes the
 | Growth through one search page per skill with the drill embedded; this needs real URLs and server-rendered pages | `docs/business-plan.md`, section 8.1 |
 | Cookieless analytics and error reporting; the privacy policy says "no analytics" today, so this needs the owner's choice | `docs/business-plan.md`, section 7 |
 | A flat teacher plan, €129 per year, up to 60 students; 20 pilot teachers first | `docs/business-plan.md`, section 5 |
-| Game mechanics that also bring reach: a daily challenge, a share card, a streak, a class leaderboard. Avatars small and 2D, first in classroom mode. No 3D for now | conversation of 2026-11-18 |
 | No piano course; a "keys for producers" module inside the course | conversation of 2026-11-18 |
 | A synth device inside the current course before a whole synth course | `docs/instruments-spec.md` (branch `spike/tone`) |
 | Lead the pricing page with Lifetime | conversation of 2026-11-18 |

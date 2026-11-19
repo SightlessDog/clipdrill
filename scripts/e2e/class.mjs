@@ -509,7 +509,7 @@ async function run() {
   // What the ban guarantees: this browser, while it keeps its identifier, cannot join again (rules refuse the uid).
   ok('removed: the same browser identity cannot join again', await S.evaluate(async c => {
     const m = await import('/src/classroom.ts')
-    try { await m.joinClass(c, 'Sam again'); return 'joined' } catch (e) { return e.message }
+    try { await m.joinClass(c, 'Sam again', 'kick'); return 'joined' } catch (e) { return e.message }
   }, code) === 'closed')
   await S.click('.cls-actions .btn')
   ok('removed student can drop the class from the browser', await until(S, () => !localStorage.getItem('clipdrill:class:v2')))

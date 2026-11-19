@@ -5,7 +5,9 @@ import { initialState, reduce, reduceRemote, type Action, type DawState, type Di
 import { fill } from '../i18n/index.ts'
 import { LESSONS, XP_PER_LESSON, XP_PER_STEP, lessonById, outroFor } from '../lessons.ts'
 import { SOLUTIONS } from '../lessons/solutions.ts'
-import { getProgress, level, update, useProgress } from '../progress.ts'
+import { getProgress, level, markActive, update, useProgress } from '../progress.ts'
+import { Crew } from '../crew.tsx'
+import { shareBeat } from './Beat.tsx'
 import { rewardSound } from '../sfx.ts'
 import { XpBurst } from './XpBurst.tsx'
 import { PricingCards } from './Pricing.tsx'
@@ -134,6 +136,7 @@ function Player({ id }: { id: string }) {
     const step = lesson.steps[stepIdx]
     if (!step.check(state, state.log.slice(logStart.current))) return
     logStart.current = state.log.length
+    markActive()
     const fresh = !alreadyDone && stepIdx > paid.current
     paid.current = Math.max(paid.current, stepIdx)
     const xp = fresh && !shown.current ? (hint ? XP_PER_STEP / 2 : XP_PER_STEP) : 0
@@ -252,6 +255,7 @@ function Player({ id }: { id: string }) {
 
         {!finished && (
           <div className="task">
+            <span className="task-crew"><Crew id={progress.avatar || 'kick'} mood={flash !== null ? 'happy' : wrong || hint ? 'puzzled' : 'idle'} size={46} /></span>
             <span className="task-label">{run ? <>{t('Speed run')} · <Clock from={run.from} /></> : t('Now')}</span>
             {flash !== null && <div className="flash" key={stepIdx}>✓ {t('Correct')}{flash > 0 && <> · <span className="flash-xp">+{flash} XP<XpBurst /></span></>}</div>}
             <p className="task-text"><Instr text={t(step.text)} /></p>
@@ -292,6 +296,7 @@ function Player({ id }: { id: string }) {
 
         {finished && (
           <div className="complete">
+            <span className="task-crew"><Crew id={progress.avatar || 'kick'} mood="happy" size={56} /></span>
             {/* The spoken sign-off is the caption: its first sentence is the heading, so the card never says it twice. */}
             <div className="complete-big">{outroHead}</div>
             {outroRest && <p className="complete-outro">{outroRest}</p>}
@@ -307,6 +312,7 @@ function Player({ id }: { id: string }) {
             <div className="complete-actions">
               {next ? <a className="btn btn-signal" href={`#/lesson/${next.id}`}>{t('Next')}: {t(next.title)} →</a>
                 : <a className="btn btn-signal" href="#/certificate">{t('Get your certificate')} →</a>}
+              <button className="btn btn-ghost" onClick={() => shareBeat(state, t)} title={t('Send what you made as a link. It plays on any screen.')}>{t('Share your beat')}</button>
               <button className="btn btn-ghost" onClick={restart}>{t('Replay')}</button>
               <button className="btn btn-ghost" onClick={speedRun} title={t('Do the lesson again from memory: no hints, no rings, against the clock.')}>⏱ {t('Speed run')}{progress.best[id] !== undefined && ` · ${clock(progress.best[id])}`}</button>
             </div>

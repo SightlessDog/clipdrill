@@ -17,6 +17,10 @@ import { Teach } from './pages/Teach.tsx'
 import { Join } from './pages/Join.tsx'
 import { Demo } from './pages/Demo.tsx'
 import { Studio } from './pages/Studio.tsx'
+import { Daily } from './pages/Daily.tsx'
+import { Beat } from './pages/Beat.tsx'
+import { Crew } from './crew.tsx'
+import { atRisk, dayKey, streakNow } from './game.ts'
 import { AFTER_SIGN_IN, Account } from './pages/Account.tsx'
 import { CancelPage, LegalPage } from './pages/Legal.tsx'
 import { isDocId } from './legal.ts'
@@ -79,6 +83,7 @@ function Nav({ path }: { path: string }) {
   const cls = useClass()
   const teaching = session?.role === 'teacher'
   const plan = usePlan()
+  const today = dayKey(), streak = streakNow(p.streak, today), risk = atRisk(p.streak, today)
   const followCta = session?.role === 'student' && cls.presenting && path !== '/class/live'
   return (
     <nav className="nav">
@@ -86,6 +91,7 @@ function Nav({ path }: { path: string }) {
       <div className="nav-links">
         <a href="#/learn" aria-current={path === '/learn'}>{t('Course')}</a>
         <a href="#/studio" aria-current={path === '/studio'}>{t('Studio')}</a>
+        <a href="#/daily" aria-current={path === '/daily'}>{t('Daily beat')}</a>
         <a href="#/pricing" aria-current={path === '/pricing'}>{t('Pricing')}</a>
         <a href="#/teach" aria-current={path === '/teach'}>{t('Teach')}</a>
         {p.done.length === LESSONS.length && <a href="#/certificate">{t('Certificate')}</a>}
@@ -94,6 +100,12 @@ function Nav({ path }: { path: string }) {
         <div className="lang" role="group" aria-label={t('Course language')} title={t('Course language')}>
           {LANGS.map(l => <button key={l.id} aria-pressed={p.lang === l.id} aria-label={l.label} title={l.label} onClick={() => update(x => ({ ...x, lang: l.id }))}>{FLAG[l.id]}</button>)}
         </div>
+        {streak > 0 && (
+          <a href="#/daily" className={`streak-chip ${risk ? 'risk' : ''}`} title={t(risk ? 'Your streak ends at midnight. One check keeps it.' : 'Days in a row with a finished step or a daily beat')}>
+            <Crew id={p.avatar || 'metro'} mood={risk ? 'sleep' : 'idle'} size={22} />
+            <span>{streak}</span>
+          </a>
+        )}
         {p.xp > 0 && (
           <a href="#/learn" className="xp-chip" title={`${lv.title}: ${lv.into}/${lv.span} XP to next level`}>
             <span className="xp-lv">LV{lv.n}</span>
@@ -165,6 +177,8 @@ function App() {
     route === 'join' ? <Join code={arg ?? ''} /> :
     route === 'lesson' ? <LessonPage key={arg} id={arg} /> :
     route === 'pricing' ? <PricingPage /> :
+    route === 'daily' ? <Daily /> :
+    route === 'beat' ? <Beat key={arg} code={arg ?? ''} /> :
     route === 'account' ? <Account /> :
     route === 'certificate' ? <Certificate /> :
     isDocId(route) ? <LegalPage key={route} id={route} /> :

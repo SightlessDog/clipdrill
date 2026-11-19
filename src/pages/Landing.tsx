@@ -109,6 +109,7 @@ export function Landing() {
           <div className="hero-ctas">
             <a className="btn btn-signal btn-lg" href={`#/lesson/${LESSONS[0].id}`}>{t('Start the first lesson')} →</a>
             <a className="btn btn-ghost btn-lg" href="#/learn">{t("See the course")}</a>
+            <a className="hero-daily" href="#/daily">{t('Or play today’s daily beat: rebuild a beat by ear, on any screen')} →</a>
           </div>
           <dl className="spec">
             <div><dt>{t('Lessons')}</dt><dd>{LESSONS.length}</dd></div>

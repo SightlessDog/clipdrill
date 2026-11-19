@@ -270,8 +270,10 @@ await test('a signed-in user joins once, as itself, with a valid name', async ()
   await no(join(s3, 's3', { name: 7 }))
   await no(join(s3, 's3', { joined: now() - 5000 }))
   await no(join(s3, 's3', { extra: true }))
+  await no(join(s3, 's3', { avatar: 'dragon' })) // not a crew member
+  await no(join(s3, 's3', { avatar: 3 }))
   await no(set(s3, C('members/s3'), { name: 'No time' }))
-  await ok(join(s3, 's3', { name: 'x'.repeat(40) }))
+  await ok(join(s3, 's3', { name: 'x'.repeat(40), avatar: 'metro' }))
   await ok(get(s3, C('members/s3')))
   await no(join(s3, 's3')) // twice
   await no(set(s3, C('members/s3/name'), 'Renamed')) // no updates

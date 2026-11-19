@@ -1,6 +1,9 @@
 import { LESSONS, MODULES } from '../lessons.ts'
-import { level, useProgress } from '../progress.ts'
+import { level, update, useProgress } from '../progress.ts'
+import { CrewPicker } from '../crew.tsx'
+import { dailyNumber, dayKey, streakNow } from '../game.ts'
 import { useT } from '../i18n/useT.ts'
+import { fill } from '../i18n/index.ts'
 import { useClassPro, usePlan } from '../classroom.ts'
 
 export function CourseGrid({ compact = false }: { compact?: boolean }) {
@@ -44,6 +47,7 @@ export function Learn() {
   const totalSteps = LESSONS.reduce((n, l) => n + l.steps.length, 0)
   const doneSteps = LESSONS.filter(l => p.done.includes(l.id)).reduce((n, l) => n + l.steps.length, 0)
   const next = LESSONS.find(l => !p.done.includes(l.id))
+  const today = dayKey(), streak = streakNow(p.streak, today), dailyDone = p.daily.day === today && p.daily.over
   return (
     <div className="page-pad learn">
       <header className="learn-head">
@@ -62,6 +66,18 @@ export function Learn() {
           {next && <a className="btn btn-signal" href={`#/lesson/${next.id}`}>{t(p.done.length ? 'Continue' : 'Start')}: {t(next.title)} →</a>}
         </div>
       </header>
+      <div className="learn-extras">
+        <section className="crew-panel">
+          <h2>{t('Your studio buddy')}</h2>
+          <p>{t('It guides you through the lessons and cheers when a step is right.')}</p>
+          <CrewPicker value={p.avatar} onPick={id => update(x => ({ ...x, avatar: id }))} label={t('Your studio buddy')} />
+        </section>
+        <a className="daily-card" href="#/daily">
+          <span className="tag">{fill(t('DAILY BEAT #{n}'), { n: dailyNumber(today) })}</span>
+          <b>{t(dailyDone ? 'Done for today. Come back tomorrow.' : 'Rebuild today’s beat by ear.')}</b>
+          <span>{streak > 0 ? fill(t('{n}-day streak'), { n: streak }) : t('Start a streak: one beat a day.')}</span>
+        </a>
+      </div>
       <CourseGrid />
     </div>
   )
