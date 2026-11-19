@@ -167,7 +167,7 @@ export function Landing() {
         <table className="manual-table">
           <tbody>
             <tr><th>{t("Format")}</th><td>{t("Interactive drills in the browser. Real shortcuts, real sound.")}</td></tr>
-            <tr><th>{t("Pace")}</th><td>{t("Three to four drills per lesson. About five minutes each.")}</td></tr>
+            <tr><th>{t("Pace")}</th><td>{t("Three to six drills per lesson. About five minutes each.")}</td></tr>
             <tr><th>{t("Feedback")}</th><td>{t("Instant. Every step checks what you did, not what you watched. The set check reviews the songs you make yourself.")}</td></tr>
             <tr><th>{t("Ears")}</th><td>{t("Rebuild loops by ear, answer A/B listening questions, fix a bad mix.")}</td></tr>
             <tr><th>{t("Music")}</th><td>{t("Every step says why: scales, chords, groove, bass and kick.")}</td></tr>

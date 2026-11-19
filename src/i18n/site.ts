@@ -32,7 +32,7 @@ export const SITE: [en: string, es: string, de: string][] = [
   ["Format", "Formato", "Format"],
   ["Interactive drills in the browser. Real shortcuts, real sound.", "Ejercicios interactivos en el navegador. Atajos reales, sonido real.", "Interaktive Übungen im Browser. Echte Tastenkürzel, echter Sound."],
   ["Pace", "Ritmo", "Tempo"],
-  ["Three to four drills per lesson. About five minutes each.", "Tres o cuatro ejercicios por lección. Unos cinco minutos cada una.", "Drei bis vier Übungen pro Lektion. Jeweils etwa fünf Minuten."],
+  ["Three to six drills per lesson. About five minutes each.", "De tres a seis ejercicios por lección. Unos cinco minutos cada una.", "Drei bis sechs Übungen pro Lektion. Jeweils etwa fünf Minuten."],
   ["Feedback", "Corrección", "Feedback"],
   ["Instant. Every step checks what you did, not what you watched. The set check reviews the songs you make yourself.", "Inmediata. Cada paso comprueba lo que has hecho, no lo que has visto. La revisión del set analiza las canciones que haces tú.", "Sofort. Jeder Schritt prüft, was du getan hast, nicht was du gesehen hast. Der Set-Check prüft die Songs, die du selbst machst."],
   ["Ears", "Oído", "Gehör"],

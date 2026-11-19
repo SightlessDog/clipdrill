@@ -23,7 +23,7 @@ The risk that can end the business is Ableton's own free interactive lessons (se
 
 **What exists today (version 0.4.0, domain clipdrill.app):**
 
-- 39 lessons with 144 checked drills in 9 modules: first sounds, clips, beats, bass and harmony, music basics, mixing, effects, arrangement, capstone. Six lessons (modules 01 and 02) are free with no sign-up.
+- 41 lessons with 162 checked drills in 9 modules: first sounds, clips, beats, bass and harmony, music basics, mixing, effects, arrangement, capstone. Six lessons (modules 01 and 02) are free with no sign-up.
 - The simulator covers Session View, MIDI editing, mixer, five audio effects, sidechain, Arrangement View, automation, up to 8 tracks and export to WAV.
 - The Studio: the simulator as a free tool with no lesson around it.
 - The set check: it reads a set made in the Clipdrill simulator (arrangement, notes, devices, faders), names the next fix and links the lesson. It has 11 fixed rules. **It does not read Live projects and it does not listen to audio.** Free users see the first finding, Pro users see all.
@@ -45,7 +45,7 @@ The risk that can end the business is Ableton's own free interactive lessons (se
 | Music teachers (school, music school, private) | 25 students, one teacher, no view of who is stuck | Dashboard, watch, take control, no student accounts | Free beta today; teacher plan is a proposal |
 | German and Spanish speakers | Most material is English video | Full course in their language | Individual plan |
 
-**Positioning. Decision: one promise, for the beginner: "learn Live by doing".** The 39 lessons deliver that promise today. The set check and the finish-a-song capstone are the last part of the course: the learner uses what the drills taught on a song of their own. They are not a second product for producers who already know Live.
+**Positioning. Decision: one promise, for the beginner: "learn Live by doing".** The 41 lessons deliver that promise today. The set check and the finish-a-song capstone are the last part of the course: the learner uses what the drills taught on a song of their own. They are not a second product for producers who already know Live.
 
 Reason: a producer who is "stuck in the 8-bar loop" has a Live project. The set check cannot open it. A page that says "Clipdrill can see your project" makes that reader expect something the product does not do. Copy about the set check must say "your set in the Clipdrill Studio".
 
@@ -182,7 +182,7 @@ Break-even at that value: €2,000 of one-time costs ÷ €63 = 32 customers.
 
 ### 6.1 Price against content
 
-The landing page states the pace: three to four drills per lesson, about five minutes each lesson. 39 lessons × 5 minutes = 195 minutes. With repeats, hints and the capstone that is **about 3 to 4 hours of drills**. The number is not measured: no learner has been timed.
+The landing page states the pace: three to six drills per lesson, about five minutes each lesson. 41 lessons × 5 minutes = 205 minutes. With repeats, hints and the capstone that is **about 3 to 4 hours of drills**. The number is not measured: no learner has been timed.
 
 What follows:
 
@@ -240,7 +240,7 @@ The model product grew mainly on articles for single Excel functions, each endin
 
 - One page per task a beginner searches for: "how to duplicate a clip in Ableton Live", "Ableton piano roll shortcuts", "what is a backbeat", "sidechain compression explained".
 - Each page has a short answer, then **the matching drill embedded and playable without sign-up**. A video tutorial cannot do that.
-- 39 lessons with 144 drills give material for 80 or more pages. Write them in English first, then German and Spanish, where competition is thinner. **Assumption:** thinner competition in those languages is likely but not checked.
+- 41 lessons with 162 drills give material for 80 or more pages. Write them in English first, then German and Spanish, where competition is thinner. **Assumption:** thinner competition in those languages is likely but not checked.
 - **Technical need, still open:** the site uses hash routes, renders all text in the browser and has no sitemap (robots.txt and preview tags for shared links exist since 2026-11-17). Search pages need real URLs and server-rendered text. This is a build task before any content work.
 
 ### 8.2 Teachers: free year for a pilot and a link
@@ -281,7 +281,7 @@ The model product grew mainly on articles for single Excel functions, each endin
 |---|---|
 | Brand | Certificate renamed. Own look for the simulator. Footer disclaimer. Domain clipdrill.app |
 | Legal | Imprint, privacy policy, terms and withdrawal text, cancellation page, consent box at checkout: live, drafted without a lawyer |
-| Product | 39 lessons, Studio, set check, Arrangement, automation, sidechain, 8 tracks, export, speed run, classroom mode with saved sets |
+| Product | 41 lessons, Studio, set check, Arrangement, automation, sidechain, 8 tracks, export, speed run, classroom mode with saved sets |
 | Payments | Accounts for buyers, Stripe Checkout, webhook, server-side plan, customer portal: written and unit-tested against a sandbox. Not deployed, never run end to end |
 
 **Left, in order.** Nobody can buy today, so the first block is what stands between the product and the first sale.

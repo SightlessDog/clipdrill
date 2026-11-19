@@ -13,7 +13,7 @@ Clipdrill teaches Ableton Live through drills in a browser simulator. A learner 
 simulator with the real shortcuts, and the step turns green when the simulator state proves the task was done.
 
 - Site: https://clipdrill.app (Firebase project `clipdrill-e36a2`).
-- 39 lessons, 144 drills, 9 modules. Modules 01 and 02 (6 lessons) are free with no sign-up.
+- 41 lessons, 162 drills, 9 modules. Modules 01 and 02 (6 lessons) are free with no sign-up.
 - Languages: English, Spanish, German.
 - Three parts: the course, the Studio (the simulator as a free DAW, with a set check), and classroom mode for teachers.
 - Prices, VAT included: Monthly €19.99, Annual €59.99, Lifetime €129.
