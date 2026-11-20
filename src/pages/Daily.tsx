@@ -13,7 +13,7 @@ import { Crew, type Mood } from '../crew.tsx'
 import { rewardSound } from '../sfx.ts'
 import { fill } from '../i18n/index.ts'
 import { useT } from '../i18n/useT.ts'
-import { shareOrCopy, toast } from '../ui.tsx'
+import { ask, shareOrCopy, toast } from '../ui.tsx'
 
 /** XP for a solved daily beat, once a day. */
 export const DAILY_XP = 2 * XP_PER_STEP
@@ -83,6 +83,13 @@ export function Daily() {
     }
   }
 
+  // Stuck: end today's beat early. The pads then show the solution, as after six wrong checks.
+  const reveal = async () => {
+    if (mine.over || !(await ask(t('Show the solution? Today’s beat ends, and it gives no XP.'), t('Show it'), false))) return
+    endTarget()
+    save({ over: true })
+  }
+
   const streak = streakNow(p.streak, today)
   const share = () => shareOrCopy({
     text: shareText({ title: t('Clipdrill daily beat'), n: pz.n, rows: mine.rows, won, streak: streak > 1 ? fill(t('{n}-day streak'), { n: streak }) : '', url: `${location.origin}/#/daily` }),
@@ -147,6 +154,7 @@ export function Daily() {
               ))}
             </ul>
           )}
+          {!mine.over && <button className="daily-reveal" onClick={reveal}>{t('Stuck? Show the solution')}</button>}
           {mine.over && (
             <div className="daily-done">
               <button className="btn btn-signal" onClick={share}>{t('Share your result')}</button>

@@ -1031,6 +1031,8 @@ a.pro-badge { text-decoration: none; }
 .sq.y { background: var(--amber); }
 .daily-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }
 .daily-parts .sq { width: 16px; height: 16px; border-radius: 4px; }
+.daily-reveal { justify-self: start; background: none; border: 0; padding: 4px 0; font: 600 14px/1.2 var(--body); color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.daily-reveal:hover { color: var(--ink); }
 .daily-done { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .daily-streak { font: 700 14px/1 var(--mono); background: #0f1a12; color: var(--led); padding: 8px 10px; border-radius: 6px; }
 .daily-next { font: 600 13px/1 var(--mono); color: var(--ink-2); }

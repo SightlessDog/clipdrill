@@ -91,6 +91,26 @@ const pad = (p, pitch, step) => p.click(`button[aria-label="${ROW[pitch]} step $
   ok((await p.textContent('.beat-card h1')).includes('broken'), 'beat page: a broken link says so')
   await p.context().close()
 
+  // Stuck: one check, then "Show the solution" ends the day and the pads show the beat.
+  {
+    const s = await page()
+    await s.goto(BASE + '#/daily')
+    const { cells } = await today(s)
+    ok(await s.locator('.daily-reveal').count() === 0, 'reveal: hidden before the first check')
+    await pad(s, 39, 15)
+    await s.click('.daily-check')
+    const xp0 = await s.evaluate(() => JSON.parse(localStorage.getItem('clipdrill:v1')).xp)
+    await s.click('.daily-reveal')
+    await s.click('[data-t="ask-yes"]')
+    await s.waitForSelector('.daily-done')
+    const on = await s.$$eval('.daily-machine .mpad.on', b => b.length)
+    ok(on === cells.length, `reveal: the pads show the solution (${on} of ${cells.length})`)
+    ok(await s.evaluate(() => JSON.parse(localStorage.getItem('clipdrill:v1')).xp) === xp0, 'reveal: no XP')
+    ok(await s.locator('.daily-check').count() === 0, 'reveal: no more checks today')
+    await shot(s, 'game-daily-reveal')
+    await s.context().close()
+  }
+
   // ---- phone: daily and beat page work with touch, no sideways scroll ----
   const m = await page({ width: 390, height: 844 }, true)
   await m.goto(BASE + '#/daily')
