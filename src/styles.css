@@ -913,7 +913,8 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .set-check-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-2); }
 .feedback { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
 .feedback p { color: var(--ink-2); max-width: 52ch; margin: 16px 0 24px; }
-.set-check-demo { position: static; width: auto; max-height: none; }
+/* z-index auto: a grid item uses z-index even when static, and 30 from .set-check put it above the sticky nav. */
+.set-check-demo { position: static; z-index: auto; width: auto; max-height: none; }
 @media (max-width: 860px) { .feedback { grid-template-columns: 1fr; } }
 .demo-bar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 2px solid var(--ink); background: var(--paper); }
 .demo-sections { flex: 1; display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
@@ -1008,6 +1009,11 @@ a.pro-badge { text-decoration: none; }
 .daily-card span:last-child { color: var(--led); font: 600 13px/1.3 var(--mono); }
 .daily-card:hover { transform: translateY(2px); box-shadow: 3px 3px 0 var(--amber); }
 @media (max-width: 900px) { .learn-extras { grid-template-columns: 1fr; } }
+/* An announced course: dashed, so it does not read as a module that can be opened. */
+.soon-card { display: grid; gap: 6px; margin: 28px 0 0; padding: 18px; border: 2px dashed var(--ink-2); border-radius: var(--r); }
+.soon-card .tag { color: var(--cobalt); justify-self: start; }
+.soon-card b { font: 800 22px/1.15 var(--display); }
+.soon-card p { margin: 0; color: var(--ink-2); }
 
 .hero-daily { flex-basis: 100%; font-weight: 600; color: var(--ink-2); text-underline-offset: 4px; }
 

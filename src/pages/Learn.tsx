@@ -79,6 +79,12 @@ export function Learn() {
         </a>
       </div>
       <CourseGrid />
+      {/* Announced only: the synth course is planned for later (docs/identity.md, section 7). No date, no sign-up. */}
+      <section className="soon-card" aria-label={t('Synth course')}>
+        <span className="tag">{t('COMING LATER')}</span>
+        <b>{t('Synth course')}</b>
+        <p>{t('Hear a sound, then rebuild it on a synth. A second course for when you finish this one.')}</p>
+      </section>
     </div>
   )
 }

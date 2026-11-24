@@ -132,6 +132,7 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-19 | "Build the game mechanics" and put the avatars in: daily beat, share card and beat link, streak, class leaderboard, studio crew in the lessons (built the same day). The leaderboard is for the teacher only; students never see each other's data |
 | 2026-11-24 | No donation model. Individuals keep paying for Pro; the idea of a free course with donations and only teachers and businesses paying is dropped |
 | 2026-11-24 | Monthly €9.99 (was €19.99), annual €49.99 (was €59.99), lifetime stays €129. The owner first asked for €5 / €50 and chose this after the per-customer value at €5 was shown to be about €4 |
+| 2026-11-24 | Marketing starts: cookieless analytics (no ad pixels, no cookie banner; the privacy policy changes to "no tracking cookies, anonymous visit counts"), one paid test of €200 to €300, 2 to 4 owner hours per week. Plan in `docs/marketing-plan.md` |
 
 ## 7. Where the owner wants to go
 
