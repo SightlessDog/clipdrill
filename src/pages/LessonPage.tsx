@@ -211,14 +211,14 @@ function Player({ id }: { id: string }) {
   const intro = lesson.intro ? t(lesson.intro) : ''
   const outro = t(outroFor(id))
   const [, outroHead = outro, outroRest = ''] = outro.match(/^(.+?[.!?])\s+(.+)$/s) ?? []
-  const [voiced, setVoiced] = useState({ why: false, intro: false })
+  const [voiced, setVoiced] = useState({ why: false, intro: false, outro: false })
   const [anyVoice, setAnyVoice] = useState(false)
   const introSaid = useRef(false)
   useEffect(() => { voiceCount(progress.lang).then(n => setAnyVoice(n > 0)) }, [progress.lang])
   useEffect(() => { setVoiceRate(RATES.includes(progress.rate) ? progress.rate : 1) }, [progress.rate])
   useEffect(() => {
     let live = true
-    Promise.all([hasVoice(progress.lang, why), hasVoice(progress.lang, intro)]).then(([w, i]) => { if (live) setVoiced({ why: w, intro: i }) })
+    Promise.all([hasVoice(progress.lang, why), hasVoice(progress.lang, intro), hasVoice(progress.lang, outro)]).then(([w, i, o]) => { if (live) setVoiced({ why: w, intro: i, outro: o }) })
     if (progress.voice) (async () => {
       if (finished) return void speak(progress.lang, outro)
       if (stepIdx === 0 && intro && !introSaid.current) {
@@ -298,7 +298,10 @@ function Player({ id }: { id: string }) {
           <div className="complete">
             <span className="task-crew"><Crew id={progress.avatar || 'kick'} mood="happy" size={56} /></span>
             {/* The spoken sign-off is the caption: its first sentence is the heading, so the card never says it twice. */}
-            <div className="complete-big">{outroHead}</div>
+            <div className="complete-big">
+              {outroHead}
+              {voiced.outro && <button className="say" aria-label={t('Play the explanation again')} title={t('Play the explanation again')} onClick={() => speak(progress.lang, outro)}>🔊</button>}
+            </div>
             {outroRest && <p className="complete-outro">{outroRest}</p>}
             {run?.time !== undefined
               ? <p className="run-time"><b>{clock(run.time)}</b> {run.record ? t('New best time!') : fill(t('Your best: {time}'), { time: clock(progress.best[id]) })}</p>

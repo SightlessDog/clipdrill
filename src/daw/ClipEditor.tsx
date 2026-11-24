@@ -24,6 +24,8 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
   // Mouse gestures in the note grid, as in Live's MIDI Note Editor (manual: Editing MIDI, "Selecting Notes and Timeline").
   const dragged = useRef(false) // a rectangle was drawn during this press, so the release is not a plain click
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  // The focused cell. When it is part of a note, the focus ring is drawn around the whole note (styles.css: .cell.foc).
+  const [foc, setFoc] = useState<{ r: number; c: number } | null>(null)
   // Grid geometry from the first cell, so a pointer position maps to a row and step even outside the cells
   // (the empty area under the rows, or beyond the editor's edge while dragging).
   const geom = () => {
@@ -140,7 +142,9 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
         </p>
       </div>
       <div className={`roll ${state.draw ? 'drawing' : ''}`} ref={roll} onPointerDown={onDown} data-t="roll" role="grid" aria-label={`${clip.name} notes`}>
-        <div className="roll-inner" ref={inner} style={{ gridTemplateColumns: `68px repeat(${total}, minmax(22px, 1fr))`, gridTemplateRows: `10px 15px repeat(${rows.length}, 15px) minmax(0, 1fr) repeat(4, 15px)` }}>
+        <div className="roll-inner" ref={inner}
+          onFocus={e => { const d = (e.target as HTMLElement).dataset; setFoc(d.r !== undefined ? { r: +d.r, c: +d.c! } : null) }}
+          onBlur={() => setFoc(null)} style={{ gridTemplateColumns: `68px repeat(${total}, minmax(22px, 1fr))`, gridTemplateRows: `10px 15px repeat(${rows.length}, 15px) minmax(0, 1fr) repeat(4, 15px)` }}>
           <span className="roll-corner brace-corner" />
           <button className={`loop-brace ${state.loopSel ? 'sel' : ''}`} data-t="loop-brace" tabIndex={-1} aria-pressed={state.loopSel}
             title="Loop brace: click to select, then Cmd/Ctrl+D duplicates the loop" style={{ gridColumn: '2 / -1' }}
@@ -151,7 +155,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
               {i % 16 === 0 ? `${i / 16 + 1}` : i % 4 === 0 ? `${Math.floor(i / 16) + 1}.${(i % 16) / 4 + 1}` : ''}
             </span>
           ))}
-          {rows.map((r, ri) => (
+          {(() => { const fi = foc && rows[foc.r] ? noteAt(rows[foc.r].pitch, foc.c) : -1; return rows.map((r, ri) => (
             <Row key={r.pitch} name={r.name} black={!isKit(tr.kind) && r.name.includes('#')}
               onPick={shift => {
                 // Clicking a key plays it and selects every note in that key track; Shift adds to the selection.
@@ -164,7 +168,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
                 const note = i >= 0 ? clip.notes[i] : null
                 const cls = ['cell', step % 4 === 0 ? 'beat' : '', step % 16 === 0 ? 'bar' : '', step === head ? 'head' : '',
                   !isKit(tr.kind) && r.name.includes('#') ? 'blk' : '', !isKit(tr.kind) && /^C-?\d/.test(r.name) ? 'oct' : '', note ? 'on' : '', note && note.step === step ? 'start' : '', note && note.step + note.len - 1 === step ? 'end' : '',
-                  i >= 0 && state.selNotes.includes(i) ? 'picked' : ''].join(' ')
+                  i >= 0 && state.selNotes.includes(i) ? 'picked' : '', i >= 0 && i === fi ? 'foc' : ''].join(' ')
                 return (
                   <button key={step} className={cls} role="gridcell" data-t={`cell-${r.pitch}-${step}`} data-r={ri} data-c={step} tabIndex={-1}
                     aria-label={`${r.name} step ${step + 1}${note ? `, note velocity ${note.vel}` : ''}`}
@@ -184,7 +188,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
                 )
               })}
             </Row>
-          ))}
+          )) })()}
           {marquee && <div className="marquee" style={marquee} />}
           <span className="lane-key" title="Velocity Editor: one marker per note">Velocity</span>
           {Array.from({ length: total }, (_, step) => {
