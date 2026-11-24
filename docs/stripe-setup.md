@@ -12,8 +12,8 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
    Texts for the forms are at the end of this file.
 2. **Product and prices.** Product catalogue > Add product "Clipdrill Pro" with three prices, currency EUR, tax
    behaviour "inclusive":
-   - 19.99, recurring, monthly
-   - 59.99, recurring, yearly
+   - 9.99, recurring, monthly
+   - 49.99, recurring, yearly
    - 129.00, one-off
 
    These must be the prices on the pricing page (`PLANS` in `src/pages/Pricing.tsx`). Copy the three price ids (`price_…`).

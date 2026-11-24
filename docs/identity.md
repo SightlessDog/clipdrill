@@ -49,7 +49,7 @@ them pays for the full course.
 
 - **Free:** modules 01 and 02 (six lessons) and the first finding of the set check. No sign-up. The Studio is free
   today; the owner has not confirmed that as final.
-- **Pro, for individuals:** €19.99 per month, €59.99 per year, €129 once for lifetime. Prices include VAT.
+- **Pro, for individuals:** €9.99 per month, €49.99 per year, €129 once for lifetime. Prices include VAT.
 - **Seller:** Link (Stripe Managed Payments) sells the access and issues the invoice.
 - **Refund:** the legal right of withdrawal.
 - **Teachers:** teaching needs a paid plan (any Pro plan): creating a class, watching a student's simulator and
@@ -130,6 +130,8 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-18 | More game feel: animations when XP is collected, with sparkles and sound (built the same day) |
 | 2026-11-18 | The synth's sound is editable "like a normal synth": a synth panel on the Bass track and a Synth instrument |
 | 2026-11-19 | "Build the game mechanics" and put the avatars in: daily beat, share card and beat link, streak, class leaderboard, studio crew in the lessons (built the same day). The leaderboard is for the teacher only; students never see each other's data |
+| 2026-11-24 | No donation model. Individuals keep paying for Pro; the idea of a free course with donations and only teachers and businesses paying is dropped |
+| 2026-11-24 | Monthly €9.99 (was €19.99), annual €49.99 (was €59.99), lifetime stays €129. The owner first asked for €5 / €50 and chose this after the per-customer value at €5 was shown to be about €4 |
 
 ## 7. Where the owner wants to go
 

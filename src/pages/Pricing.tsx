@@ -11,8 +11,8 @@ const FREE = MODULES.filter(m => m.free).flatMap(m => m.lessons)
 
 // The prices shown here must be the prices of the Stripe price ids in functions/.env.<project> (docs/stripe-setup.md).
 const PLANS: { id: PlanId; name: string; price: string; per: string; note: string; tag?: string; color: string }[] = [
-  { id: 'monthly', name: 'Monthly', price: '€19.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)' },
-  { id: 'annual', name: 'Annual', price: '€59.99', per: '/ year', note: 'About €5 a month, billed yearly.', tag: 'Most popular · save 75%', color: 'var(--signal)' },
+  { id: 'monthly', name: 'Monthly', price: '€9.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)' },
+  { id: 'annual', name: 'Annual', price: '€49.99', per: '/ year', note: 'About €4 a month, billed yearly.', tag: 'Most popular · save 58%', color: 'var(--signal)' },
   { id: 'lifetime', name: 'Lifetime', price: '€129', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
 ]
 
