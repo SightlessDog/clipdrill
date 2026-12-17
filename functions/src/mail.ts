@@ -126,7 +126,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 const MONO = "ui-monospace, Menlo, Consolas, monospace"
 // Brand colours, as in src/styles.css: paper, ink, the pink signal, the green "right" LED.
-const C = { paper: '#efebe3', card: '#fffdf8', ink: '#141311', ink2: '#4a463f', ink3: '#7a746a', line: '#cbc3b4', signal: '#ff2e7e', led: '#3ee58f' }
+const C = { paper: '#efebe3', card: '#fffdf8', ink: '#141311', ink2: '#4a463f', ink3: '#7a746a', line: '#cbc3b4', signal: '#ff2e7e', led: '#3ee58f', ledTint: '#e4f8ec' }
 
 function text(m: Parts) {
   return [
@@ -144,8 +144,8 @@ function text(m: Parts) {
 function html(m: Parts) {
   const p = (t: string, css = '') => `<p style="margin:0 0 16px;${css}">${esc(t)}</p>`
   const facts = m.facts.map(([k, v]) => `<tr><td style="padding:9px 12px 9px 0;border-bottom:1px solid ${C.line};font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${C.ink3};white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:9px 0;border-bottom:1px solid ${C.line};font-weight:600;color:${C.ink}">${esc(v)}</td></tr>`).join('')
-  const quote = m.quote ? `<div style="margin:24px 0;padding:14px 16px;background:${C.paper};border-left:4px solid ${C.signal};border-radius:6px"><div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${C.ink3};margin-bottom:6px">${esc(m.quote.title)}</div><div style="font-style:italic;color:${C.ink2}">“${esc(m.quote.text)}”</div></div>` : ''
-  const box = m.box ? `<div style="margin:24px 0;padding:14px 16px;border:2px solid ${C.ink};border-left:8px solid ${C.led};border-radius:8px"><div style="font-weight:800;margin-bottom:6px">${esc(m.box.title)}</div>${m.box.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>` : ''
+  const quote = m.quote ? `<div style="margin:24px 0;padding:14px 16px;background:${C.paper};border-radius:8px"><div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${C.ink3};margin-bottom:6px">${esc(m.quote.title)}</div><div style="font-style:italic;color:${C.ink2}">“${esc(m.quote.text)}”</div></div>` : ''
+  const box = m.box ? `<div style="margin:24px 0;padding:14px 16px;background:${C.ledTint};border:2px solid ${C.ink};border-radius:8px"><div style="font-weight:800;margin-bottom:6px"><span style="color:${C.led}">●</span> ${esc(m.box.title)}</div>${m.box.lines.map(l => `<div>${esc(l)}</div>`).join('')}</div>` : ''
   const cta = m.cta ? `<p style="margin:24px 0 8px"><a href="${esc(m.cta.url)}" style="display:inline-block;background:${C.signal};color:${C.ink};font-weight:800;text-decoration:none;padding:13px 22px;border:2px solid ${C.ink};border-radius:10px">${esc(m.cta.label)} →</a></p>` : ''
   const block = (b: Block) => typeof b === 'string' ? p(b)
     : 'h' in b ? `<h3 style="margin:22px 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:${C.ink}">${esc(b.h)}</h3>`
@@ -158,7 +158,7 @@ function html(m: Parts) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.paper}"><tr><td align="center" style="padding:32px 14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px">
 <tr><td style="padding:0 6px 14px;font:800 24px/1 ${FONT};letter-spacing:-.04em;color:${C.ink}">Clipdrill<span style="color:${C.signal}">.</span></td></tr>
-<tr><td style="background:${C.card};border:2px solid ${C.ink};border-top:8px solid ${C.signal};border-radius:14px;padding:28px 26px;font:16px/1.5 ${FONT};color:${C.ink}">
+<tr><td style="background:${C.card};border:2px solid ${C.ink};border-radius:14px;padding:28px 26px;font:16px/1.5 ${FONT};color:${C.ink}">
 ${p(m.hello, `color:${C.ink2}`)}<h1 style="margin:0 0 14px;font:800 30px/1.12 ${FONT};letter-spacing:-.035em;color:${C.ink}">${esc(m.head)}</h1>${p(m.intro)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 0;font:15px/1.4 ${FONT}">${facts}</table>
 ${quote}${box}${m.notes.map(n => p(n, `color:${C.ink2};font-size:15px`)).join('')}${cta}
