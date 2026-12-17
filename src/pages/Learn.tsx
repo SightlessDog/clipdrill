@@ -1,3 +1,4 @@
+import { useOnce } from '../motion.ts'
 import { ASSISTED, SHOWN, grade } from '../mastery.ts'
 import { LESSONS, MODULES } from '../lessons.ts'
 import { level, update, useProgress } from '../progress.ts'
@@ -12,8 +13,11 @@ export function CourseGrid({ compact = false }: { compact?: boolean }) {
   const t = useT()
   const nextId = LESSONS.find(l => !p.done.includes(l.id))?.id
   const inClass = useClassPro(), plan = usePlan()
+  // A playhead passes once per page load over the first 15 pads, the ones on screen on arrival (src/styles.css, "Motion").
+  const [ref, pass] = useOnce<HTMLDivElement>('course-map', 1400)
+  let n = 0
   return (
-    <div className={`seq ${compact ? 'compact' : ''}`}>
+    <div ref={ref} className={`seq ${compact ? 'compact' : ''} ${pass ? 'pass' : ''}`}>
       {MODULES.map(m => (
         <div key={m.n} className="seq-row">
           <div className="seq-label">
@@ -26,7 +30,7 @@ export function CourseGrid({ compact = false }: { compact?: boolean }) {
               const done = p.done.includes(l.id)
               const locked = !m.free && !plan && !inClass
               return (
-                <a key={l.id} href={`#/lesson/${l.id}`} className={`seq-pad ${done ? 'done' : ''} ${l.id === nextId ? 'next' : ''} ${locked ? 'locked' : ''}`}>
+                <a key={l.id} href={`#/lesson/${l.id}`} style={{ '--i': n } as React.CSSProperties} className={`seq-pad ${n++ < 15 ? 'p' : ''} ${done ? 'done' : ''} ${l.id === nextId ? 'next' : ''} ${locked ? 'locked' : ''}`}>
                   <span className="pad-led" aria-hidden />
                   <span className="pad-title">{t(l.title)}</span>
                   {!compact && <span className="pad-blurb">{t(l.blurb)}</span>}

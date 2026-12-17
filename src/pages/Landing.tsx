@@ -9,6 +9,7 @@ import { fill } from '../i18n/index.ts'
 import { CourseGrid } from './Learn.tsx'
 import { Faq, PricingCards } from './Pricing.tsx'
 import { useT } from '../i18n/useT.ts'
+import { useOnce } from '../motion.ts'
 import { usePlan } from '../classroom.ts'
 
 const ROWS = [{ p: OPEN_HAT, n: 'OH' }, { p: HAT, n: 'HH' }, { p: CLAP, n: 'CP' }, { p: KICK, n: 'BD' }]
@@ -33,8 +34,10 @@ function HeroMachine() {
   const clip = s.tracks[0].clips[0]!
   const filter = s.tracks[0].devices[0]
   const head = s.playing && pos >= 0 ? pos % 16 : -1
+  // On arrival a playhead runs once across the 16 steps and lights the demo beat (src/styles.css, "Motion").
+  const [ref, boot] = useOnce<HTMLDivElement>('hero-machine', 1400)
   return (
-    <div className="machine" aria-label="Playable drum machine demo">
+    <div ref={ref} className={`machine ${boot ? 'boot' : ''}`} aria-label="Playable drum machine demo">
       <div className="machine-top">
         <span className="machine-brand">CD–16</span>
         <span className="machine-lcd">{s.playing ? `▶ ${String(Math.floor(head / 4) + 1)}.${(head % 4) + 1}` : '■ STOP'}<small>{s.tempo} BPM</small></span>
@@ -45,7 +48,7 @@ function HeroMachine() {
             <span className="machine-name">{r.n}</span>
             {Array.from({ length: 16 }, (_, step) => {
               const on = clip.notes.some(n => n.pitch === r.p && n.step === step)
-              return <button key={step} aria-label={`${r.n} step ${step + 1}`} aria-pressed={on}
+              return <button key={step} aria-label={`${r.n} step ${step + 1}`} aria-pressed={on} style={{ '--c': step } as React.CSSProperties}
                 className={`mpad ${on ? 'on' : ''} ${step === head ? 'head' : ''} ${step % 4 === 0 ? 'beat' : ''}`}
                 onClick={() => dispatch({ type: 'toggleNote', pitch: r.p, step })} />
             })}

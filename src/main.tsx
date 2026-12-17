@@ -1,5 +1,6 @@
 import { lazy, Suspense, Component, StrictMode, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 // Fonts are served from our own origin: no request to Google Fonts (GDPR).
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import '@fontsource-variable/instrument-sans'
@@ -7,6 +8,7 @@ import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './pages/classroom.css'
 import { track } from './analytics.ts'
+import { routeChanging } from './motion.ts'
 import { Landing } from './pages/Landing.tsx'
 import { Learn } from './pages/Learn.tsx'
 import { XP_LAND_MS } from './pages/XpBurst.tsx'
@@ -36,8 +38,20 @@ const CancelPage = lazy(() => import('./pages/Legal.tsx').then(m => ({ default: 
 const LegalPage = lazy(() => import('./pages/Legal.tsx').then(m => ({ default: m.LegalPage })))
 const Certificate = lazy(() => import('./pages/Certificate.tsx').then(m => ({ default: m.Certificate })))
 
+// A route change cross-fades the page (View Transitions, src/styles.css "Motion"). Browsers without them, and people
+// who ask for less motion, get the plain switch.
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
 const useHash = () =>
-  useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
+  useSyncExternalStore(f => {
+    const go = () => {
+      // The landing page and lessons are heavy to render: there the fade would start late, so they switch at once.
+      const to = location.hash.slice(1) || '/'
+      if (!('startViewTransition' in document) || calm.matches || to === '/' || to.startsWith('/lesson/')) return f()
+      routeChanging(document.startViewTransition(() => flushSync(f)).finished)
+    }
+    addEventListener('hashchange', go)
+    return () => removeEventListener('hashchange', go)
+  }, () => location.hash.slice(1) || '/')
 
 /** Flags for the language switch, drawn here: emoji flags do not render on Windows. */
 const FLAG = {
