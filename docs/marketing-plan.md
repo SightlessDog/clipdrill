@@ -32,10 +32,13 @@ the real click price and how many ad visitors start and finish the free lessons.
 
 ## Before any money is spent (week 1)
 
-1. **Owner:** create an account at a cookieless, EU-hosted analytics service. Recommendation: Plausible (about €9 per
-   month, check the current price). Send me the site id. Nothing is built before the account exists.
-2. **Me:** add the script and five goals: *Lesson 1 started*, *Module 02 finished*, *Pricing seen*, *Checkout
-   started*, *Purchase* (on the return from Stripe). Visits carry their UTM source, so each channel can be compared.
+1. **Done 2026-11-24:** Umami Cloud, free Hobby plan, EU data region (chosen over Plausible because it is free).
+   About 100,000 events per month and 6 months of retention. Umami's DPA applies by creating the account (umami.is/dpa); no signature.
+2. **Done 2026-11-24 (`src/analytics.ts`):** page views use the route without beat data or class codes.
+   *Lesson 1 started* counts the first drum launch by the learner. *Step shown* records a demonstration.
+   *Lesson 1 finished* and *Module 02 finished* require learner credit for all steps. *Pricing seen* fires when
+   the plan cards enter the viewport, including on locked lessons. *Checkout started* and *Purchase* track
+   the payment flow. Campaign tags stay on the first page view. Start a new baseline after this change.
 3. **Me:** change the privacy policy in all three languages and add the processor to `docs/legal-review.md`.
    The site states nothing it does not do.
 4. **Two weeks of numbers without ads.** They are the baseline that the ad test is compared against.

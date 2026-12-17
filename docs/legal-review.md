@@ -24,3 +24,9 @@ lawyer on 2026-11-17. Check these points first.
 8. **Privacy:** processor agreements with Google (Firebase) and Stripe are accepted in their consoles; check that
    they are in place. Namecheap's transfer basis for the e-mail forwarding is not verified.
 9. **Imprint:** § 5 DDG data, § 18 (2) MStV. No ODR link (the EU platform closed in July 2025).
+10. **Analytics (Umami Cloud, from 2026-11-24).** Cookieless page views and four funnel events, EU data region, legal
+    basis Art. 6 (1) (f) GDPR, privacy policy section 12. Umami Software, Inc. is a US company. Its DPA
+    (umami.is/dpa, version of 2026-08-02) needs no signature: it applies by creating the account, and it
+    incorporates the EU SCCs for transfers. Subprocessors: umami.is/subprocessors. Open: The script reads `localStorage` (`umami.disabled`) to check an opt-out: is that an access under
+    § 25 TDDDG that needs consent, or covered? The privacy text quotes Umami that IP addresses are not stored; this
+    is Umami's claim, not checked.
