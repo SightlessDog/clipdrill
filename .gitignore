@@ -8,3 +8,4 @@ server/data
 functions/lib
 functions/node_modules
 scripts/e2e/shots
+tsconfig.tsbuildinfo
