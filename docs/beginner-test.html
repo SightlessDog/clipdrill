@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clipdrill · Beginner test</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:970px;background:#efebe3;color:#171614;font:16px/1.45 system-ui}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.05em}h2{font-size:21px}header{border-top:8px solid #ff2e7e;padding-top:16px}article,section{margin:18px 0;padding:20px;background:#fffdf8;border:2px solid;border-radius:12px}nav,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}button,select,input,textarea{font:inherit;color:inherit;background:white;border:1.5px solid #171614;border-radius:7px;padding:8px}button{cursor:pointer;font-weight:650}button[aria-pressed=true],.primary{background:#ff2e7e}output{font:bold 23px monospace;background:#171614;color:#3ee58f;padding:8px;border-radius:6px}label{display:block;font-weight:600;margin-top:12px}textarea{width:100%;margin-top:5px}input{width:100px}.task{display:grid;grid-template-columns:1fr 180px;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #d5cfc4}.task label{margin:0;font-weight:450}small{display:block;color:#554f48}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:7px 4px;border-bottom:1px solid #ccc}th:not(:first-child),td:not(:first-child){text-align:center}.wrap{overflow:auto}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #2747f5}summary{cursor:pointer;font-weight:700}#paper{display:none}@media(max-width:600px){body{padding:10px}.task{grid-template-columns:1fr}}@media print{body{background:white}nav,button,article,details,small{display:none}#paper{display:block;white-space:pre-wrap;overflow-wrap:anywhere}section{break-inside:avoid}}
+</style>
+<header><h1>Clipdrill · Beginner test</h1>
+<p>5 beginners · 15 minutes each · Laptop, keyboard and headphones</p></header>
+<details open><summary>Moderator guide</summary>
+<p>Use a fresh browser profile for each person. Open the updated home page. Check the volume. Keep this sheet on a separate screen. Use numbers only. Ask permission to take notes.</p>
+<p><b>Read aloud</b> — “We are testing Clipdrill. You can stop at any time. Tell me what you expect and what you hear. I will let you try first.”</p>
+<p>Read one task at a time. Start the timer when the home page appears. Mark the first sound. Allow 60 seconds before giving a hint. Count visible guide rings as part of the app. Mark any extra help, hints or demonstrations as assisted. If a feature is unavailable, skip it.</p>
+<p>For the beat test, open Four on the floor if needed. For the retry, open Launching clips. Use Show hint, then Show me the solution once if necessary. After the lesson, ask the learner to repeat the shown step. For recall, hide the guide and cover the instructions. Use an existing demo set for the optional Live task.</p>
+<p><b>Ask at the end</b> — “What could you do tomorrow without help? What was confusing? What would you want to learn next?”</p>
+</details>
+<nav id="tabs" aria-label="Participant"></nav>
+<article>
+<div class="bar"><h2 id="who"></h2><output id="clock">00:00</output><button class="primary" id="start">Start</button><button id="mark">Mark first sound</button></div>
+<label>Seconds to first sound <input id="sound" type="number" min="0"></label>
+<div id="tasks"></div>
+<label for="notes">First difficulty, exact words and help given</label><textarea id="notes" rows="3"></textarea>
+<label for="recall">What they learned and what they want next</label><textarea id="recall" rows="2"></textarea>
+</article>
+<section>
+<h2>Results</h2>
+<div class="wrap"><table><thead><tr><th>Task</th><th>Alone</th><th>Help</th><th>Stuck</th><th>Skipped</th></tr></thead><tbody id="results"></tbody></table></div>
+<p id="median"></p>
+<p>Review any task where two or more people needed help or got stuck. Fix the earliest repeated problem first. Five sessions show where to look. They cannot establish a conversion rate.</p>
+<div class="bar"><button id="save">Export CSV</button><button id="print">Print all sheets</button></div>
+<small id="status">Saved in this browser only. Export before closing.</small>
+</section>
+<div id="paper"></div>
+<script>
+const $=id=>document.getElementById(id)
+const tasks=[
+ ['First sound','Make a sound from the home page.'],
+ ['Find the beat lesson','Find where you can make your own beat.'],
+ ['Compare','Play both examples. What changed?'],
+ ['First beat','Make a beat with a kick and a clap. Play it.'],
+ ['Retry','Show me how you can earn credit for the step you watched.'],
+ ['Recall','Start the drums. Bring in the bass. Switch scenes without the guide.'],
+ ['Live (optional)','Repeat the last task in Ableton Live if available.']]
+const key='clipdrill-study-v1'
+let data=Array.from({length:5},()=>({ms:0,sound:'',notes:'',recall:'',scores:tasks.map(()=>'')}))
+try{data=JSON.parse(localStorage.getItem(key))||data}catch{}
+let index=0, since=null
+const current=()=>data[index]
+const elapsed=()=>current().ms+(since===null?0:Date.now()-since)
+const tick=()=>{const t=Math.floor(elapsed()/1000);$('clock').value=[Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join(':')}
+setInterval(tick,250)
+function pause(){current().ms=elapsed();since=null;$('start').textContent=current().ms?'Resume':'Start';tick();save()}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(data))}catch{$('status').textContent='Storage unavailable. Export before closing.'}
+ const times=data.filter(r=>r.sound!=='').map(r=>Number(r.sound)).sort((a,b)=>a-b),n=times.length
+ $('median').textContent=n?'Median time to first sound · '+((times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/2)+' s · '+n+' of 5 recorded':'No timings yet.'
+ $('results').innerHTML=tasks.map(([name],i)=>'<tr><th>'+name+'</th>'+['Alone','Help','Stuck','Skipped'].map(v=>'<td>'+data.filter(r=>r.scores[i]===v).length+'</td>').join('')+'</tr>').join('')
+ $('paper').textContent=data.map((r,i)=>'Participant '+(i+1)+' · first sound '+(r.sound===''?'unrecorded':r.sound+' s')+'\n'+tasks.map(([name],j)=>name+' · '+(r.scores[j]||'—')).join('\n')+'\n'+r.notes+'\n'+r.recall).join('\n\n')
+}
+function show(i){
+ pause();index=i
+ $('who').textContent='Participant '+(i+1)
+ Array.from($('tabs').children).forEach((el,j)=>el.setAttribute('aria-pressed',j===i))
+ for(const id of ['sound','notes','recall']){$(id).value=current()[id];$(id).oninput=()=>{current()[id]=$(id).value;save()}}
+ current().scores.forEach((v,j)=>$('task'+j).value=v)
+ pause()
+}
+tasks.forEach(([name,prompt],i)=>{
+ const div=document.createElement('div');div.className='task'
+ div.innerHTML='<label for="task'+i+'"><b>'+(i+1)+' · '+name+'</b><br>'+prompt+'</label><select id="task'+i+'"><option value="">Unrated</option><option>Alone</option><option>Help</option><option>Stuck</option><option>Skipped</option></select>'
+ $('tasks').append(div);$('task'+i).onchange=e=>{current().scores[i]=e.target.value;save()}
+})
+data.forEach((_,i)=>{const b=document.createElement('button');b.textContent='P'+(i+1);b.onclick=()=>show(i);$('tabs').append(b)})
+$('start').onclick=()=>{if(since!==null)return pause();since=Date.now();$('start').textContent='Pause'}
+$('mark').onclick=()=>{if(!elapsed())return;$('sound').value=Math.round(elapsed()/1000);$('sound').oninput()}
+$('print').onclick=()=>{pause();window.print()}
+$('save').onclick=()=>{
+ const rows=[['Participant','Duration (s)','First sound (s)',...tasks.map(t=>t[0]),'Difficulty','Recall'],...data.map((r,i)=>[i+1,Math.round((i===index?elapsed():r.ms)/1000),r.sound,...r.scores,r.notes,r.recall])]
+ const csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='clipdrill-test.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+window.addEventListener('pagehide',pause);show(0)
+</script>
+</html>

@@ -1,4 +1,4 @@
-import { Component, StrictMode, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, Component, StrictMode, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 // Fonts are served from our own origin: no request to Google Fonts (GDPR).
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
@@ -6,31 +6,35 @@ import '@fontsource-variable/instrument-sans'
 import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './pages/classroom.css'
+import { track } from './analytics.ts'
 import { Landing } from './pages/Landing.tsx'
 import { Learn } from './pages/Learn.tsx'
-import { LessonPage } from './pages/LessonPage.tsx'
 import { XP_LAND_MS } from './pages/XpBurst.tsx'
 import { PricingPage } from './pages/Pricing.tsx'
-import { Certificate } from './pages/Certificate.tsx'
-import { Present, Watch } from './pages/Live.tsx'
-import { Teach } from './pages/Teach.tsx'
-import { Join } from './pages/Join.tsx'
-import { Demo } from './pages/Demo.tsx'
-import { Studio } from './pages/Studio.tsx'
-import { Daily } from './pages/Daily.tsx'
-import { Beat } from './pages/Beat.tsx'
 import { Crew } from './crew.tsx'
 import { atRisk, dayKey, streakNow } from './game.ts'
-import { AFTER_SIGN_IN, Account } from './pages/Account.tsx'
-import { CancelPage, LegalPage } from './pages/Legal.tsx'
-import { isDocId } from './legal.ts'
+import { isDocId } from './legal-routes.ts'
 import { level, useProgress } from './progress.ts'
 import { LESSONS } from './lessons.ts'
 import { LANGS } from './i18n/index.ts'
 import { useT } from './i18n/useT.ts'
 import { update } from './progress.ts'
-import { EMULATOR, useAccount, useClass, usePlan, useSession } from './classroom.ts'
+import { AFTER_SIGN_IN, EMULATOR, useAccount, useClass, usePlan, useSession } from './classroom.ts'
 import { UiHost } from './ui.tsx'
+
+const Account = lazy(() => import('./pages/Account.tsx').then(m => ({ default: m.Account })))
+const Teach = lazy(() => import('./pages/Teach.tsx').then(m => ({ default: m.Teach })))
+const LessonPage = lazy(() => import('./pages/LessonPage.tsx').then(m => ({ default: m.LessonPage })))
+const Present = lazy(() => import('./pages/Live.tsx').then(m => ({ default: m.Present })))
+const Watch = lazy(() => import('./pages/Live.tsx').then(m => ({ default: m.Watch })))
+const Studio = lazy(() => import('./pages/Studio.tsx').then(m => ({ default: m.Studio })))
+const Beat = lazy(() => import('./pages/Beat.tsx').then(m => ({ default: m.Beat })))
+const Daily = lazy(() => import('./pages/Daily.tsx').then(m => ({ default: m.Daily })))
+const Demo = lazy(() => import('./pages/Demo.tsx').then(m => ({ default: m.Demo })))
+const Join = lazy(() => import('./pages/Join.tsx').then(m => ({ default: m.Join })))
+const CancelPage = lazy(() => import('./pages/Legal.tsx').then(m => ({ default: m.CancelPage })))
+const LegalPage = lazy(() => import('./pages/Legal.tsx').then(m => ({ default: m.LegalPage })))
+const Certificate = lazy(() => import('./pages/Certificate.tsx').then(m => ({ default: m.Certificate })))
 
 const useHash = () =>
   useSyncExternalStore(f => (addEventListener('hashchange', f), () => removeEventListener('hashchange', f)), () => location.hash.slice(1) || '/')
@@ -122,7 +126,10 @@ function Nav({ path }: { path: string }) {
         )}
         {followCta
           ? <a href="#/class/live" className="btn btn-signal follow-cta"><span className="follow-dot" aria-hidden />{t('Your teacher is presenting: Watch')}</a>
-          : <a href={`#/lesson/${next.id}`} className="btn btn-ink">{t(p.done.length ? 'Continue' : 'Start free')}</a>}
+          : <>
+            <a href={`#/lesson/${next.id}`} className="btn btn-ink desktop-start">{t(p.done.length ? 'Continue' : 'Start free')}</a>
+            <a href="#/daily" className="btn btn-ink phone-start">{t('Daily beat')}</a>
+          </>}
       </div>
     </nav>
   )
@@ -167,7 +174,7 @@ function App() {
   }, [acct.user])
   // Back from Stripe's payment page (?paid=1): the webhook unlocks the lessons a few seconds later.
   const [paid, setPaid] = useState(() => new URLSearchParams(location.search).has('paid'))
-  useEffect(() => { if (paid) history.replaceState(null, '', location.pathname + location.hash) }, [paid])
+  useEffect(() => { if (paid) { track('Purchase'); history.replaceState(null, '', location.pathname + location.hash) } }, [paid])
   const [, route, arg, arg2] = path.split('/')
   // Full-height pages with a simulator: no footer, no page scroll.
   const live = route === 'teach' && arg === 'present' ? <Present /> : route === 'teach' && arg === 'watch' ? <Watch key={arg2} id={arg2 ?? ''} /> : route === 'class' ? <Watch id="teacher" /> : route === 'demo' && import.meta.env.DEV ? <Demo /> : route === 'studio' ? <Studio /> : null
@@ -189,7 +196,7 @@ function App() {
     <>
       <Nav path={path} />
       {paid && <div className="paid-note" role="status">{plan ? t('Payment received. Thank you! Every lesson is unlocked.') : t('Payment received. Thank you! Your lessons unlock in a few seconds.')} <button className="link-btn" onClick={() => setPaid(false)}>{t('Close')}</button></div>}
-      <main className={isLesson ? 'main-lesson' : ''}><Crash key={path} text={t('Something went wrong. Your progress is saved.')} reload={t('Reload the page')}>{page}</Crash></main>
+      <main className={isLesson ? 'main-lesson' : ''}><Crash key={path} text={t('Something went wrong. Your progress is saved.')} reload={t('Reload the page')}><Suspense fallback={<p role="status" className="page-pad">{t('Loading…')}</p>}>{page}</Suspense></Crash></main>
       {!isLesson && <Footer />}
       {EMULATOR && <div className="emulator-mark" role="note">EMULATOR</div>}
       <UiHost />

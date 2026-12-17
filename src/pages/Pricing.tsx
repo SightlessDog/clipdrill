@@ -1,10 +1,10 @@
-import { useState } from 'react'
-import { ClassError, checkout, useAccount, usePlan, type PlanId } from '../classroom.ts'
-import { AFTER_SIGN_IN } from './Account.tsx'
+import { useEffect, useRef, useState } from 'react'
+import { AFTER_SIGN_IN, ClassError, checkout, useAccount, usePlan, type PlanId } from '../classroom.ts'
 import { LESSONS, MODULES } from '../lessons.ts'
 import { fill } from '../i18n/index.ts'
-import { TERMS_VERSION } from '../legal.ts'
+import { TERMS_VERSION } from '../legal-routes.ts'
 import { useT } from '../i18n/useT.ts'
+import { track } from '../analytics.ts'
 
 const DRILLS = LESSONS.reduce((n, l) => n + l.steps.length, 0)
 const FREE = MODULES.filter(m => m.free).flatMap(m => m.lessons)
@@ -23,6 +23,18 @@ const INCLUDED = ['All {n} lessons and {d} drills', 'The full set check in the S
 
 export function PricingCards() {
   const plan = usePlan(), acct = useAccount()
+  const cards = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!cards.current || !SELLING || plan || !window.IntersectionObserver) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) {
+        track('Pricing seen')
+        observer.disconnect()
+      }
+    })
+    observer.observe(cards.current)
+    return () => observer.disconnect()
+  }, [plan])
   const t = useT()
   const [busy, setBusy] = useState<PlanId | null>(null)
   const [err, setErr] = useState('')
@@ -37,6 +49,7 @@ export function PricingCards() {
     }
     if (!agreed) { setErr(t('Tick the box above the plans first.')); return }
     setBusy(id); setErr('')
+    track('Checkout started')
     try { location.assign(await checkout(id, TERMS_VERSION)) } catch (e) {
       const why = e instanceof ClassError ? e.message : ''
       setErr(why === 'exists' ? t('You have a plan already. Open your account to change it.') : why === 'network' ? t('No connection to the server. Try again.') : t('The payment page could not be opened. Try again in a moment.'))
@@ -53,7 +66,7 @@ export function PricingCards() {
           </span>
         </label>
       )}
-      <div className="carts">
+      <div ref={cards} className="carts">
         {PLANS.map(p => (
           <article key={p.id} className={`cart ${p.tag ? 'hot' : ''}`} style={{ '--cc': p.color } as React.CSSProperties}>
             <div className="cart-label">

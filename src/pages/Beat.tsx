@@ -1,7 +1,7 @@
 // A beat someone shared: the set travels inside the link (src/game.ts), so no server stores what learners make.
 // The page plays it on a phone too, and leads to the first lesson.
 import { useEffect, useMemo, useState } from 'react'
-import { useEngine } from '../daw/Daw.tsx'
+import { useEngine } from '../daw/useEngine.ts'
 import { STEPS_PER_BAR, type DawState } from '../daw/model.ts'
 import { decodeBeat, encodeBeat, hasNotes, isCrew, type CrewId } from '../game.ts'
 import { LESSONS } from '../lessons.ts'

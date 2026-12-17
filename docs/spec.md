@@ -34,19 +34,45 @@ Clipdrill is not affiliated with Ableton AG. The footer carries the disclaimer.
 ## 3. Course
 
 Order is set by `PLAN` in `src/lessons.ts`. Lesson sources: `src/lessons.ts` (core), `src/lessons/ear.ts`,
-`theory.ts`, `more.ts`. Shared helpers and the standard starting sets are in `src/lessons/kit.ts`.
+`theory.ts`, `more.ts`, `shore.ts`. Shared helpers and the standard starting sets are in `src/lessons/kit.ts`.
 
 | Module | Access | Lessons | Drills | Lesson ids |
 |---|---|---|---|---|
 | 01 First sounds | free | 3 | 11 | launch, transport, first-clip |
-| 02 Clips | free | 3 | 12 | draw, duplicate, views |
+| 02 Clips | free | 3 | 15 | draw, duplicate, views |
 | 03 Beats | Pro | 5 | 16 | backbeat, velocity, length, th-groove, ear-beat |
-| 04 Bass & Harmony | Pro | 5 | 18 | bassline, transpose, th-major-minor, chords, note-length |
+| 04 Bass & Harmony | Pro | 5 | 19 | bassline, transpose, th-major-minor, chords, note-length |
 | 05 Music basics | Pro | 4 | 15 | th-scales, th-bass-kick, ear-bass, add-track |
 | 06 Mixing | Pro | 4 | 12 | mute-solo, volume, pan, ear-mix |
-| 07 Effects | Pro | 7 | 26 | filter, eq, reverb, delay, compressor, sidechain, ear-ab |
-| 08 Arrangement | Pro | 6 | 25 | arr-record, arr-edit, subtract, auto-fade, auto-filter, export |
+| 07 Effects | Pro | 8 | 34 | filter, eq, reverb, delay, compressor, sidechain, fx-order, ear-ab |
+| 08 Arrangement | Pro | 7 | 31 | arr-record, arr-edit, arr-loop, subtract, auto-fade, auto-filter, export |
 | 09 Capstone | Pro | 2 | 9 | capstone, finish |
+
+### Shore as the course endpoint
+
+On 16 December 2026 we chose one final song for all learners. A common arrangement lets a student
+compare their work with the demo and lets a teacher identify the same passage in every submission.
+Earlier exercises still teach individual skills at the course tempo. Students can write original music in the Studio.
+
+| Lesson | Student task | Result |
+|---|---|---|
+| Export the Shore groove | Listen to bars 17–24 and export the excerpt | `Shore-groove.wav`, eight bars |
+| Mix the Shore groove | Duplicate the beat, route Drums to the bass compressor and enable the piano reverb | The same eight bars, ready to compare by ear |
+| Finish Shore | Remove drums and bass from bars 1–8 and drums from bars 33–40. Play from bar 1 and export | `Shore.wav`, seven tracks, 64 bars at 112 BPM, about 2 min 17 s |
+
+Each lesson opens a fresh copy. Students can enter directly or repeat a lesson without importing a file.
+The final lesson starts with the completed mix. The student shapes the arrangement and exports it.
+`demoSong()` in [demo-song.ts](../src/pages/demo-song.ts) supplies the score for the demo and
+[the lessons](../src/lessons/shore.ts). Change the score there, then check the excerpt boundaries and exercises.
+
+Checks compare the clips, tempo, instruments, mixer, devices, automation and Session overrides.
+Panel selection and playback position do not affect the mix. **Reset this step** restores the last checkpoint.
+The final check requires a successful export. A demonstration still counts as Shown, with credit on retry.
+Previous lesson completions stay valid. The new capstone tasks have their own progress keys.
+
+Reference exports use the library instruments with normalization off. A missing instrument blocks the
+reference export. Studio exports retain the built-in fallback. The goal is the same musical result.
+Reverb and browser audio processing can cause small differences between WAV files.
 
 ### Step model
 
@@ -65,8 +91,19 @@ A lesson also has a spoken `intro` (`src/lessons/intros.ts`), a list `inLive` ("
 
 ### Lesson player (`src/pages/LessonPage.tsx`)
 
+- The home page and the end of Launching clips link directly to Four on the floor. After the beat, the
+  learner can return to the first unfinished lesson. The course order stays the same.
+- Nine lessons offer two-bar Before and After examples. These play separate sets built from the lesson moves.
+  The examples cannot pass a drill. The learner can switch examples or stop playback with the same button.
+- In the Studio, Set check uses the Arrangement when it contains notes. Mix suggestions ignore muted tracks
+  and check for overlapping clip ranges. The Shore lessons use the reference mix for grading.
+- Open [the beginner test kit](beginner-test.html) locally to time and record five sessions. Export the results
+  before closing. These are moderator notes. Keep them out of source control.
 - Hint: costs half the XP of the step.
-- "Show me the solution": offered after the hint, plays the step, gives no XP.
+- A demonstration marks a step Shown. The learner can continue or retry. A shown step gives no XP.
+- A learner earns Assisted with a hint and Mastered without one. Both count for lesson completion.
+  The lesson bonus requires credit for all steps. Replays cannot pay twice. Previous completions stay valid.
+- Screens up to 900 px wide offer Daily Beat and a lesson link for use on a computer.
 - Speed run: a finished lesson can be repeated from memory with no rings and no hints, against a clock. The best
   time per lesson is stored.
 - XP and six levels (150 XP each), a course map with one pad per lesson.
@@ -76,8 +113,8 @@ A lesson also has a spoken `intro` (`src/lessons/intros.ts`), a list `inLive` ("
 
 ## 4. Simulator (`src/daw/`)
 
-`model.ts` is a pure reducer over `DawState`. `audio.ts` is the Web Audio engine: all sounds are synthesized, there
-are no samples. The React parts are `Daw.tsx`, `Session.tsx`, `Arrangement.tsx`, `ClipEditor.tsx`, `Devices.tsx`,
+`model.ts` is a pure reducer over `DawState`. `audio.ts` is the Web Audio engine. It uses a SoundFont,
+Tone.js and built-in synthesizers. The React parts are `Daw.tsx`, `Session.tsx`, `Arrangement.tsx`, `ClipEditor.tsx`, `Devices.tsx`,
 `Knob.tsx`.
 
 **Rule: the simulator behaves like Live 12 and looks like Clipdrill.** Every control and gesture is checked against
@@ -177,7 +214,8 @@ App Check through the parameter `APPCHECK_ENFORCE` (off today, because App Check
 ### Progress (`src/progress.ts`, `src/account-progress.ts`)
 
 Progress is in the browser's localStorage for everyone. For a signed-in account it is also stored under
-`users/{uid}/progress` and merged on sign-in: union of finished lessons, the higher XP, the better time per lesson.
+`users/{uid}/progress` and merged on sign-in: union of finished lessons, the higher XP, the better time per lesson,
+and the highest grade per step. Deploy the database rules before the client that writes grades.
 Language, voice and guide settings stay local. The plan is never synced.
 
 ## 8. Legal pages
@@ -281,6 +319,7 @@ this Mac the emulator suites run under `caffeinate -dims`.
 | 2026-11-17 | Monthly plan stays | Owner's choice |
 | 2026-11-17 | Class members get the free modules; full access by owner's grant | Closes the paywall hole until a teacher plan exists |
 | 2026-11-17 | Lifetime €129 | Price against the amount of content |
+| 2026-12-16 | [Use Shore for the last three lessons](#shore-as-the-course-endpoint) | All students finish the same song. This revises the 16 November decision for these lessons only. |
 
 ## 16. Not verified
 

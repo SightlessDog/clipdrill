@@ -4,8 +4,6 @@ import { ClassError, billingPortal, signOutTeacher, useAccount, usePlan } from '
 import { useT } from '../i18n/useT.ts'
 import { SignIn } from './Teach.tsx'
 
-/** Where to go after the sign-in: set by the page that sent the person here, read once in main.tsx. */
-export const AFTER_SIGN_IN = 'clipdrill:after-signin'
 /** Plan names, as on the pricing page (translated there). */
 const NAME = { monthly: 'Monthly', annual: 'Annual', lifetime: 'Lifetime' } as const
 

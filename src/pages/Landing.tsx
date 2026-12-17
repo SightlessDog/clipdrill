@@ -1,5 +1,5 @@
 import { useReducer } from 'react'
-import { useEngine } from '../daw/Daw.tsx'
+import { useEngine } from '../daw/useEngine.ts'
 import { Knob } from '../daw/Knob.tsx'
 import { CLAP, HAT, KICK, OPEN_HAT, initialState, reduce, type DawState } from '../daw/model.ts'
 import { LESSONS, MODULES } from '../lessons.ts'
@@ -12,17 +12,23 @@ import { useT } from '../i18n/useT.ts'
 
 const ROWS = [{ p: OPEN_HAT, n: 'OH' }, { p: HAT, n: 'HH' }, { p: CLAP, n: 'CP' }, { p: KICK, n: 'BD' }]
 
+const HERO_TEMPO = 114
 function heroState(): DawState {
   const s = reduce(initialState(), { type: 'addDevice', t: 0, device: 'Auto Filter' })
-  const notes = [[KICK, [0, 4, 8, 12]], [CLAP, [4, 12]], [HAT, [2, 6, 10, 14]], [OPEN_HAT, [14]]] as const
-  s.tracks[0].clips[0] = { name: 'Demo', bars: 1, notes: notes.flatMap(([p, st]) => st.map(step => ({ pitch: p, step, len: 1, vel: 100 }))) }
-  return { ...s, sel: { t: 0, s: 0 }, playingSlot: [0, null, null], tempo: 122, log: [] }
+  const hits = (pitch: number, ...pairs: [number, number][]) => pairs.map(([step, vel]) => ({ pitch, step, len: 1, vel }))
+  s.tracks[0].clips[0] = { name: 'Demo', bars: 1, notes: [
+    ...hits(KICK, [0, 108], [4, 98], [8, 105], [11, 64], [12, 96]),
+    ...hits(CLAP, [4, 72], [12, 81]),
+    ...hits(HAT, [2, 73], [5, 36], [6, 61], [10, 80], [13, 40]),
+    ...hits(OPEN_HAT, [14, 58]),
+  ] }
+  return { ...s, sel: { t: 0, s: 0 }, playingSlot: [0, null, null], tempo: HERO_TEMPO, log: [] }
 }
 
 /** The hero toy: a real playable 16-step drum machine running on the lesson engine. */
 function HeroMachine() {
   const [s, dispatch] = useReducer(reduce, undefined, heroState)
-  const { pos } = useEngine(s)
+  const { pos } = useEngine(s, 'built-in')
   const clip = s.tracks[0].clips[0]!
   const filter = s.tracks[0].devices[0]
   const head = s.playing && pos >= 0 ? pos % 16 : -1
@@ -47,7 +53,7 @@ function HeroMachine() {
       </div>
       <div className="machine-bottom">
         <button className={`machine-play ${s.playing ? 'on' : ''}`} onClick={() => dispatch({ type: 'togglePlay' })}>{s.playing ? '■ Stop' : '▶ Play'}</button>
-        <Knob label="Tempo" value={s.tempo} min={70} max={170} def={122} size={44} format={v => `${Math.round(v)}`} onChange={v => dispatch({ type: 'tempo', bpm: Math.round(v) })} />
+        <Knob label="Tempo" value={s.tempo} min={70} max={170} def={HERO_TEMPO} size={44} format={v => `${Math.round(v)}`} onChange={v => dispatch({ type: 'tempo', bpm: Math.round(v) })} />
         <Knob label="Cutoff" value={filter.p.freq} min={80} max={20000} def={20000} log size={44} format={v => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${Math.round(v)}`)} onChange={v => dispatch({ type: 'param', t: 0, id: filter.id, key: 'freq', value: v })} />
       </div>
     </div>
@@ -75,7 +81,7 @@ function Flow() {
   const nodes = [
     { k: 'IN', t: 'Read one task', d: '“Duplicate the clip with ⌘D.” One skill per step, no 40-minute video.' },
     { k: 'FX', t: 'Do it for real', d: 'Click, drag and use the real shortcuts in a working Live-style simulator. With sound.' },
-    { k: 'OUT', t: 'Instant check', d: 'The step turns green the moment you get it right. You cannot skip ahead by watching.' },
+    { k: 'OUT', t: 'Instant check', d: 'Get instant feedback. If you watch a solution, try the step yourself to earn credit.' },
   ]
   const t = useT()
   return (
@@ -107,8 +113,10 @@ export function Landing() {
           <h1>{h1a}<mark>{h1mark}</mark>{h1b}</h1>
           <p className="lede">{t("Bite-size drills in a browser simulator of Live, checked as you work. Learn the real shortcuts, then turn your loop into a finished song with feedback on your own set.")}</p>
           <div className="hero-ctas">
-            <a className="btn btn-signal btn-lg" href={`#/lesson/${LESSONS[0].id}`}>{t('Start the first lesson')} →</a>
-            <a className="btn btn-ghost btn-lg" href="#/learn">{t("See the course")}</a>
+            <a className="btn btn-signal btn-lg phone-start" href="#/daily">{t('Play Daily Beat')} →</a>
+            <a className="btn btn-signal btn-lg desktop-start" href={`#/lesson/${LESSONS[0].id}`}>{t('Start the first lesson')} →</a>
+            <a className="btn btn-ghost btn-lg desktop-start" href="#/lesson/draw">{t('Make your first beat')}</a>
+            <a className="btn btn-ghost btn-lg phone-start" href="#/learn">{t("See the course")}</a>
             <a className="hero-daily" href="#/daily">{t('Or play today’s daily beat: rebuild a beat by ear, on any screen')} →</a>
           </div>
           <dl className="spec">
@@ -204,7 +212,8 @@ export function Landing() {
 
       <section className="final-cta">
         <h2>{t("Your first beat is four clicks away.")}</h2>
-        <a className="btn btn-signal btn-lg" href={`#/lesson/${LESSONS[0].id}`}>{t('Start free')} →</a>
+        <a className="btn btn-signal btn-lg phone-start" href="#/daily">{t('Play Daily Beat')} →</a>
+        <a className="btn btn-signal btn-lg desktop-start" href={`#/lesson/${LESSONS[0].id}`}>{t('Start free')} →</a>
       </section>
     </>
   )

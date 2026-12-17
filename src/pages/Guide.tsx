@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DawState } from '../daw/model.ts'
 import type { Step, Target } from '../lessons.ts'
@@ -30,6 +31,8 @@ function fallback(state: DawState, ids: string[]): Target[] {
 /** Coach marks: rings + labels on the exact controls a step needs, plus a live keycap prompt for shortcuts. */
 export function Guide({ state, step, container }: { state: DawState; step: Step | undefined; container: React.RefObject<HTMLElement | null> }) {
   const t = useT()
+  const [tabs, setTabs] = useState<Element | null>(null)
+  useEffect(() => { setTabs(container.current?.querySelector('.detail-tabs') ?? null) }, [container])
   const [rings, setRings] = useState<Ring[]>([])
   const last = useRef('')
   const scrolledFor = useRef('')
@@ -42,7 +45,7 @@ export function Guide({ state, step, container }: { state: DawState; step: Step 
   useEffect(() => {
     let raf = 0
     const measure = () => {
-      raf = requestAnimationFrame(measure)
+      raf = 0
       const box = container.current
       if (!box) return
       const find = (id: string) => box.querySelector<HTMLElement>(`[data-t="${CSS.escape(id)}"]`)
@@ -69,8 +72,31 @@ export function Guide({ state, step, container }: { state: DawState; step: Step 
       const sig = JSON.stringify(next.map(r => [Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h), r.label]))
       if (sig !== last.current) { last.current = sig; setRings(next) }
     }
-    raf = requestAnimationFrame(measure)
-    return () => cancelAnimationFrame(raf)
+    const box = container.current
+    if (!box) return
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(measure) }
+    const resize = new ResizeObserver(schedule)
+    resize.observe(box)
+    const changes = new MutationObserver(schedule)
+    const daw = box.querySelector('.daw')
+    if (daw) {
+      resize.observe(daw)
+      const editor = daw.querySelector('.detail')
+      if (editor) resize.observe(editor)
+      const velocity = daw.querySelector('.lane-key')
+      if (velocity) resize.observe(velocity)
+      changes.observe(daw, { childList: true, subtree: true })
+    }
+    box.addEventListener('scroll', schedule, true)
+    window.addEventListener('resize', schedule)
+    schedule()
+    return () => {
+      cancelAnimationFrame(raf)
+      resize.disconnect()
+      changes.disconnect()
+      box.removeEventListener('scroll', schedule, true)
+      window.removeEventListener('resize', schedule)
+    }
     // `state` is read inside fallback; re-subscribe when it changes so the closure stays current.
   }, [container, key, state])
 
@@ -83,7 +109,7 @@ export function Guide({ state, step, container }: { state: DawState; step: Step 
           {r.label && <Label text={t(r.label)} ring={r} />}
         </div>
       ))}
-      {combos.length > 0 && <KeyPrompt combos={combos} />}
+      {combos.length > 0 && tabs && createPortal(<KeyPrompt combos={combos} />, tabs)}
     </div>
   )
 }
@@ -111,7 +137,7 @@ const norm = (e: KeyboardEvent) => {
   return { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[e.key] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key)
 }
 
-/** Floating "Press ⌘ ⇧ M" panel whose keycaps light up while held. */
+/** Inline "Press ⌘ ⇧ M" panel whose keycaps light up while held. */
 function KeyPrompt({ combos }: { combos: string[] }) {
   const t = useT()
   const [down, setDown] = useState<Set<string>>(new Set())
@@ -123,7 +149,7 @@ function KeyPrompt({ combos }: { combos: string[] }) {
     return () => { removeEventListener('keydown', on, true); removeEventListener('keyup', off, true); removeEventListener('blur', clear) }
   }, [])
   return (
-    <div className="key-prompt">
+    <div className="key-prompt" aria-hidden>
       <span>{t('Press')}</span>
       {combos.map((c, i) => (
         <span key={i} className="combo">

@@ -2,7 +2,7 @@
 // works on a phone. It is Clipdrill's own game (principle 3), not a move of Live, so it uses its own pad grid.
 // The result is shared as a grid of coloured squares that gives no notes away.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useEngine } from '../daw/Daw.tsx'
+import { useEngine } from '../daw/useEngine.ts'
 import { audition } from '../daw/audio.ts'
 import { DRUM_ROWS, type DawState } from '../daw/model.ts'
 import { clip, n, rig } from '../lessons/kit.ts'
@@ -43,7 +43,7 @@ export function Daily() {
 
   const [playing, setPlaying] = useState(false)
   const state = useMemo(() => stateOf(cells, pz.tempo, playing), [cells, pz.tempo, playing])
-  const { engine, pos } = useEngine(state)
+  const { engine, pos } = useEngine(state, 'built-in')
   const head = playing && pos >= 0 ? pos % 16 : -1
 
   // The target plays on its own engine for four bars, like "Hear the target" in a lesson.
@@ -55,7 +55,7 @@ export function Daily() {
   const hear = () => {
     if (hearing) return endTarget()
     setPlaying(false)
-    stopTarget.current = audition(stateOf(puzzleCells(pz), pz.tempo, false), 4)
+    stopTarget.current = audition(stateOf(puzzleCells(pz), pz.tempo, false), 4, 'built-in')
     setHearing(true)
     targetTimer.current = window.setTimeout(() => setHearing(false), (4 * 4 * 60000) / pz.tempo + 200)
   }

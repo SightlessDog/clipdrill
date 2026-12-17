@@ -1,3 +1,4 @@
+import { ASSISTED, SHOWN, grade } from '../mastery.ts'
 import { LESSONS, MODULES } from '../lessons.ts'
 import { level, update, useProgress } from '../progress.ts'
 import { CrewPicker } from '../crew.tsx'
@@ -29,7 +30,7 @@ export function CourseGrid({ compact = false }: { compact?: boolean }) {
                   <span className="pad-led" aria-hidden />
                   <span className="pad-title">{t(l.title)}</span>
                   {!compact && <span className="pad-blurb">{t(l.blurb)}</span>}
-                  <span className="pad-meta">{done ? t('Done') : l.id === nextId ? t('Up next') : `${l.steps.length} ${t('drills')}`}{locked ? ` · ${t('Pro')}` : ''}</span>
+                  <span className="pad-meta">{done ? t('Done') : l.steps.some((_, i) => grade(p, l, i) === SHOWN) ? t('Retry shown steps') : l.id === nextId ? t('Up next') : `${l.steps.length} ${t('drills')}`}{locked ? ` · ${t('Pro')}` : ''}</span>
                 </a>
               )
             })}
@@ -45,7 +46,7 @@ export function Learn() {
   const t = useT()
   const lv = level(p.xp)
   const totalSteps = LESSONS.reduce((n, l) => n + l.steps.length, 0)
-  const doneSteps = LESSONS.filter(l => p.done.includes(l.id)).reduce((n, l) => n + l.steps.length, 0)
+  const doneSteps = LESSONS.reduce((n, l) => n + l.steps.filter((_, i) => grade(p, l, i) >= ASSISTED).length, 0)
   const next = LESSONS.find(l => !p.done.includes(l.id))
   const today = dayKey(), streak = streakNow(p.streak, today), dailyDone = p.daily.day === today && p.daily.over
   return (

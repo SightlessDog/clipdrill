@@ -197,3 +197,6 @@ export const present = (on: boolean) => later(m => m.present(on))
 export const publish = (l: Omit<Live, 'from'> | null) => later(m => m.publish(l))
 export const sendActions = (id: string, a: Action[]) => later(m => m.sendActions(id, a))
 export const reportProgress = (lesson: string | null, step: number) => { if (session?.role === 'student') later(m => m.reportProgress(lesson, step)) }
+
+/** Where to go after the sign-in: set by the page that sent the person here, read once in main.tsx. */
+export const AFTER_SIGN_IN = 'clipdrill:after-signin'
