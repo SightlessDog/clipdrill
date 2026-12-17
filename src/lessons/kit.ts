@@ -1,5 +1,5 @@
 import {
-  CLAP, HAT, HIGH_CONGA, KICK, LOW_CONGA, OPEN_HAT, SHAKER, SIDE_STICK, TAMBOURINE, initialState, reduce, steps,
+  CLAP, HAT, HIGH_CONGA, KICK, LOW_CONGA, OPEN_HAT, SHAKER, SIDE_STICK, TAMBOURINE, SYNTH_DEFAULTS, initialState, reduce, steps,
   type Action, type Clip, type DawState, type Device, type Kind, type Note, type Track,
 } from '../daw/model.ts'
 
@@ -8,6 +8,8 @@ export type Target = string | [id: string, label: string]
 
 // `log` holds only actions taken since the current step became active.
 export interface Step {
+  /** Stable progress key. Existing steps default to their original index. Pin keys before reordering. */
+  key?: string
   text: string
   hint: string
   check: (s: DawState, log: string[]) => boolean
@@ -26,6 +28,8 @@ export interface Lesson {
   id: string; title: string; blurb: string; setup?: () => DawState; steps: Step[]
   /** Spoken and shown when the lesson opens: a welcome and what the lesson is for. Filled in from intros.ts. */
   intro?: string
+  /** Optional fixed mix for a course export. Studio sets remain unrestricted. */
+  reference?: { checkpoints?: ((s: DawState) => boolean)[]; matches: (s: DawState) => boolean; file: string }
   /** Shown at completion: the same skill, repeated in the real program. */
   inLive?: string[]
 }
@@ -38,60 +42,75 @@ export const clip = (name: string, notes: Note[], bars = 1): Clip => ({ name, ba
 export const every = (pitch: number, list: number[], len = 1, vel = 100) => list.map(s => n(pitch, s, len, vel))
 
 // ---- the course's music: C minor, 124 BPM, one chord per bar over four bars: Cm9, Abmaj9, Ebmaj9, Bbadd9 ----
-// Nobody has heard these parts. They are written by the rules of harmony and groove and set by measured levels
-// (scripts/e2e/music.mjs). Pitches are MIDI numbers; the simulator names 60 "C3".
+// The mix is checked by scripts/e2e/music.mjs. The editor labels MIDI note 60 as C3.
 export const TEMPO = 124
 /** A clip from one list of notes per bar. */
 export const bars = (name: string, list: Note[][]) => clip(name, list.flatMap((b, i) => b.map(x => ({ ...x, step: x.step + i * 16 }))), list.length)
 const four = (vel: number) => every(KICK, [0, 4, 8, 12], 1, vel)
 
 // Drums: kick on every beat, a softer clap on 2 and 4, closed hats on the offbeats with accents.
-export const BEAT = clip('Beat', [...four(112), ...every(CLAP, [4, 12], 1, 84), n(HAT, 2, 1, 84), n(HAT, 6, 1, 70), n(HAT, 10, 1, 88), n(HAT, 14, 1, 74)])
+export const BEAT = clip('Beat', [...four(112), n(CLAP, 4, 1, 69), n(CLAP, 12, 1, 75), n(HAT, 2, 1, 84), n(HAT, 6, 1, 70), n(HAT, 10, 1, 88), n(HAT, 14, 1, 74)])
 /** The same beat as a machine plays it: every hat equally loud. For lessons where the learner fixes that. */
-export const BEAT_FLAT = clip('Beat', [...four(112), ...every(CLAP, [4, 12], 1, 84), ...every(HAT, [2, 6, 10, 14])])
+export const BEAT_FLAT = clip('Beat', [...four(112), n(CLAP, 4, 1, 69), n(CLAP, 12, 1, 75), ...every(HAT, [2, 6, 10, 14])])
 // The second beat: quiet 16th hats between the accents, and an open hat that lifts into the next bar.
-export const BEAT_B = clip('Beat B', [...four(112), ...every(CLAP, [4, 12], 1, 86), n(HAT, 2, 1, 88), n(HAT, 6, 1, 74), n(HAT, 10, 1, 90),
-  n(HAT, 3, 1, 44), n(HAT, 7, 1, 50), n(HAT, 11, 1, 44), n(HAT, 13, 1, 48), n(OPEN_HAT, 14, 1, 72)])
+export const BEAT_B = clip('Beat B', [...four(112), n(CLAP, 4, 1, 72), n(CLAP, 12, 1, 77), n(HAT, 2, 1, 88), n(HAT, 6, 1, 74), n(HAT, 10, 1, 90),
+  n(HAT, 3, 1, 44), n(HAT, 7, 1, 50), n(HAT, 11, 1, 44), n(HAT, 13, 1, 48), n(OPEN_HAT, 14, 1, 60)])
 
-// Bass: the root, short on beat 1 under the kick, then between the beats, and an octave pickup into the next bar.
+// Let the kick speak before the bass swells. The rising octave in bar three answers bar one.
 export const ROOTS = [36, 32, 39, 34] // C1, Ab0, Eb1, Bb0
-const bassBar = (r: number, i: number) => [n(r, 0, 1, 92), n(r, 3, 2, 100), n(r, 6, 2, 96), n(r, 10, 2, 100), ...(i % 2 ? [n(r + 7, 12, 1, 72)] : []), n(r + 12, 14, 1, 80)]
-export const BASS = bars('Bass', ROOTS.map(bassBar))
+const [c, ab, eb, bb] = ROOTS
+const bassPhrase = [
+  [n(c, 0, 5, 85), n(c, 6, 3, 92), n(c + 7, 11, 2, 70), n(c, 14, 2, 74)],
+  [n(ab, 0, 6, 89), n(ab, 7, 4, 84), n(ab + 7, 13, 2, 69)],
+  [n(eb, 0, 5, 85), n(eb, 6, 3, 90), n(eb + 12, 11, 2, 62), n(eb + 7, 14, 2, 71)],
+  [n(bb, 0, 6, 87), n(bb, 7, 5, 83), n(c, 15, 1, 61)],
+]
+export const BASS = bars('Bass', bassPhrase)
 /** The first half of the progression (Cm, Ab) and the second (Eb, Bb), for sets with two scenes. */
-export const BASS_A = bars('Bass', ROOTS.slice(0, 2).map(bassBar)), BASS_B = bars('Bass B', ROOTS.slice(2).map(bassBar))
+export const BASS_A = bars('Bass', bassPhrase.slice(0, 2)), BASS_B = bars('Bass B', bassPhrase.slice(2))
 
-// Piano: close voicings without the root, top line D, C, D, C. Held, with a softer push on the "and" of beat 3.
-export const VOICINGS = [[63, 67, 70, 74], [63, 67, 70, 72], [65, 67, 70, 74], [62, 65, 70, 72]]
-const keysBar = (v: number[]) => [...v.map((p, i) => n(p, 0, 10, [64, 60, 66, 74][i])), ...v.slice(1).map((p, i) => n(p, 10, 5, [50, 54, 62][i]))]
+// Spread the lower voices. Let the top note arrive late, then answer it in the gaps.
+export const VOICINGS = [[55, 63, 70, 74], [55, 63, 70, 72], [55, 62, 65, 70], [53, 62, 65, 72]]
+// Roll the inner voices up to the melody. Its last answer leads back into Cm9.
+const answers = [
+  [n(75, 12, 2, 58), n(70, 14, 2, 51)],
+  [n(67, 13, 3, 54)],
+  [n(74, 12, 3, 62)],
+  [n(70, 12, 2, 59), n(65, 15, 1, 46)],
+]
+const pianoPhrase = VOICINGS.map(([low, mid, high, top], i) => [
+  n(low, 0, 14, 56), n(mid, i % 2 ? 2 : 1, 12, 61), n(high, i % 2 ? 5 : 3, 9, 55),
+  n(top, i % 2 ? 7 : 6, 6, 73),
+  ...answers[i],
+])
 const stabBar = (v: number[]) => [...v.map((p, i) => n(p, 0, 2, [72, 68, 74, 84][i])), ...v.map((p, i) => n(p, 10, 2, [60, 58, 62, 70][i]))]
-export const KEYS = bars('Chords', VOICINGS.map(keysBar))
-export const KEYS_A = bars('Chords', VOICINGS.slice(0, 2).map(keysBar)), KEYS_B = bars('Chords', VOICINGS.slice(2).map(keysBar))
+export const KEYS = bars('Chords', pianoPhrase)
+export const KEYS_A = bars('Chords', pianoPhrase.slice(0, 2)), KEYS_B = bars('Chords', pianoPhrase.slice(2))
 /** The same chords as short stabs: the gaps are what a delay fills. */
 export const STABS = bars('Chords', VOICINGS.map(stabBar))
 /** One bar for the lessons that name the chords: C minor, then F minor (Cm7 and Fm7 with C at the bottom). */
 export const KEYS_CF = clip('Chords', [...[60, 63, 67, 70].map((p, i) => n(p, 0, 7, [62, 60, 64, 72][i])), ...[60, 63, 65, 68].map((p, i) => n(p, 8, 7, [62, 60, 64, 72][i]))])
 
-// Kalimba: the hook, in C minor pentatonic. Bars 1 and 2 ask (G Bb C, then down from C), bar 3 repeats the question
-// and climbs to Eb, bar 4 answers downwards to F and leaves the rest of the bar empty.
+// A falling fourth, a step back up and a pause for the dotted-eighth echo.
 export const HOOK = [
-  [n(79, 0, 2, 92), n(82, 3, 2, 74), n(84, 6, 3, 98), n(82, 11, 2, 70), n(79, 14, 2, 84)],
-  [n(84, 0, 2, 94), n(82, 3, 2, 74), n(79, 6, 4, 90), n(77, 12, 1, 66), n(79, 14, 2, 78)],
-  [n(79, 0, 2, 92), n(82, 3, 2, 74), n(84, 6, 3, 96), n(87, 10, 3, 102), n(84, 14, 2, 80)],
-  [n(82, 0, 2, 92), n(79, 3, 2, 76), n(77, 6, 4, 88)],
+  [n(79, 2, 4, 87), n(74, 8, 3, 71), n(75, 11, 3, 79)],
+  [n(72, 3, 6, 84), n(67, 11, 3, 64), n(70, 15, 1, 55)],
+  [n(79, 2, 4, 83), n(77, 8, 2, 68), n(74, 11, 4, 76)],
+  [n(72, 3, 3, 75), n(70, 6, 5, 80)],
 ]
 export const KALIMBA = bars('Kalimba', HOOK), KALIMBA_A = bars('Kalimba', HOOK.slice(0, 2)), KALIMBA_B = bars('Kalimba', HOOK.slice(2))
 
-// Strings: two long notes under the piano's level. Eb and G over the first two bars, then D and G, then D and F.
-export const STRINGS_A = clip('Strings', [n(75, 0, 32, 56), n(79, 0, 32, 62)], 2)
-export const STRINGS_B = clip('Strings', [n(74, 0, 16, 56), n(79, 0, 16, 60), n(74, 16, 16, 56), n(77, 16, 16, 60)], 2)
+// A lower, slowly moving inner voice under the piano.
+export const STRINGS_A = clip('Strings', [n(63, 0, 30, 55), n(67, 6, 25, 56)], 2)
+export const STRINGS_B = clip('Strings', [n(62, 0, 31, 52), n(67, 0, 14, 54), n(65, 16, 15, 58)], 2)
 export const STRINGS = clip('Strings', [...STRINGS_A.notes, ...STRINGS_B.notes.map(x => ({ ...x, step: x.step + 32 }))], 4)
 
 // Percussion: shaker 16ths with the offbeat 8ths accented, and a two-bar conga figure that stays off beats 2 and 4.
-const shaker = Array.from({ length: 16 }, (_, s) => n(SHAKER, s, 1, s % 4 === 2 ? 76 : s % 4 === 0 ? 46 : 40))
+const shaker = [34, 21, 64, 32, 27, 24, 49, 21, 36, 22, 68, 40, 26, 22, 53, 31].map((velocity, step) => n(SHAKER, step, 1, velocity))
 export const SHAKE = clip('Shaker', shaker)
 export const PERC = bars('Perc', [
-  [...shaker, n(HIGH_CONGA, 3, 1, 70), n(HIGH_CONGA, 6, 1, 60), n(LOW_CONGA, 10, 1, 78), n(HIGH_CONGA, 11, 1, 52), n(TAMBOURINE, 12, 1, 44), n(SIDE_STICK, 14, 1, 60)],
-  [...shaker, n(HIGH_CONGA, 3, 1, 70), n(LOW_CONGA, 7, 1, 66), n(SIDE_STICK, 9, 1, 56), n(HIGH_CONGA, 10, 1, 72), n(TAMBOURINE, 12, 1, 44), n(LOW_CONGA, 14, 1, 80), n(HIGH_CONGA, 15, 1, 54)],
+  [...shaker, n(LOW_CONGA, 3, 1, 69), n(HIGH_CONGA, 11, 1, 54), n(SIDE_STICK, 14, 1, 45)],
+  [...shaker, n(HIGH_CONGA, 3, 1, 58), n(LOW_CONGA, 7, 1, 68), n(TAMBOURINE, 12, 1, 37), n(LOW_CONGA, 14, 1, 62), n(HIGH_CONGA, 15, 1, 43)],
 ])
 
 /** Build a state with clips placed at [track, slot]. The tempo is the course's unless the patch sets one. */
@@ -104,10 +123,10 @@ export function rig(clips: [number, number, Clip][], patch: Partial<DawState> = 
 }
 
 /** Fader (dB) and pan per instrument, set so that the full band stays under the Main limiter (measured in scripts/e2e/music.mjs). */
-export const LEVELS: Record<Kind, [volume: number, pan: number]> = { drums: [-4, 0], bass: [-9, 0], keys: [-7, 0], synth: [-8, 0], perc: [-10, 18], pluck: [-1, -14], strings: [-6, 8] }
+export const LEVELS: Record<Kind, [volume: number, pan: number]> = { drums: [-4, 0], bass: [-9, 0], keys: [-7, 0], synth: [-8, 0], perc: [-11, 18], pluck: [-3.5, -14], strings: [-13, 8] }
 const echo = (id: number): Device[] => [
   { id, type: 'Delay', on: true, p: { time: 3, feedback: 0.4, mix: 0.25 } },
-  { id: id + 1, type: 'Reverb', on: true, p: { decay: 2.2, mix: 0.2 } },
+  { id: id + 1, type: 'Reverb', on: true, p: { decay: 3.2, mix: 0.24 } },
 ]
 export const PERCUSSION: [Kind, (Clip | null)[]] = ['perc', [PERC]], HOOKS: [Kind, (Clip | null)[]] = ['pluck', [KALIMBA]], PAD: [Kind, (Clip | null)[]] = ['strings', [STRINGS]]
 /**
@@ -129,6 +148,18 @@ export function band(make: () => DawState, layers: [Kind, (Clip | null)[]][] = [
     s.tracks.forEach((tr, i) => { [tr.volume, tr.pan] = LEVELS[tr.kind]; Object.assign(tr, opts.mix?.[i]) })
     const playingSlot = s.tracks.map((tr, i) => (opts.armed?.includes(i) && tr.clips[0] ? 0 : first.playingSlot[i] ?? null))
     return { ...s, playingSlot, sel: first.sel, selNotes: first.selNotes, detail: first.detail, log: first.log }
+  }
+}
+
+/** The backing mix for the early performance and mixing lessons. Keep the effects exercises dry. */
+export function ensemble(...args: Parameters<typeof band>) {
+  const make = band(...args)
+  return () => {
+    const s = make()
+    const [, bass, keys] = s.tracks
+    bass.synth = { ...SYNTH_DEFAULTS.bass, cutoff: 130, env: 1.8, attack: 0.016, sustain: 0.8, release: 0.13 }
+    keys.devices = [{ id: 9100, type: 'Reverb', on: true, p: { decay: 2.8, mix: 0.22 } }]
+    return s
   }
 }
 

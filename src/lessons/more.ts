@@ -1,10 +1,10 @@
 // Lessons added after the first course: skills every Live course teaches that the first version left out.
 // The course order is set in PLAN (src/lessons.ts).
 import type { Action, ArrClip, Clip, DawState } from '../daw/model.ts'
-import { HAT, reduce } from '../daw/model.ts'
-import { review, type Rule } from '../coach.ts'
+import { reduce } from '../daw/model.ts'
+import { groove, matchesGroove } from './shore.ts'
 import {
-  BASS, BASS_A, BASS_B, BEAT, BEAT_B, BEAT_FLAT, HOOKS, KALIMBA_A, KALIMBA_B, KEYS, KEYS_A, KEYS_B, PAD, PERC, PERCUSSION, SHAKE, STABS,
+  BASS, BASS_A, BASS_B, BEAT, BEAT_B, HOOKS, KALIMBA_A, KALIMBA_B, KEYS, KEYS_A, KEYS_B, PERC, PERCUSSION, SHAKE, STABS,
   answered, band, clip, device, inClip, n, onTrack, rig, used, work, type Lesson, type Move,
 } from './kit.ts'
 
@@ -45,15 +45,10 @@ const PLAY: A[] = [{ type: 'insert', step: 0 }, { type: 'togglePlay' }]
 const comp = (s: DawState) => device(s, 1, 'Compressor')?.p
 const SUB = clip('Sub', [n(36, 0, 16)])
 
-// ---- loop to song: the set check rules (src/coach.ts) are the step checks ----
+// ---- loop to song ----
 const BLOCK = 8 * 16
 /** A clip looped in 8-bar blocks, `count` times from bar 1. */
 const blocks = (c: Clip, count: number): ArrClip[] => Array.from({ length: count }, (_, i) => ({ start: i * BLOCK, len: BLOCK, clip: structuredClone(c) }))
-const songEnd = (s: DawState) => Math.max(0, ...s.arr.flat().map(c => c.start + c.len))
-const MIX: Rule[] = ['duck', 'lowcut', 'hats', 'hot', 'reverb', 'solo'], SHAPE: Rule[] = ['loop', 'short', 'start', 'same']
-const open = (s: DawState, rules: Rule[]) => review(s).find(f => rules.includes(f.id))
-const status = (s: DawState, rules: Rule[]) => open(s, rules)?.title ?? 'All checks pass'
-
 // ---- the Arrangement Loop ----
 const B = 16
 // ---- device order: the same two devices with the same settings, in the order given ----
@@ -239,9 +234,9 @@ export const MORE: Lesson[] = [
     ],
   },
   {
-    id: 'export', title: 'Export your song', blurb: 'Turn the Arrangement into an audio file.',
+    id: 'export', title: 'Export the Shore groove', blurb: 'Save eight bars for the next lesson.',
     inLive: ['Play the whole song once and listen for mistakes.', 'Choose Export Audio/Video from the File menu, or press Cmd+Shift+R (Ctrl+Shift+R on Windows).', 'Leave Rendered Track on Main, click Export and choose where to save the file.'],
-    setup: song(),
+    setup: groove, reference: { matches: matchesGroove, file: 'Shore-groove.wav' },
     steps: [
       {
         why: 'An export contains exactly what you hear. Listen from the start before you make the file.',
@@ -255,7 +250,7 @@ export const MORE: Lesson[] = [
       {
         why: 'Main is the sum of all tracks after the mixer. Render Length is the length of your Arrangement.',
         text: 'Leave Rendered Track on Main and click Export. Your browser saves the song as a WAV file.', hint: 'If you closed the dialog, click Export in the Control Bar again.',
-        check: (_, log) => used(log, 'mark:exported'), at: () => [['export-go', 'Click'], 'export'],
+        check: (s, log) => used(log, 'mark:exported') && matchesGroove(s), at: () => [['export-go', 'Click'], 'export'],
       },
     ],
   },
@@ -264,7 +259,7 @@ export const MORE: Lesson[] = [
     inLive: ['Put Compressor on the bass track and unfold its Sidechain section with the toggle in the title bar.', 'Switch Sidechain on and choose the kick or drum track under Audio From.', 'Lower the Threshold until the bass dips on every kick.'],
     // The bass holds C under all four chords, so the dip on every kick is easy to hear. No kalimba: it would cover that.
     // The fader is lower than elsewhere, because the note never stops.
-    setup: band(rig([[0, 0, BEAT], [1, 0, SUB], [2, 0, KEYS]], { sel: { t: 1, s: 0 } }), [PERCUSSION], { mix: [{}, { volume: -13 }] }),
+    setup: band(rig([[0, 0, BEAT], [1, 0, SUB], [2, 0, KEYS]], { sel: { t: 1, s: 0 } }), [PERCUSSION], { mix: [{}, { volume: -13 }, {}, { volume: -14 }] }),
     steps: [
       { text: 'Drag Compressor from the Browser onto the Bass track.', hint: 'Or select the Bass track and double-click Compressor in the Browser.', check: s => !!comp(s), at: () => [['browser-Compressor', 'Drag onto Bass'], 'track-1'] },
       {
@@ -391,40 +386,6 @@ export const MORE: Lesson[] = [
       },
     ],
   },
-  {
-    // Capstone: no rings. The step checks are the Studio's set check rules, so the learner meets the same feedback there.
-    id: 'finish', title: 'Finish a song', blurb: 'From a loop to an exported song. The set check marks what is missing.',
-    inLive: ['Fix the loop first: sidechain, low cut, softer offbeats.', 'Get it into the Arrangement, at least 32 bars, and give every 8-bar section its own set of parts.', 'Automate one control, listen from the start, then export.'],
-    // The hats are flat on purpose: the first step is to fix them.
-    setup: band(rig([[0, 0, BEAT_FLAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD]),
-    steps: [
-      {
-        why: 'Fix the loop before you copy it. Every copy carries its problems.',
-        text: 'Fix the mix of the loop: give the bass a sidechain from the drums, give the keys a low cut, and make some hi-hats softer.',
-        hint: 'Compressor on the bass with Audio From set to 1 Drums. EQ Eight on the keys with Low Cut above 100 Hz. Lower the velocity of one or two hats.',
-        check: s => !open(s, MIX), progress: s => status(s, MIX),
-      },
-      {
-        text: 'Put the loop into the Arrangement. Make the song at least 32 bars long.', hint: 'Arrangement Record and launch Scene 1, or record a few bars and copy the clips with Cmd+D.',
-        check: s => songEnd(s) >= 32 * 16, progress: s => status(s, ['loop', 'short']),
-      },
-      {
-        why: 'A song needs contrast: parts arrive, leave and come back.',
-        text: 'Shape the sections. Let the parts start at different times and take a part out somewhere in the middle.', hint: 'Delete clips for an intro and a breakdown, as in Loop to song: subtract. Keep the song at least 32 bars long.',
-        check: s => songEnd(s) >= 32 * 16 && !open(s, SHAPE), progress: s => status(s, SHAPE),
-      },
-      {
-        why: 'Movement over time keeps a long song alive.',
-        text: 'Automate one control somewhere in the song.', hint: 'Press A for Automation Mode, pick a control on a track and double-click to add breakpoints.',
-        check: s => s.auto.some(l => Object.values(l).some(p => p.length > 0)),
-      },
-      {
-        why: 'A song is finished when you can send it to someone.',
-        text: 'Listen from bar 1, then export your song.', hint: 'Click Export in the Control Bar, then Export in the dialog.',
-        check: (_, log) => used(log, 'mark:exported'),
-      },
-    ],
-  },
 ]
 
 export const MORE_SOLUTIONS: Record<string, Move[][]> = {
@@ -442,14 +403,6 @@ export const MORE_SOLUTIONS: Record<string, Move[][]> = {
     [{ type: 'arrSelect', t: 1, i: 0 }, k({ type: 'arrDelete' })],
     [s => ({ type: 'arrSelect', t: 0, i: arrAt(s, 0, 256) }), k({ type: 'arrDelete' })],
     PLAY,
-  ],
-  finish: [
-    [{ type: 'addDevice', t: 1, device: 'Compressor' }, param(1, 'sc', 0), { type: 'addDevice', t: 2, device: 'EQ Eight' }, param(2, 'lowcut', 200),
-      { type: 'select', t: 0, s: 0 }, pick(0, HAT, 2), { type: 'velocity', vel: 70 }],
-    [0, 1, 2, 3, 4, 5].flatMap(t => [0, 1, 2, 3].map((b): A => ({ type: 'arrRecord', t, slot: 0, start: b * BLOCK, len: BLOCK }))),
-    [{ type: 'arrSelect', t: 0, i: 0 }, k({ type: 'arrDelete' }), s => ({ type: 'arrSelect', t: 0, i: arrAt(s, 0, 256) }), k({ type: 'arrDelete' })],
-    [{ type: 'autoPoint', t: 2, id: 'volume', step: 0, v: 0.3 }, { type: 'autoPoint', t: 2, id: 'volume', step: BLOCK, v: 0.8 }],
-    [...PLAY, { type: 'stop' }, { type: 'mark', value: 'export-open' }, { type: 'mark', value: 'exported' }],
   ],
   'note-length': [
     [{ type: 'launch', t: 2, s: 0 }],

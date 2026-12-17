@@ -1,3 +1,6 @@
+import { preview, previewCue } from './lessons/preview.ts'
+import { historyLog } from './daw/model.ts'
+import { recordStep, SHOWN, MASTERED, ASSISTED, grade as stepGrade } from './mastery.ts'
 // Run: npm test. Replays a known solution for every lesson and asserts each step passes in order.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -8,6 +11,8 @@ import { fromAccount, merge, toAccount } from './account-progress.ts'
 import { UI_STRINGS, isCovered, translate, type Lang } from './i18n/index.ts'
 import { SOLUTIONS as ALL } from './lessons/solutions.ts'
 import { CREW_IDS, CREW_TRAITS, MAX_LINK, NO_STREAK, atRisk, bump, dailyNumber, decodeBeat, encodeBeat, grade, puzzle, puzzleCells, shareText, solved, streakNow, type Cells } from './game.ts'
+import { groove, matchesGroove, matchesShore } from './lessons/shore.ts'
+import { demoSong, TOTAL } from './pages/demo-song.ts'
 import { rig, BEAT, BASS, KEYS } from './lessons/kit.ts'
 
 // Generated lines (progress feedback, guide labels) seen while replaying; they need translations too.
@@ -137,7 +142,7 @@ for (const l of LESSONS) { const s = l.setup?.() ?? initialState(); l.steps.forE
   // Undo by the button is not the shortcut the step teaches.
   const draw = LESSONS.find(l => l.id === 'draw')!, undo = draw.steps.find(x => x.text.includes('[[Cmd+Z]]'))!
   const beat = [0, 4, 8, 12].reduce((x, step) => reduce(x, { type: 'toggleNote', pitch: KICK, step }), draw.setup!())
-  assert.equal(undo.check(beat, ['toggleNote', 'undo']), false); assert.equal(undo.check(beat, ['toggleNote', 'undo:kbd']), true)
+  assert.equal(undo.check(beat, ['toggleNote', 'undo']), false); assert.equal(undo.check(beat, ['toggleNote', 'undo:kbd']), false)
 }
 
 for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/lessons/intros.ts`)
@@ -206,6 +211,13 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
   s.tracks[0].clips[0] = beat; s.tracks[1].clips[0] = line(36); s.tracks[2].clips[0] = line(48)
   assert.equal(ids(s), 'duck,hats,loop,lowcut')
 
+  const muted = reduce(s, { type: 'mute', t: 1 })
+  assert.equal(ids(muted), 'hats,loop')
+  const high = structuredClone(s)
+  high.tracks[2].clips[0] = line(74)
+  assert.equal(ids(high), 'duck,hats,loop')
+  const apart = { ...s, arr: [[{ start: 0, len: BAR, clip: beat }], [{ start: BAR, len: BAR, clip: line(36) }], []] }
+  assert.equal(ids(apart), 'hats,short', 'separate parts and unused Session clips should not prompt EQ or ducking')
   // Into an 8-bar Arrangement where everything starts at once.
   s = { ...s, arr: s.tracks.map(tr => [{ start: 0, len: 8 * BAR, clip: tr.clips[0]! }]) }
   assert.equal(ids(s), 'duck,hats,lowcut,short,start')
@@ -411,4 +423,96 @@ for (const l of LESSONS) assert.ok(l.intro, `${l.id}: no spoken intro in src/les
   for (const lang of ['es', 'de'] as const) assert.deepEqual(CREW_IDS.map(id => CREW_TRAITS[id]).filter(x => !isCovered(lang, x)), [], `${lang}: crew traits without a translation`)
 }
 
+
+{
+  const lesson = LESSONS[0]
+  let book: { done: string[], grades?: Record<string, number> } = { done: [] }
+  for (const i of lesson.steps.keys()) {
+    const next = recordStep(book, lesson, i, SHOWN)
+    assert.equal(next.gain, 0)
+    book = next
+  }
+  assert.deepEqual(book.done, [])
+  const base = { ...book, xp: 0, name: '', best: {} }
+  assert.deepEqual(fromAccount(toAccount(base)).grades, book.grades)
+  for (const i of lesson.steps.keys()) {
+    const next = recordStep(book, lesson, i, i ? MASTERED : ASSISTED)
+    assert.equal(next.gain, i === 3 ? 60 : i ? 10 : 5)
+    book = next
+  }
+  assert.deepEqual(book.done, ['launch'])
+  assert.equal(recordStep(book, lesson, 3, MASTERED).gain, 0)
+  assert.equal(stepGrade(merge(base, { ...base, ...book }), lesson, 0), ASSISTED)
+  assert.equal(stepGrade({ done: ['launch'] }, lesson, 0), MASTERED)
+  assert.equal(stepGrade(recordStep(book, lesson, 1, SHOWN), lesson, 1), MASTERED)
+}
+{
+  const draw = LESSONS.find(l => l.id === 'draw')!
+  const beat = [0, 4, 8, 12].reduce((x, step) => reduce(x, { type: 'toggleNote', pitch: KICK, step }), draw.setup!())
+  for (const step of [1, 10]) {
+    const extra = reduce(beat, { type: 'toggleNote', pitch: KICK, step })
+    const log = historyLog(extra, beat, 'undo', 'kbd').slice(beat.log.length)
+    assert.equal(draw.steps[3].check(beat, log), step === 10)
+    assert.equal(draw.steps[4].check(extra, historyLog(beat, extra, 'redo', 'kbd')), step === 10)
+  }
+}
+for (const lesson of LESSONS) {
+  const cue = previewCue(lesson.id)
+  if (!cue) continue
+  for (const lang of ['es', 'de'] as const) assert.ok(isCovered(lang, cue))
+  const original = lesson.setup!()
+  const before = preview(lesson, false), after = preview(lesson, true)
+  assert.notDeepEqual(before.tracks, after.tracks, lesson.id)
+  assert.deepEqual(original, lesson.setup!(), 'preview changed the lesson')
+  assert.deepEqual(after.log, [])
+}
+// The final two solutions reconstruct the shared score from independent lesson starts.
+{
+  const excerpt = groove(), song = demoSong()
+  assert.equal(song.tempo, 112)
+  assert.equal(TOTAL, 64)
+  assert.equal(song.tracks.length, 7)
+  assert.ok(matchesShore(sanitize(song)!))
+  assert.ok(matchesGroove(sanitize(excerpt)!))
+  for (const [id, expected] of [['capstone', excerpt], ['finish', song]] as const) {
+    const lesson = lessonById(id)!
+    let s = lesson.setup!()
+    assert.ok(!lesson.reference!.matches(s))
+    for (const [i, moves] of ALL[id].entries()) {
+      assert.ok((lesson.reference!.checkpoints?.[i] ?? lesson.reference!.matches)(s))
+      for (const m of moves) s = reduce(s, typeof m === 'function' ? m(s) : m)
+    }
+    assert.deepEqual(s.arr, expected.arr)
+    assert.deepEqual(s.tracks, expected.tracks)
+    assert.deepEqual(s.auto, expected.auto)
+    assert.ok(lesson.reference!.matches(s))
+    assert.ok(!lesson.reference!.matches(reduce(s, { type: 'mute', t: 1 })))
+  }
+  const last = lessonById('finish')!.steps.at(-1)!
+  assert.ok(!last.check(song, []))
+  for (const edit of [
+    { type: 'tempo', bpm: 124 }, { type: 'mute', t: 0 }, { type: 'solo', t: 1 },
+    { type: 'arrMove', t: 0, i: 0, start: 0 }, { type: 'autoPoint', t: 2, id: 'volume', step: 0, v: 0.1 },
+    { type: 'stopAll' },
+  ] as const) assert.ok(!last.check(reduce(song, edit), ['mark:exported']), edit.type)
+}
+
+// Keep the full demo playable and editable after changes to the score.
+{
+  const song = demoSong()
+  assert.equal(song.arr.length, song.tracks.length)
+  song.arr.forEach((lane, i) => {
+    const pitches = new Set(pitchRows(song.tracks[i].kind).map(row => row.pitch))
+    for (const { start, len, clip } of lane) {
+      assert.ok(start + len <= TOTAL * 16)
+      for (const note of clip.notes) {
+        assert.ok(pitches.has(note.pitch), clip.name)
+        assert.ok(note.step + note.len <= clip.bars * 16, clip.name)
+      }
+    }
+    for (const line of Object.values(song.auto[i])) {
+      assert.ok(line.every(point => point.v >= 0 && point.v <= 1), song.tracks[i].name)
+    }
+  })
+}
 console.log(`ok: ${LESSONS.length} lessons, ${LESSONS.reduce((n, l) => n + l.steps.length, 0)} steps`)

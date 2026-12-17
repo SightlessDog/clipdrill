@@ -73,9 +73,8 @@ await p.evaluate(async () => {
     async measure(state, { stems = false, block = 0 } = {}) {
       const { s, bars, song } = heard(state), all = notes(s)
       // A loop is rendered twice and measured on its second pass: that is how it sounds once echoes and tails have
-      // come around. A song is rendered once. In both, the render's first moments are not measured: a fader takes
-      // about 50 ms to come down from 0 dB at the start of an export (audio.ts sets it with a time constant).
-      const length = song ? bars : bars * 2, skip = song ? 4410 : Math.round((bars * 4 * 60 * 44100) / s.tempo)
+      // come around. A song is rendered once. Measure songs from their first sample.
+      const length = song ? bars : bars * 2, skip = song ? 0 : Math.round((bars * 4 * 60 * 44100) / s.tempo)
       const sound = async x => level(await render(x, length), s.tempo, block, skip)
       const out = { tempo: s.tempo, tracks: s.tracks.length, bars, notes: all.length, size: pack(state).length, outside: [...new Set(all.filter(x => !isKit(x.kind) && !MINOR.includes(x.pitch % 12)).map(x => x.pitch))] }
       if (!all.length) return out

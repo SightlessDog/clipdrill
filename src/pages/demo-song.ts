@@ -1,10 +1,8 @@
-// The reference song of #/demo: 64 bars in the Arrangement, built from the course's own material (src/lessons/kit.ts)
-// with everything the simulator has: seven tracks, sidechain from the kick, automation, and a few effects.
-// Nobody has heard it. Its levels are measured in scripts/e2e/music.mjs; whether it is good, a person must say.
-import { CLAP, HAT, KICK, OPEN_HAT, initialState, reduce, type ArrClip, type Clip, type DawState, type Device, type Kind, type Point } from '../daw/model.ts'
-import { BASS, BEAT_B, HOOK, KALIMBA, KEYS, LEVELS, PERC, ROOTS, SHAKE, STRINGS, TEMPO, VOICINGS, bars, clip, every, n } from '../lessons/kit.ts'
+// A 64-bar original arrangement. All parts stay editable in the simulator.
+import { CLAP, HAT, KICK, OPEN_HAT, SYNTH_DEFAULTS, initialState, reduce, type ArrClip, type Clip, type DawState, type Device, type Kind, type Point } from '../daw/model.ts'
+import { LEVELS, PERC, SHAKE, bars, clip, n } from '../lessons/kit.ts'
 
-export { TEMPO }
+export const TEMPO = 112
 const BAR = 16
 export const SECTIONS = [
   { name: 'Intro', bars: 8 }, { name: 'Build', bars: 8 }, { name: 'Groove', bars: 8 }, { name: 'Lift', bars: 8 },
@@ -12,41 +10,84 @@ export const SECTIONS = [
 ]
 export const TOTAL = SECTIONS.reduce((a, s) => a + s.bars, 0)
 
-// ---- drums ----
-const kicks = every(KICK, [0, 4, 8, 12], 1, 112)
-const hats = [n(HAT, 2, 1, 84), n(HAT, 6, 1, 70), n(HAT, 10, 1, 88), n(HAT, 14, 1, 74)]
-const ghosts = [n(HAT, 3, 1, 44), n(HAT, 7, 1, 50), n(HAT, 11, 1, 44), n(HAT, 13, 1, 48)]
-/** Claps on every 16th of the last two beats, getting louder: the roll that leads into a new section. */
-const roll = [44, 48, 54, 60, 68, 76, 86, 96].map((v, i) => n(CLAP, 8 + i, 1, v))
-// The Build's kick is softer than the one of the full sections, so the Groove arrives with more weight.
-const D_BUILD = clip('Kick', [...every(KICK, [0, 4, 8, 12], 1, 98), ...hats])
-const D_FILL = clip('Fill', [...every(KICK, [0, 4, 8, 12], 1, 98), ...hats.slice(0, 3), ...roll, n(OPEN_HAT, 14, 1, 76)])
-// Two bars: the course's second beat, and in bar 2 one more open hat on the "and" of beat 2.
-const D_FULL = bars('Beat', [BEAT_B.notes, [...BEAT_B.notes.filter(x => !(x.pitch === HAT && x.step === 6)), n(OPEN_HAT, 6, 1, 60)]])
-// The last bar before the break: the beat stops after beat 2 and leaves a hole.
-const D_STOP = clip('Stop', [n(KICK, 0, 1, 112), n(KICK, 4, 1, 112), n(CLAP, 4, 1, 86), n(HAT, 2, 1, 88), n(HAT, 6, 1, 74), n(OPEN_HAT, 14, 1, 70)])
-const D_OUT = clip('Kick', [...kicks, ...hats])
-const D_RISE = clip('Tops', [...every(CLAP, [4, 12], 1, 72), ...hats, ...ghosts])
-const D_RISE_FILL = clip('Fill', [n(CLAP, 4, 1, 72), ...hats.slice(0, 3), ...ghosts.slice(0, 2), ...roll, n(OPEN_HAT, 14, 1, 76)])
+// The top line moves by step over changing bass notes. Let the ninth hang across the bar.
+const harmony = [
+  [32, 51, 60, 67, 70], // Abmaj9
+  [32, 51, 60, 67, 72],
+  [36, 55, 63, 70, 74], // Cm9
+  [34, 53, 62, 67, 72], // Bb6/9
+  [29, 48, 56, 63, 67], // Fm9
+  [32, 51, 60, 67, 70],
+  [36, 55, 63, 70, 74],
+  [31, 50, 58, 65, 67], // Gm7
+]
+const keys = (open: boolean) => bars(open ? 'Drift' : 'Felt', harmony.map(([, low, mid, high, top], i) => [
+  n(low, 0, 14, 53), n(mid, i % 2 ? 2 : 0, 11, 58),
+  n(high, i % 2 ? 5 : 3, 10, 52), n(top, i % 2 ? 9 : 6, 6, open ? 67 : 59),
+  ...(open && i % 2 === 0 ? [n(mid, 13, 3, 44)] : []),
+]))
+const felt = keys(false), drift = keys(true)
+const end = clip('Still', [n(48, 0, 25, 50), n(55, 1, 25, 54), n(63, 3, 20, 53), n(74, 6, 14, 53), n(67, 13, 12, 47)], 2)
+const tide = bars('Tide', harmony.map(([, , mid, high], i) => [
+  n(mid, i % 2 ? 0 : 3, i % 2 ? 15 : 13, 54), n(high, 0, 15, 58),
+]))
+const bassLine = (full: boolean) => bars(full ? 'Undertow' : 'Sub', harmony.map(([root], i) => [
+  n(root, 0, full ? 5 : 10, 91),
+  ...(full ? [n(root, 6, i % 2 ? 6 : 4, 94), n(root + (i % 2 ? 7 : 12), 13, 2, 65)] : []),
+]))
+const sub = bassLine(false), bassPart = bassLine(true)
 
-// ---- bass ----
-// The simple line leaves every beat to the kick: two notes between the beats and the octave pickup.
-const B_SIMPLE = bars('Bass', ROOTS.map(r => [n(r, 3, 2, 96), n(r, 10, 2, 96), n(r + 12, 14, 1, 74)]))
-const B_STOP = clip('Bass', [n(34, 0, 1, 92), n(34, 3, 2, 100), n(34, 6, 2, 96)])
-
-// ---- synth: short chords between the beats, three notes of the piano's chord an octave higher ----
-const S_STABS = bars('Stabs', VOICINGS.map(v => [[2, 72], [6, 58], [11, 66], [14, 56]].flatMap(([s, vel]) => v.slice(0, 3).map(p => n(p + 12, s, 1, vel)))))
-
-// ---- kalimba ----
-const K_HINT = bars('Hint', [HOOK[0].slice(0, 3), [], [...HOOK[2].slice(0, 3), n(87, 10, 4, 96)], []])
-// The hook with another last bar: instead of the rest, G Bb C climb into the next section.
-const K_TURN = bars('Hook, turn', [...HOOK.slice(0, 3), [n(82, 0, 2, 92), n(79, 3, 2, 76), n(77, 6, 3, 88), n(79, 10, 2, 70), n(82, 12, 2, 78), n(84, 14, 2, 88)]])
-const K_LAST = clip('Last', [n(79, 0, 2, 88), n(82, 3, 2, 72), n(84, 6, 10, 92)], 4)
-
-// ---- the end: Cm9, Abmaj9, Ebmaj9 and back to Cm9, held ----
-const chord = (v: number[], len: number, vel: number) => v.map((p, i) => n(p, 0, len, vel + [0, -4, 2, 10][i]))
-const KEYS_END = bars('Chords, end', [chord(VOICINGS[0], 14, 62), chord(VOICINGS[1], 14, 60), chord(VOICINGS[2], 14, 58), chord(VOICINGS[0], 16, 56)])
-const STRINGS_END = clip('Strings, end', [n(75, 0, 32, 56), n(79, 0, 32, 62), n(74, 32, 16, 54), n(79, 32, 16, 58), n(75, 48, 16, 52), n(79, 48, 16, 56)], 4)
+// The same three notes find different resolutions. Leave the last bar for the delay return.
+const motif = [
+  [n(79, 3, 4, 89), n(74, 9, 2, 65), n(75, 11, 4, 81)],
+  [n(72, 2, 6, 86), n(67, 10, 3, 65)],
+  [], [n(70, 6, 3, 71), n(72, 11, 4, 77)],
+  [n(79, 3, 4, 83), n(74, 9, 2, 63), n(75, 11, 4, 79)],
+  [n(77, 2, 5, 85), n(75, 10, 3, 69)],
+  [n(74, 3, 4, 75), n(67, 11, 4, 68)], [],
+]
+const hint = bars('Trace', [motif[0], motif[1], [], []])
+const theme = bars('Shore', motif)
+const answer = bars('Return', [...motif.slice(0, 5),
+  [n(77, 2, 4, 82), n(79, 9, 3, 75), n(82, 12, 3, 65)],
+  [n(79, 1, 5, 89), n(75, 7, 3, 75), n(74, 11, 4, 70)],
+  [n(70, 3, 4, 69), n(67, 10, 4, 57)],
+])
+// A muted pulse, with the accents displaced against the 4/4 kick.
+const pulse = bars('Ripple', harmony.map(([, , mid, high, top], i) => [
+  n(mid, 1, 2, 71), n(high, 4, 2, 53), n(top, 7, 2, 78), n(high, 10, 2, 61),
+  ...(i % 2 ? [n(mid, 14, 2, 68)] : [n(top, 13, 2, 55)]),
+]))
+const spark = bars('Spark', harmony.slice(4).map(([, , mid, high]) => [n(mid, 1, 2, 65), n(high, 7, 2, 72)]))
+// In the last eight bars the pulse opens into a second melody above the plucked part.
+const crest = bars('Crest', [
+  [n(72, 1, 4, 79), n(75, 7, 3, 73), n(79, 10, 5, 83)],
+  [n(75, 1, 4, 68), n(70, 7, 5, 78)],
+  [n(67, 1, 5, 76), n(70, 7, 3, 68), n(74, 10, 6, 82)],
+  [n(72, 1, 6, 83), n(65, 10, 3, 64)],
+  [n(68, 1, 3, 81), n(72, 4, 3, 67), n(75, 7, 6, 79)],
+  [n(72, 1, 4, 72), n(70, 7, 4, 68), n(67, 13, 3, 63)],
+  [n(63, 1, 5, 75), n(67, 7, 3, 69), n(70, 10, 5, 73)],
+  [n(65, 1, 6, 75), n(62, 10, 4, 59)],
+])
+const soft = bars('Pulse', [
+  [n(KICK, 0, 1, 98), n(KICK, 10, 1, 85), n(HAT, 6, 1, 54)],
+  [n(KICK, 0, 1, 96), n(KICK, 7, 1, 65), n(KICK, 10, 1, 89), n(HAT, 14, 1, 56)],
+])
+const beat = bars('Current', [0, 1, 2, 3].map(i => [
+  n(KICK, 0, 1, 108), n(KICK, 4, 1, 100), n(KICK, 8, 1, 106), n(KICK, 12, 1, 102),
+  n(CLAP, 4, 1, 64), n(CLAP, 12, 1, 72),
+  n(HAT, 2, 1, 67), n(HAT, 6, 1, 53), n(HAT, 10, 1, 73), n(i % 2 ? OPEN_HAT : HAT, 14, 1, 57),
+  ...(i === 3 ? [n(KICK, 11, 1, 63)] : [n(HAT, 7, 1, 33)]),
+]))
+// A broken kick leads back to straight quarters in the second half of the drop.
+const broken = bars('Ebb', [0, 1].map(i => [
+  n(KICK, 0, 1, 110), n(KICK, 6, 1, 94), n(KICK, 10, 1, 104), n(KICK, i ? 14 : 13, 1, 78),
+  n(CLAP, 4, 1, 71), n(CLAP, 12, 1, 78), n(HAT, 2, 1, 72), n(HAT, 5, 1, 38),
+  n(HAT, 7, 1, 54), n(HAT, 10, 1, 67), n(OPEN_HAT, 14, 1, 49),
+]))
+const stop = clip('Space', [n(KICK, 0, 1, 103), n(HAT, 2, 1, 59), n(CLAP, 4, 1, 67)])
+const tops = clip('Air', [n(HAT, 2, 1, 54), n(HAT, 7, 1, 38), n(HAT, 10, 1, 64), n(OPEN_HAT, 14, 1, 37)])
 
 /** [first bar, bars, clip] rows into Arrangement clips. Bars count from 0. */
 const lane = (...rows: [number, number, Clip][]): ArrClip[] => rows.map(([start, len, c]) => ({ start: start * BAR, len: len * BAR, clip: structuredClone(c) }))
@@ -55,49 +96,58 @@ const vol = (db: number) => (db + 60) / 66
 const hz = (f: number) => Math.log(f / 20) / Math.log(1000)
 const line = (...pts: [bar: number, v: number][]): Point[] => pts.map(([bar, v]) => ({ step: Math.round(bar * 4) * 4, v }))
 
-const F_KEYS = 9301, F_BASS = 9302, ECHO = 9303
+const F_KEYS = 9301, F_BASS = 9302, ECHO = 9303, F_PAD = 9305
 const duck = (id: number, threshold: number, ratio: number): Device => ({ id, type: 'Compressor', on: true, p: { threshold, ratio, sc: 0 } })
 
 export function demoSong(): DawState {
   let s = initialState()
   for (const kind of ['perc', 'pluck', 'strings', 'synth'] as Kind[]) s = reduce(s, { type: 'addTrack', kind })
-  const [, bass, keys, , kalimba, strings, synth] = s.tracks
-  // 1.5 dB over the lessons' faders: with the sidechain, bass and chords are down when the kick hits, so the sum has that room.
-  s.tracks.forEach(tr => { [tr.volume, tr.pan] = LEVELS[tr.kind]; tr.volume += 1.5 })
-  // A Compressor makes a mono track 3 dB louder (it always puts out two channels), so the bass fader is 3 dB lower than in the lessons.
-  bass.volume = -9.5; strings.pan = -8; synth.volume = -12.5; synth.pan = 10
+  const [drums, bass, keys, percussion, kalimba, strings, synth] = s.tracks
+  s.tracks.forEach(tr => { [tr.volume, tr.pan] = LEVELS[tr.kind] })
+  drums.volume = -2.5
+  percussion.volume = -10
+  bass.volume = -9
+  bass.synth = { ...SYNTH_DEFAULTS.bass, cutoff: 116, env: 1.7, attack: 0.012, sustain: 0.84, release: 0.16 }
+  keys.pan = -12; keys.volume = -4
+  kalimba.volume = -2; kalimba.pan = 19
+  strings.volume = -10; strings.pan = -18
+  synth.volume = -10; synth.pan = 9
+  synth.synth = { ...SYNTH_DEFAULTS.synth, wave: 2, cutoff: 520, env: 1.1, attack: 0.022, sustain: 0.22, release: 0.46 }
   // Sidechain: the kick pushes bass, piano, strings and synth down for a moment. The thresholds are above the level
   // the hats reach in the sidechain, so only kick and clap move them.
   bass.devices = [{ id: F_BASS, type: 'Auto Filter', on: true, p: { freq: 20000, res: 0.15 } }, duck(9310, -20, 4)]
-  keys.devices = [{ id: F_KEYS, type: 'Auto Filter', on: true, p: { freq: 20000, res: 0.1 } }, duck(9311, -16, 3), { id: 9312, type: 'Reverb', on: true, p: { decay: 2.4, mix: 0.16 } }]
-  kalimba.devices = [{ id: ECHO, type: 'Delay', on: true, p: { time: 3, feedback: 0.4, mix: 0.25 } }, { id: 9304, type: 'Reverb', on: true, p: { decay: 2.6, mix: 0.22 } }]
-  strings.devices = [duck(9313, -16, 4), { id: 9314, type: 'Reverb', on: true, p: { decay: 3.2, mix: 0.25 } }]
+  keys.devices = [{ id: F_KEYS, type: 'Auto Filter', on: true, p: { freq: 20000, res: 0.1 } }, duck(9311, -16, 3), { id: 9312, type: 'Reverb', on: true, p: { decay: 3.8, mix: 0.28 } }]
+  kalimba.devices = [{ id: 9307, type: 'Auto Filter', on: true, p: { freq: 2300, res: 0.08 } }, { id: ECHO, type: 'Delay', on: true, p: { time: 3, feedback: 0.4, mix: 0.25 } }, { id: 9304, type: 'Reverb', on: true, p: { decay: 4.2, mix: 0.33 } }]
+  strings.devices = [
+    { id: F_PAD, type: 'Auto Filter', on: true, p: { freq: 1500, res: 0.1 } },
+    { id: 9306, type: 'Chorus-Ensemble', on: true, p: { rate: 0.23, amount: 0.58, chowet: 0.44 } },
+    duck(9313, -16, 4), { id: 9314, type: 'Reverb', on: true, p: { decay: 4.8, mix: 0.4 } },
+  ]
   synth.devices = [duck(9315, -16, 3), { id: 9316, type: 'Chorus-Ensemble', on: true, p: { rate: 0.9, amount: 0.5, chowet: 0.35 } }, { id: 9317, type: 'Delay', on: true, p: { time: 3, feedback: 0.3, mix: 0.18 } }]
 
   const arr: ArrClip[][] = [
-    // Drums: no kick in the intro and in the break; a roll into each full section; a hole before the break.
-    lane([8, 7, D_BUILD], [15, 1, D_FILL], [16, 15, D_FULL], [31, 1, D_STOP], [40, 7, D_RISE], [47, 1, D_RISE_FILL], [48, 8, D_FULL], [56, 4, D_OUT]),
-    lane([8, 8, B_SIMPLE], [16, 15, BASS], [31, 1, B_STOP], [44, 4, B_SIMPLE], [48, 8, BASS], [56, 4, B_SIMPLE]),
-    lane([0, 60, KEYS], [60, 4, KEYS_END]),
-    lane([0, 12, SHAKE], [12, 20, PERC], [36, 4, SHAKE], [40, 16, PERC], [56, 8, SHAKE]),
-    lane([4, 4, K_HINT], [8, 16, KALIMBA], [24, 8, K_TURN], [32, 16, KALIMBA], [48, 4, KALIMBA], [52, 4, K_TURN], [56, 4, K_HINT], [60, 4, K_LAST]),
-    lane([0, 60, STRINGS], [60, 4, STRINGS_END]),
-    // The synth is the layer the Lift adds, and it comes back for the Drop.
-    lane([24, 8, S_STABS], [48, 8, S_STABS]),
+    lane([8, 8, soft], [16, 15, beat], [31, 1, stop], [40, 4, tops], [44, 3, soft], [48, 4, broken], [52, 4, beat], [56, 4, soft]),
+    lane([8, 8, sub], [16, 15, bassPart], [40, 7, sub], [48, 8, bassPart], [56, 4, sub]),
+    lane([0, 16, felt], [16, 16, drift], [32, 16, felt], [48, 8, drift], [56, 6, felt], [62, 2, end]),
+    lane([6, 6, SHAKE], [12, 19, PERC], [38, 6, SHAKE], [44, 3, PERC], [48, 8, PERC], [56, 2, SHAKE]),
+    lane([0, 4, hint], [8, 8, theme], [16, 4, hint], [24, 8, answer], [32, 8, theme], [44, 4, hint], [48, 8, answer], [56, 4, hint]),
+    lane([0, 8, tide], [16, 24, tide], [40, 7, tide], [48, 14, tide]),
+    lane([12, 4, spark], [24, 8, pulse], [40, 7, pulse], [48, 8, crest]),
   ]
   const [vKeys, vKal, vStr] = [keys, kalimba, strings].map(tr => vol(tr.volume))
   const auto: DawState['auto'] = [
     {},
     // The bass comes in dull and opens into the Groove, and again into the Drop.
-    { [`${F_BASS}:freq`]: line([8, hz(260)], [16, hz(12000)], [43, hz(12000)], [44, hz(260)], [48, hz(12000)]) },
+    { [`${F_BASS}:freq`]: line([8, hz(260)], [16, hz(12000)], [39, hz(12000)], [40, hz(260)], [48, hz(12000)]) },
     // The piano starts behind a closed filter, opens over the Intro and the Build, closes for the Break and opens again.
-    { [`${F_KEYS}:freq`]: line([0, hz(380)], [8, hz(1100)], [16, hz(14000)], [31, hz(14000)], [32, hz(1400)], [40, hz(1800)], [48, hz(14000)], [56, hz(14000)], [64, hz(700)]), volume: line([0, vKeys], [56, vKeys], [64, vol(-16)]) },
+    { [`${F_KEYS}:freq`]: line([0, hz(950)], [8, hz(1100)], [16, hz(4600)], [31, hz(4600)], [32, hz(1400)], [40, hz(1800)], [48, hz(4600)], [56, hz(4600)], [64, hz(700)]), volume: line([0, vKeys], [56, vKeys], [64, vol(-16)]) },
     {},
     // More echo in the Break, where there is room for it. A fade at the end.
     { [`${ECHO}:mix`]: line([31, 0.25], [32, 0.4], [47, 0.4], [48, 0.25]), [`${ECHO}:feedback`]: line([31, 0.4], [32, 0.55], [47, 0.55], [48, 0.4]), volume: line([0, vKal], [60, vKal], [64, vol(-24)]) },
     // Strings fade in, come 3 dB forward in the Break and fade out.
-    { volume: line([0, vol(-30)], [4, vStr], [31, vStr], [32, vStr + 3 / 66], [47, vStr + 3 / 66], [48, vStr], [58, vStr], [64, vol(-30)]) },
-    {},
+    { [`${F_PAD}:freq`]: line([0, hz(650)], [7, hz(2100)], [16, hz(850)], [31, hz(2600)], [32, hz(700)], [39, hz(1800)], [47, hz(3200)], [48, hz(1100)], [56, hz(2400)], [62, hz(600)]),
+      volume: line([0, vol(-30)], [4, vStr], [31, vStr], [32, vStr + 3 / 66], [47, vStr + 3 / 66], [48, vStr], [58, vStr], [64, vol(-30)]) },
+    { volume: line([0, vol(-12)], [24, vol(-10)], [40, vol(-13)], [47, vol(-8)], [48, vol(-7)], [55, vol(-7)], [56, vol(-15)]) },
   ]
   return { ...s, tempo: TEMPO, view: 'arrangement', detail: 'clip', sel: null, selNotes: [], log: [], arr, auto, autoShow: s.autoShow.map((x, i) => (i === 1 ? `${F_BASS}:freq` : i === 2 ? `${F_KEYS}:freq` : x)) }
 }

@@ -1,8 +1,9 @@
 // One known solution per lesson step, as reducer moves. The test replays them to prove every step can be solved;
 // the lesson player performs them when a learner asks to see the solution.
-import { CLAP, HAT, KICK, OPEN_HAT, SNARE, reduce, type Action, type DawState } from '../daw/model.ts'
+import { CLAP, HAT, KICK, OPEN_HAT, SNARE, historyLog, reduce, type Action, type DawState } from '../daw/model.ts'
 import { EAR_SOLUTIONS } from './ear.ts'
 import { THEORY_SOLUTIONS } from './theory.ts'
+import { shoreSolutions } from './shore.ts'
 import { MORE_SOLUTIONS } from './more.ts'
 import type { Move } from './kit.ts'
 
@@ -15,7 +16,10 @@ const dev = (s: DawState, t: number) => s.tracks[t].devices[s.tracks[t].devices.
  * 'undo:kbd' or 'redo:kbd' added to the trail (Daw.tsx, `step`). This move does the same: `edit` is the action that
  * leads from the state now to that document.
  */
-const history = (dir: 'undo' | 'redo', edit: Action) => (s: DawState): A => ({ type: 'load', state: { ...reduce(s, edit), selNotes: [], log: [...s.log, `${dir}:kbd`] } })
+const history = (dir: 'undo' | 'redo', edit: Action) => (s: DawState): A => {
+  const next = reduce(s, edit)
+  return { type: 'load', state: { ...next, selNotes: [], log: historyLog(s, next, dir, 'kbd') } }
+}
 const param = (t: number, key: string, value: number) => (s: DawState): A => ({ type: 'param', t, id: dev(s, t), key, value })
 
 const CORE: Record<string, Move[][]> = {
@@ -44,9 +48,6 @@ const CORE: Record<string, Move[][]> = {
     [s => ({ type: 'toggleDevice', t: 1, id: dev(s, 1) }), s => ({ type: 'toggleDevice', t: 1, id: dev(s, 1) })]],
   reverb: [[{ type: 'addDevice', t: 2, device: 'Reverb' }], [param(2, 'decay', 5)], [param(2, 'mix', 0.6), { type: 'launch', t: 2, s: 0 }], [param(2, 'decay', 1.5)], [param(2, 'mix', 0.3)]],
   compressor: [[{ type: 'addDevice', t: 0, device: 'Compressor' }], [param(0, 'threshold', -30)], [param(0, 'ratio', 6)]],
-  // A loop that fits the band on C minor: four on the floor with claps and offbeat hats, a bass between the beats, and Cm9.
-  capstone: [[{ type: 'createClip', t: 0, s: 0 }, ...draw(KICK, [0, 4, 8, 12]), ...draw(CLAP, [4, 12]), ...draw(HAT, [2, 6, 10, 14])], [{ type: 'createClip', t: 1, s: 0 }, ...draw(36, [0, 3, 6, 10]), ...draw(48, [14])],
-    [{ type: 'createClip', t: 2, s: 0 }, ...[63, 67, 70, 74].flatMap(p => draw(p, [0]))], [{ type: 'addDevice', t: 2, device: 'Reverb' }, { type: 'scene', s: 0 }]],
 }
 
-export const SOLUTIONS: Record<string, Move[][]> = { ...CORE, ...THEORY_SOLUTIONS, ...EAR_SOLUTIONS, ...MORE_SOLUTIONS }
+export const SOLUTIONS: Record<string, Move[][]> = { ...CORE, ...THEORY_SOLUTIONS, ...EAR_SOLUTIONS, ...MORE_SOLUTIONS, ...shoreSolutions }

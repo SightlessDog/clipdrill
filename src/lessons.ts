@@ -1,10 +1,11 @@
 import { CLAP, HAT, KICK, OPEN_HAT, SNARE, steps, sameSteps } from './daw/model.ts'
 import {
-  BASS, BASS_A, BASS_B, BEAT, BEAT_B, HOOKS, KALIMBA_A, KEYS, KEYS_A, KEYS_B, PAD, PERCUSSION, STRINGS_A, band, n, clip, clipAt, work, device, every, hasChord, inClip, missing, onTrack, rig, shifted, used,
+  BASS, BASS_A, BASS_B, BEAT, BEAT_B, HOOKS, KALIMBA_A, KEYS, KEYS_A, KEYS_B, PAD, PERCUSSION, STRINGS_A, band, ensemble, n, clip, clipAt, work, device, every, hasChord, inClip, missing, onTrack, rig, shifted, used, workSlot,
   type Module,
 } from './lessons/kit.ts'
 import { EAR } from './lessons/ear.ts'
 import { THEORY } from './lessons/theory.ts'
+import { shoreLessons } from './lessons/shore.ts'
 import { MORE } from './lessons/more.ts'
 import { INTROS, OUTROS } from './lessons/intros.ts'
 
@@ -24,7 +25,7 @@ const CORE: Module[] = [
       {
         id: 'transport', inLive: ["Open Live and press Space to start and stop.", "Double-click the tempo field, type 124, press Enter.", "Turn the metronome on with the button next to the tempo."], title: 'Press play', blurb: 'Space bar, tempo, metronome.',
         // The clips of the last lesson are launched and wait for the transport: Space starts the music.
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { tempo: 120 }), [], { armed: [0, 1, 2] }),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { tempo: 120 }), [], { armed: [0, 1, 2] }),
         steps: [
           { why: "Space is the key you will press most in Live. Your hands should find it without looking.", text: 'Start the transport with [[Space]].', hint: 'The simulator listens to your keyboard as soon as the lesson opens. If it doesn’t react, click an empty part of it first.', check: (s, log) => s.playing && used(log, 'togglePlay:kbd'), at: () => [['play', 'Or press Space']] },
           { text: 'Turn on the metronome. It is the button with two dots, right of the tempo.', hint: 'The metronome clicks on every beat. Musicians use it to stay in time.', check: s => s.metronome, at: () => [['metronome', 'Click']] },
@@ -43,7 +44,7 @@ const CORE: Module[] = [
       },
       {
         id: 'launch', inLive: ["Open one of Live's demo sets from the Help menu.", "Launch single clips, then a whole scene from the Main track.", "Stop everything with the Stop All Clips button."], title: 'Launching clips', blurb: 'Clips, scenes, stop buttons.',
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS_A], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS_B]])),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS_A], [0, 1, BEAT_B], [1, 1, BASS_B], [2, 1, KEYS_B]])),
         steps: [
           { text: 'Launch the Drums clip in slot 1. Click the ▶ on the left edge of the clip.', hint: 'Each clip has its own launch button. With the keyboard: arrow to the clip and press Enter.', check: s => s.playingSlot[0] === 0, at: () => [['launch-0-0', 'Click ▶']] },
           { why: "Loops on different tracks stay in sync on their own. That is the whole idea of Session View.", text: 'Launch the Bass clip in slot 1 too.', hint: 'Only one clip per track plays at a time. Different tracks play together.', check: s => s.playingSlot[1] === 0, at: () => [['launch-1-0', 'Click ▶']] },
@@ -66,7 +67,7 @@ const CORE: Module[] = [
       },
       {
         id: 'draw', inLive: ["Drag a Drum Rack kit from the Browser onto a MIDI track.", "Double-click an empty slot, press B for Draw Mode and draw kicks on every beat.", "Add claps on beats 2 and 4, then launch the clip.", "Try one more note, then press Cmd+Z to undo it and Cmd+Shift+Z (Ctrl+Y on Windows) to redo it."], title: 'Four on the floor', blurb: 'Draw notes in the clip editor.',
-        setup: band(rig([[0, 0, clip('Beat', [])], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [PERCUSSION], { armed: [1, 2, 3] }),
+        setup: ensemble(rig([[0, 0, clip('Beat', [])], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [PERCUSSION], { armed: [1, 2, 3] }),
         steps: [
           { why: "In Live a double-click adds a single note. Draw Mode lets you place notes with single clicks, which is much faster for drums.",
             text: 'Press [[B]] to switch on Draw Mode.', hint: 'Draw Mode is the pencil button in the control bar. With it on, one click adds a note.',
@@ -75,17 +76,17 @@ const CORE: Module[] = [
           { why: "Beats 2 and 4 are the backbeat. The kick says where the bar is, the clap says where to move.", text: 'Add claps on beats 2 and 4 (steps 5 and 13).', hint: 'Kick on every beat plus clap on 2 and 4 is the base of most house and pop.', check: s => sameSteps(steps(work(s, 0, 0), CLAP), [4, 12]), at: s => missing(s, 0, 0, CLAP, [4, 12]) },
           { why: "Undo makes every idea free to try. If it does not work, one shortcut takes you back to where you were.",
             text: 'Try an idea: add a kick on step 11. Then take it back with [[Cmd+Z]].', hint: 'Step 11 is in the Kick row, two cells before beat 4. Undo takes back your last change. Press the keys: the check wants the shortcut.',
-            check: (s, log) => sameSteps(steps(work(s, 0, 0), KICK), [0, 4, 8, 12]) && used(log, 'toggleNote') && used(log, 'undo:kbd'),
+            check: (s, log) => sameSteps(steps(work(s, 0, 0), KICK), [0, 4, 8, 12]) && used(log, 'toggleNote') && log.at(-1) === `undo:kbd:note:0:${workSlot(s, 0, 0)}:${KICK}:10`,
             at: s => (steps(work(s, 0, 0), KICK).includes(10) ? [['undo', 'Press ⌘Z']] : missing(s, 0, 0, KICK, [10])) },
           { why: "Undo and Redo together are a switch for your last idea: without it, with it. Listen to both and keep the one that sounds better.",
             text: 'Bring the kick back with Redo: [[Cmd+Shift+Z]].', hint: 'Redo repeats the step that Undo took back. On Windows, Live uses Ctrl+Y for Redo. Both work here.',
-            check: (s, log) => steps(work(s, 0, 0), KICK).includes(10) && used(log, 'redo:kbd'), at: () => [['redo', 'Press ⌘⇧Z']] },
+            check: (s, log) => steps(work(s, 0, 0), KICK).includes(10) && log.at(-1) === `redo:kbd:note:0:${workSlot(s, 0, 0)}:${KICK}:10`, at: () => [['redo', 'Press ⌘⇧Z']] },
           { text: 'Launch the clip and listen.', hint: 'Use the ▶ on the clip in the grid.', check: s => s.playingSlot[0] === 0 && s.playing, at: () => [['launch-0-0', 'Click ▶']] },
         ],
       },
       {
         id: 'duplicate', inLive: ["Select a clip and press Cmd+D to duplicate it.", "Change one note in the copy and compare the two clips.", "Select a clip, press Cmd+C, click another slot and press Cmd+V to paste a copy there.", "Delete a clip with the Delete key."], title: 'Duplicate & delete', blurb: 'Make variations fast.',
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [], { armed: [1, 2] }),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [], { armed: [1, 2] }),
         steps: [
           { text: 'Select the clip in slot 1 and press [[Cmd+D]] to duplicate it.', hint: 'The copy lands in the next empty slot below.', check: (s, log) => !!clipAt(s, 0, 1) && used(log, 'duplicateClip:kbd'), at: () => [['slot-0-0', 'Select, then ⌘D']] },
           { why: "Songs are built from small variations. Change one thing in a copy and the loop feels new without losing the groove.", text: 'In the copy, add an open hat on step 15.', hint: 'Make sure the copy (slot 2) is selected before you draw.', check: s => steps(clipAt(s, 0, 1), OPEN_HAT).includes(14), at: s => missing(s, 0, 1, OPEN_HAT, [14]) },
@@ -103,7 +104,7 @@ const CORE: Module[] = [
     lessons: [
       {
         id: 'backbeat', inLive: ["In a Drum Rack clip, add snares on beats 2 and 4.", "Add closed hats on every 8th note and one open hat before the bar ends."], title: 'The backbeat', blurb: 'Snares, hats, open hats.',
-        setup: band(rig([[0, 0, clip('Beat', every(KICK, [0, 4, 8, 12], 1, 112))], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [HOOKS], { armed: [0, 1, 2, 3] }),
+        setup: ensemble(rig([[0, 0, clip('Beat', every(KICK, [0, 4, 8, 12], 1, 112))], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [HOOKS], { armed: [0, 1, 2, 3] }),
         steps: [
           { why: "Kick on 1 and 3, snare on 2 and 4: your ear hears this as a complete rhythm even with nothing else playing.", text: 'Add snares on beats 2 and 4 (steps 5 and 13).', hint: 'The backbeat. Almost every genre uses it.', check: s => sameSteps(steps(work(s, 0, 0), SNARE), [4, 12]), at: s => missing(s, 0, 0, SNARE, [4, 12]) },
           { why: "Hats fill the space between kick and snare. They set how fast the track feels, even when the tempo stays the same.", text: 'Add closed hats on every 8th note: steps 1, 3, 5, 7, 9, 11, 13, 15.', hint: 'Every second column.', check: s => sameSteps(steps(work(s, 0, 0), HAT), [0, 2, 4, 6, 8, 10, 12, 14]), at: s => missing(s, 0, 0, HAT, [0, 2, 4, 6, 8, 10, 12, 14]) },
@@ -113,7 +114,7 @@ const CORE: Module[] = [
       },
       {
         id: 'velocity', inLive: ["Open the Velocity lane under the note editor.", "Select a note and drag its velocity marker down.", "Lower every second hat and listen to the groove change."], title: 'Ghost notes', blurb: 'Velocity gives a beat its feel.',
-        setup: band(rig([[0, 0, clip('Beat', [...every(KICK, [0, 4, 8, 12]), ...every(SNARE, [4, 12]), ...every(HAT, [0, 2, 4, 6, 8, 10, 12, 14])])], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [], { armed: [0, 1, 2] }),
+        setup: ensemble(rig([[0, 0, clip('Beat', [...every(KICK, [0, 4, 8, 12]), ...every(SNARE, [4, 12]), ...every(HAT, [0, 2, 4, 6, 8, 10, 12, 14])])], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [], { armed: [0, 1, 2] }),
         steps: [
           { text: 'Add a snare on step 8.', hint: 'Just before beat 3.', check: s => steps(work(s, 0, 0), SNARE).includes(7), at: s => missing(s, 0, 0, SNARE, [7]) },
           { why: "A quiet extra snare is a ghost note. You feel it more than you hear it, and it makes a programmed beat sound played.", text: 'With that note selected, lower its velocity below 50. Drag its marker in the Velocity Editor down, or type 40 and press [[Enter]].', hint: 'A new note is selected automatically. The Velocity Editor under the grid shows one marker per note. [[Cmd+↓]] also lowers the selected note.', check: s => !!work(s, 0, 0)?.notes.some(x => x.pitch === SNARE && x.step === 7 && x.vel < 50),
@@ -130,7 +131,7 @@ const CORE: Module[] = [
       },
       {
         id: 'length', inLive: ["Click the loop brace and press Cmd+D, or choose Duplicate Loop from the Edit menu.", "Add a short fill in the last beat of bar 2."], title: 'Two-bar loops', blurb: 'Duplicate the loop, add a fill.',
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [PERCUSSION, HOOKS], { armed: [1, 2, 3, 4] }),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]], { sel: { t: 0, s: 0 } }), [PERCUSSION, HOOKS], { armed: [1, 2, 3, 4] }),
         steps: [
           { why: "Duplicate Loop doubles the clip and copies the notes, so bar 2 starts as an exact copy of bar 1. You keep the groove and only change the ending.",
             text: 'Click the loop brace above the notes to select it, then press [[Cmd+D]] to duplicate the loop.', hint: 'The loop brace is the bar that spans the clip, just above the beat ruler. The Edit menu in Live has the same command: Duplicate Loop.',
@@ -146,7 +147,7 @@ const CORE: Module[] = [
     lessons: [
       {
         id: 'bassline', inLive: ["Load a bass sound from Sounds > Bass onto a new MIDI track.", "Draw root notes first, then add one or two other notes from the scale.", "Launch the scene to hear it with your drums."], title: 'A bassline', blurb: 'Piano roll basics.',
-        setup: band(rig([[0, 0, BEAT], [1, 0, clip('Bass', [])], [2, 0, KEYS_CM]], { sel: { t: 1, s: 0 } }), VAMP),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, clip('Bass', [])], [2, 0, KEYS_CM]], { sel: { t: 1, s: 0 } }), VAMP),
         steps: [
           { why: "C is the root note here, the note the track is built on. A bass that keeps returning to the root sounds stable.", text: 'Draw C1 on steps 1 and 9.', hint: 'Rows are pitches. Find C1 on the keys at the left. Scroll up or down for other octaves.', check: s => sameSteps(steps(work(s, 1, 0), 36), [0, 8]), at: s => missing(s, 1, 0, 36, [0, 8]) },
           { why: "G is the fifth of C and A# belongs to C minor. Notes from the scale sound right over the root; other notes sound like mistakes.", text: 'Add G1 on step 7 and A#1 on step 13.', hint: 'G1 is 7 rows above C1. A#1 is 10 rows above.', check: s => steps(work(s, 1, 0), 43).includes(6) && steps(work(s, 1, 0), 46).includes(12), at: s => [...missing(s, 1, 0, 43, [6]), ...missing(s, 1, 0, 46, [12])] },
@@ -185,7 +186,7 @@ const CORE: Module[] = [
     lessons: [
       {
         id: 'mute-solo', inLive: ["Click a Track Activator (the numbered button) to mute a track.", "Click S to solo. Cmd-click S to solo several tracks."], title: 'Mute & solo', blurb: 'Focus on one part.',
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD]),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD]),
         steps: [
           { text: 'Launch Scene 1.', hint: 'Main column, first row.', check: s => s.playingSlot.every(p => p === 0), at: () => [['scene-0', 'Click']] },
           { why: "You cannot fix what you cannot hear. Solo a part to judge it, then judge it again in the full mix.", text: 'Solo the Bass track with its S button.', hint: 'Solo mutes everything else so you can hear one part.', check: s => s.tracks[1].solo, at: () => [['solo-1', 'Click']] },
@@ -195,7 +196,7 @@ const CORE: Module[] = [
       {
         id: 'volume', inLive: ["Start with every fader down, then bring up the drums first.", "Add the bass, then the rest, and keep the Main meter below 0 dB.", "Double-click a fader to reset it to 0 dB."], title: 'Gain staging', blurb: 'Faders and balance.',
         // Bass and keys start too loud: bringing them down is the lesson.
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD], { mix: [{}, { volume: 0 }, { volume: 0 }] }),
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD], { mix: [{}, { volume: 0 }, { volume: 0 }] }),
         steps: [
           { why: "Mixing is mostly turning things down. Each part needs its own level, and not everything can be loud.", text: 'Pull the Keys fader down to -10 dB or lower.', hint: 'Drag the fader, or click it and use the arrow keys.', check: s => s.tracks[2].volume <= -10, at: () => [['fader-2', 'Drag down']] },
           { why: "Leave room below 0 dB. Tracks add up, and a master that goes over 0 dB distorts.", text: 'Set the Bass fader between -6 and -3 dB.', hint: 'Watch the dB readout under the fader.', check: s => s.tracks[1].volume >= -6 && s.tracks[1].volume <= -3, at: () => [['fader-1', 'Drag to −4 dB']] },
@@ -204,7 +205,8 @@ const CORE: Module[] = [
       },
       {
         id: 'pan', inLive: ["Pan two parts that play in the same range to opposite sides.", "Keep kick and bass in the centre.", "Double-click a pan knob to reset it."], title: 'Stereo placement', blurb: 'Pan knobs and resets.',
-        setup: band(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD]),
+        // Leave headroom when the right channel receives both sides of the piano.
+        setup: ensemble(rig([[0, 0, BEAT], [1, 0, BASS], [2, 0, KEYS]]), [PERCUSSION, HOOKS, PAD], { mix: [{ volume: -5 }, { volume: -10 }, { volume: -8 }] }),
         steps: [
           { why: "Parts that share the centre mask each other. Moving one to the side makes both easier to hear.", text: 'Pan the Keys to 30R or further right.', hint: 'Drag the pan knob up to turn it right.', check: s => s.tracks[2].pan >= 30, at: () => [['pan-2', 'Drag up']] },
           { why: "Kick and bass normally stay in the centre, because low sounds lose power when they sit on one side.", text: 'Pan the Drums slightly left, between 10L and 20L.', hint: 'Small moves create width without losing the center.', check: s => s.tracks[0].pan <= -10 && s.tracks[0].pan >= -20, at: () => [['pan-0', 'Drag down a little']] },
@@ -254,23 +256,6 @@ const CORE: Module[] = [
       },
     ],
   },
-  {
-    n: '07', title: 'Capstone', free: false,
-    lessons: [
-      {
-        // No `at` targets on purpose: the guide stays quiet in the exam.
-        id: 'capstone', inLive: ["Build the same loop in Live: drums, bass, chords, one effect.", "Then press Tab and record your scenes into Arrangement View to make a first song structure."], title: 'Make a loop from scratch', blurb: 'Everything, no hand-holding.',
-        // The band waits on C minor: percussion, the kalimba's hook and strings play along with whatever the learner builds.
-        setup: band(rig([]), VAMP, { armed: [3, 4, 5] }),
-        steps: [
-          { text: 'In Scene 1, make a Drums clip with a kick on every beat.', hint: 'Create the clip, then kicks on steps 1, 5, 9, 13.', check: s => [0, 4, 8, 12].every(st => steps(clipAt(s, 0, 0), KICK).includes(st)) },
-          { text: 'In Scene 1, make a Bass clip with at least 4 notes.', hint: 'Start on the root. Repeat it. Then add one passing note.', check: s => (clipAt(s, 1, 0)?.notes.length ?? 0) >= 4 },
-          { text: 'In Scene 1, make a Keys clip with at least one three-note chord.', hint: 'Three notes on the same step.', check: s => !!clipAt(s, 2, 0)?.notes.some(a => clipAt(s, 2, 0)!.notes.filter(b => b.step === a.step).length >= 3) },
-          { text: 'Put Reverb on the Keys, then launch Scene 1.', hint: 'You know how to do this now.', check: s => !!device(s, 2, 'Reverb') && s.playingSlot.every(p => p === 0) },
-        ],
-      },
-    ],
-  },
 ]
 
 // The course order. Lessons are written in topic files (core, theory, ear); here they are put in teaching order:
@@ -287,7 +272,7 @@ const PLAN: [title: string, free: boolean, ids: string[]][] = [
   ['Arrangement', false, ['arr-record', 'arr-edit', 'arr-loop', 'subtract', 'auto-fade', 'auto-filter', 'export']],
   ['Capstone', false, ['capstone', 'finish']],
 ]
-const WRITTEN = [...[...CORE, ...THEORY, ...EAR].flatMap(m => m.lessons), ...MORE]
+const WRITTEN = [...[...CORE, ...THEORY, ...EAR].flatMap(m => m.lessons), ...MORE, ...shoreLessons]
 const unplaced = WRITTEN.filter(l => PLAN.filter(p => p[2].includes(l.id)).length !== 1).map(l => l.id)
 if (unplaced.length) throw new Error(`lessons not placed exactly once in PLAN: ${unplaced}`)
 
