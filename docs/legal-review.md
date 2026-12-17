@@ -13,12 +13,16 @@ lawyer on 2026-11-17. Check these points first.
    after consent, acknowledgement and confirmation). Subscriptions are treated as a digital service (§ 356 (4),
    value compensation under § 357a (2) BGB). Is that classification right for an interactive course?
 3. **Confirmation on a durable medium** (§ 312f BGB). The consent is stored in the Stripe metadata (`terms`,
-   `consent_at`), but no e-mail repeats it to the buyer yet. Stripe's receipt does not include it.
+   `consent_at`). Since 2026-12-17 the webhook sends a contract confirmation (`functions/src/mail.ts`, via Resend):
+   plan, price, order time, the consent text and the full terms with the withdrawal information and model form,
+   in the buyer's site language. Check: is the English or Spanish terms text enough for a buyer who used that
+   language, given that the German version binds? Does the e-mail need anything else from Art. 246a EGBGB?
 4. **Annual plan after the first year** (§ 309 Nr. 9 BGB). The terms say: indefinite term, one month's notice, refund
    of the rest. Stripe renews the plan for a full year; the cancellation page flags these cases for manual handling.
 5. **Cancellation button** (§ 312k BGB). `#/cancel` works without sign-in, labels "Verträge hier kündigen" and
-   "Jetzt kündigen", shows the confirmation on screen. No confirmation e-mail is sent yet: the law asks for one
-   in text form.
+   "Jetzt kündigen", shows the confirmation on screen. Since 2026-12-17 an e-mail confirms it too: content, time
+   of receipt and the end date of each subscription found. The form is open without sign-in, so at most 30 such
+   e-mails go out per hour; above that, none is sent and the function logs an error. Is that limit acceptable?
 6. **Lifetime.** "For as long as we run Clipdrill" with three months' notice before a shutdown. Enough?
 7. **Liability clause, warranty, changes** (§ 327r BGB): standard wording, not tailored.
 8. **Privacy:** processor agreements with Google (Firebase) and Stripe are accepted in their consoles; check that
@@ -30,3 +34,5 @@ lawyer on 2026-11-17. Check these points first.
     incorporates the EU SCCs for transfers. Subprocessors: umami.is/subprocessors. Open: The script reads `localStorage` (`umami.disabled`) to check an opt-out: is that an access under
     § 25 TDDDG that needs consent, or covered? The privacy text quotes Umami that IP addresses are not stored; this
     is Umami's claim, not checked.
+11. **Resend (from 2026-12-17)** sends the two e-mails in points 3 and 5. Resend, Inc. is a US company; privacy policy
+    sections 8 and 9 name it. Accept its DPA in the Resend dashboard and check its transfer basis.

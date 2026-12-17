@@ -13,7 +13,7 @@
     "release": "npm test && commit-and-tag-version",
     "emulators": "firebase emulators:start --project demo-clipdrill --only auth,database,hosting",
     "test:rules": "firebase emulators:exec --project demo-clipdrill --only database 'node firebase/rules.test.ts'",
-    "test:functions": "node functions/src/retention.test.ts && node functions/src/plan.test.ts",
+    "test:functions": "node functions/src/retention.test.ts && node functions/src/plan.test.ts && node functions/src/mail.test.ts",
     "test:e2e": "firebase emulators:exec --project demo-clipdrill --only auth,database \"node scripts/e2e/class.mjs\"",
     "test:hosting": "VITE_FIREBASE_EMULATOR=1 VITE_FIREBASE_API_KEY=demo-key VITE_FIREBASE_AUTH_DOMAIN=demo-clipdrill.firebaseapp.com VITE_FIREBASE_DATABASE_URL='http://127.0.0.1:9000/?ns=demo-clipdrill-default-rtdb' VITE_FIREBASE_PROJECT_ID=demo-clipdrill VITE_FIREBASE_APP_ID= VITE_APPCHECK_SITE_KEY= npm run build && firebase emulators:exec --project demo-clipdrill --only hosting,auth,database 'node firebase/hosting.test.mjs'"
   },

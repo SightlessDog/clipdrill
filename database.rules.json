@@ -90,6 +90,7 @@
     // names, e-mail addresses and which addresses asked to cancel.
     "cancellations": { ".read": false, ".write": false },
     "cancelThrottle": { ".read": false, ".write": false },
+    "cancelMails": { ".read": false, ".write": false },
 
     "classes": {
       "$classId": {

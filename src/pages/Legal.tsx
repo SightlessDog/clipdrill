@@ -50,7 +50,7 @@ export function CancelPage() {
         <p><b>{t('Name')}:</b> {f.name} · <b>{t('E-mail')}:</b> {f.email}</p>
         <p><b>{t('Type')}:</b> {f.kind === 'ordinary' ? t('Ordinary cancellation') : t('Extraordinary cancellation')}</p>
         <p>{t('A subscription under this e-mail address ends at the end of its current term, and you keep access until then. If we find none, or your request needs a person, we answer by e-mail.')}</p>
-        <p className="cls-small">{t('Save or print this page as your confirmation.')}</p>
+        <p className="cls-small">{t('We also sent this confirmation to your e-mail address. Save or print this page as well.')}</p>
         <div className="account-actions"><button className="btn btn-ghost" onClick={() => print()}>{t('Print')}</button></div>
       </div>
     </div>

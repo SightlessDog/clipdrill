@@ -34,6 +34,18 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
        npx firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --project clipdrill-e36a2
 
    Use a restricted key if you can (write: Customers, Checkout Sessions, Customer portal, Subscriptions).
+
+   **E-mails (Resend).** The contract confirmation after a purchase (§ 312f BGB) and the cancellation confirmation
+   (§ 312k BGB) go out through Resend (`functions/src/mail.ts`). At https://resend.com: Domains > Add domain
+   `clipdrill.app`, region EU (Ireland). Add the DNS records it shows at Namecheap (Advanced DNS). They sit on the
+   `send` subdomain and on `resend._domainkey`, so the e-mail forwarding of `hello@clipdrill.app` keeps working.
+   Wait for "Verified". Then API Keys > Create, permission "Sending access", domain `clipdrill.app`, and:
+
+       npx firebase functions:secrets:set RESEND_API_KEY --project clipdrill-e36a2
+
+   The sender is `Clipdrill <hello@clipdrill.app>`; set `MAIL_FROM` in `functions/.env.clipdrill-e36a2` to change it.
+   Every cancellation confirmation is also sent to `hello@clipdrill.app` (bcc), so the cases a person must handle
+   reach the inbox. At most 30 cancellation e-mails go out per hour, because the cancellation form is open.
 7. **Price ids.** Copy `functions/.env.example` to `functions/.env.clipdrill-e36a2` and put in the three price ids.
 8. **Deploy and switch on.**
 
@@ -45,6 +57,8 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
 
 9. **Test** (test mode): sign in on `/#/account`, buy the annual plan with card `4242 4242 4242 4242`, any future date,
    any CVC. Expect: back on the course page, a green note, the PRO badge within a few seconds, a Pro lesson opens.
+   Expect the contract confirmation e-mail with the full terms. Then cancel on `/#/cancel` with the same address:
+   expect the confirmation e-mail with the end date, and a copy in `hello@clipdrill.app`.
    Then: Account > Manage or cancel subscription > cancel at once: the badge goes. Buy Lifetime, refund the payment
    in the Stripe dashboard: the badge goes.
 
@@ -54,7 +68,8 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
 |---|---|---|
 | `createCheckout` | the Upgrade button, signed-in buyers with a confirmed e-mail | makes the Stripe customer once, returns the payment page address |
 | `billingPortal` | the account page | returns the customer portal address |
-| `stripeWebhook` | Stripe | checks the signature, writes `users/{uid}/plan` |
+| `stripeWebhook` | Stripe | checks the signature, writes `users/{uid}/plan`, sends the contract confirmation |
+| `cancelRequest` | the cancellation page, without sign-in | ends subscriptions at the end of the term, stores the request, sends the confirmation |
 | `userDeleted` | Firebase Auth, when an account is deleted | cancels running subscriptions, removes the billing record |
 
 Rules for the stored plan are in `functions/src/plan.ts` (tested by `npm run test:functions`): a subscription gives

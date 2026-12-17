@@ -435,7 +435,7 @@ export const SITE: [en: string, es: string, de: string][] = [
   ["Ordinary cancellation", "Cancelación ordinaria", "Ordentliche Kündigung"],
   ["Extraordinary cancellation", "Cancelación extraordinaria", "Außerordentliche Kündigung"],
   ["A subscription under this e-mail address ends at the end of its current term, and you keep access until then. If we find none, or your request needs a person, we answer by e-mail.", "Una suscripción con este correo termina al final de su periodo actual, y mantienes el acceso hasta entonces. Si no encontramos ninguna, o tu solicitud necesita a una persona, te respondemos por correo.", "Ein Abo unter dieser E-Mail-Adresse endet zum Ende seiner laufenden Laufzeit. Bis dahin behältst du den Zugang. Finden wir keines oder muss ein Mensch deine Kündigung prüfen, antworten wir per E-Mail."],
-  ["Save or print this page as your confirmation.", "Guarda o imprime esta página como confirmación.", "Speichere oder drucke diese Seite als Bestätigung."],
+  ["We also sent this confirmation to your e-mail address. Save or print this page as well.", "También te hemos enviado esta confirmación por correo. Guarda o imprime también esta página.", "Wir haben dir diese Bestätigung auch per E-Mail geschickt. Speichere oder drucke auch diese Seite."],
   ["Print", "Imprimir", "Drucken"],
   ["No sign-in needed. Use the e-mail address of your Clipdrill account.", "No hace falta iniciar sesión. Usa el correo de tu cuenta de Clipdrill.", "Keine Anmeldung nötig. Nutze die E-Mail-Adresse deines Clipdrill-Kontos."],
   ["Signed in? You can also cancel in the customer portal:", "¿Has iniciado sesión? También puedes cancelar en el portal de cliente:", "Angemeldet? Du kannst auch im Kundenportal kündigen:"],

@@ -214,10 +214,10 @@ async function call(name: string, data: unknown): Promise<string> {
   }
 }
 /** Address of Stripe's payment page for a plan. */
-export const checkout = (plan: PlanId, terms: string) => call('createCheckout', { plan, consent: true, terms })
+export const checkout = (plan: PlanId, terms: string) => call('createCheckout', { plan, consent: true, terms, lang: getProgress().lang })
 /** Cancellation without signing in (§ 312k BGB). Anyone can send one: the server only ends subscriptions at the end of the period. */
 export async function requestCancel(d: CancelForm): Promise<CancelReceipt> {
-  try { return (await httpsCallable<CancelForm, CancelReceipt>(fns, 'cancelRequest')(d)).data } catch (e) {
+  try { return (await httpsCallable<CancelForm & { lang: string }, CancelReceipt>(fns, 'cancelRequest')({ ...d, lang: getProgress().lang })).data } catch (e) {
     const code = String((e as { code?: string })?.code ?? '')
     throw new ClassError(code === 'functions/invalid-argument' ? 'invalid' : code === 'functions/unavailable' || code === 'functions/deadline-exceeded' ? 'network' : 'config')
   }

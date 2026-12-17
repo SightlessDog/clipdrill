@@ -10,6 +10,7 @@ import { defineBoolean, defineSecret, defineString } from 'firebase-functions/pa
 import * as v1 from 'firebase-functions/v1'
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https'
 import Stripe from 'stripe'
+import { RESEND, asLang, cancelMail, purchaseMail, send } from './mail.ts'
 import { isPlan, next, type Change, type PlanId, type Stored } from './plan.ts'
 
 const region = 'europe-west1'
@@ -59,7 +60,7 @@ export const createCheckout = onCall({ region, secrets: [KEY] }, async (req) => 
   if (cur) throw new HttpsError('already-exists', 'plan')
   const tax = TAX.value() === '1'
   // Stored with the payment: the proof of consent if a withdrawal is disputed.
-  const meta = { uid, plan, terms, consent_at: new Date().toISOString() }
+  const meta = { uid, plan, terms, consent_at: new Date().toISOString(), lang: asLang(req.data?.lang) }
   const session = await stripe().checkout.sessions.create({
     mode: plan === 'lifetime' ? 'payment' : 'subscription',
     customer: await customerOf(uid, email),
@@ -102,7 +103,9 @@ const text = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slic
  * - maxInstances bounds what a flood of made-up addresses can cost; APPCHECK_ENFORCE=true refuses calls from outside the site.
  */
 const HOUR = 3_600_000
-export const cancelRequest = onCall({ region, secrets: [KEY], enforceAppCheck: APPCHECK, maxInstances: 3, timeoutSeconds: 60 }, async (req) => {
+/** Confirmation e-mails per hour, for all addresses together: the form is open, so it must not become a way to mail strangers. */
+const MAILS_PER_HOUR = 30
+export const cancelRequest = onCall({ region, secrets: [KEY, RESEND], enforceAppCheck: APPCHECK, maxInstances: 3, timeoutSeconds: 60 }, async (req) => {
   const name = text(req.data?.name, 120), email = text(req.data?.email, 200).toLowerCase(), reason = text(req.data?.reason, 2000)
   const contract: unknown = req.data?.contract, kind: unknown = req.data?.kind
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['monthly', 'annual', 'any'].includes(contract as string) || !['ordinary', 'extraordinary'].includes(kind as string)) throw new HttpsError('invalid-argument', 'form')
@@ -112,7 +115,7 @@ export const cancelRequest = onCall({ region, secrets: [KEY], enforceAppCheck: A
   const gate = await getDatabase().ref(`cancelThrottle/${createHash('sha256').update(email).digest('hex')}/${kind}-${contract}`)
     .transaction((last: number | null) => (typeof last === 'number' && now - last < HOUR ? undefined : now))
   if (!gate.committed) return receipt
-  const ended: string[] = [], manual: string[] = []
+  const ended: string[] = [], manual: string[] = [], ends: number[] = []
   if (kind === 'ordinary') {
     const yearAgo = now / 1000 - 365 * 86400
     for (const c of (await stripe().customers.list({ email, limit: 10 })).data) {
@@ -120,13 +123,22 @@ export const cancelRequest = onCall({ region, secrets: [KEY], enforceAppCheck: A
         if (!['active', 'trialing', 'past_due'].includes(s.status) || (contract !== 'any' && s.metadata.plan !== contract)) continue
         // Annual after the first year: one month's notice and a refund of the rest (terms § 5). A person does that.
         if (s.metadata.plan === 'annual' && s.start_date < yearAgo) { manual.push(s.id); continue }
-        if (!s.cancel_at_period_end) await stripe().subscriptions.update(s.id, { cancel_at_period_end: true, metadata: { cancel_request: at } })
+        const set = s.cancel_at_period_end ? s : await stripe().subscriptions.update(s.id, { cancel_at_period_end: true, metadata: { cancel_request: at } })
+        const end = set.cancel_at ?? set.items.data[0]?.current_period_end
+        if (end) ends.push(end)
         ended.push(s.id)
       }
     }
   }
   await ref.set({ at, name, email, contract, kind, reason, ended, manual, done: kind === 'ordinary' && manual.length === 0 && ended.length > 0 })
   logger.info('cancel request', { id: ref.key, kind, ended: ended.length, manual: manual.length })
+  // § 312k (4) BGB: the confirmation in text form. A failure is logged, not shown: the request itself is stored.
+  const hour = Math.floor(now / HOUR)
+  const quota = await getDatabase().ref('cancelMails').transaction((c: { hour: number; n: number } | null) =>
+    c?.hour === hour ? (c.n >= MAILS_PER_HOUR ? undefined : { hour, n: c.n + 1 }) : { hour, n: 1 })
+  if (!quota.committed) logger.error('cancel mail limit reached, no confirmation sent', { id: ref.key })
+  else await send(cancelMail({ lang: asLang(req.data?.lang), id: ref.key!, at, name, email, contract: contract as 'monthly' | 'annual' | 'any', kind: kind as 'ordinary' | 'extraordinary', reason, ends, manual: kind !== 'ordinary' || manual.length > 0 }), `cancel/${ref.key}`)
+    .catch(e => logger.error('cancel mail failed', { id: ref.key, error: String(e) }))
   return receipt
 })
 
@@ -140,7 +152,7 @@ const subChange = (s: Stripe.Subscription): Change | null =>
   isPlan(s.metadata.plan) ? { kind: 'sub', id: s.id, plan: s.metadata.plan, status: s.status } : null
 
 /** Stripe calls this for every payment event. The signature proves that the call comes from Stripe. */
-export const stripeWebhook = onRequest({ region, secrets: [KEY, HOOK] }, async (req, res) => {
+export const stripeWebhook = onRequest({ region, secrets: [KEY, HOOK, RESEND] }, async (req, res) => {
   let event: Stripe.Event
   try {
     event = stripe().webhooks.constructEvent(req.rawBody, String(req.headers['stripe-signature'] ?? ''), HOOK.value())
@@ -157,6 +169,13 @@ export const stripeWebhook = onRequest({ region, secrets: [KEY, HOOK] }, async (
         const change = subChange(await stripe().subscriptions.retrieve(s.subscription))
         if (change) await apply(s.client_reference_id, change, event.type)
       }
+      // § 312f BGB: the contract confirmation. Sent after the plan is stored; a failure answers 500 and Stripe sends
+      // the event again (the plan change is idempotent, and the idempotency key stops a second e-mail for 24 hours).
+      const to = s.customer_details?.email ?? s.customer_email, m = s.metadata ?? {}
+      if (s.status === 'complete' && to && isPlan(m.plan) && s.amount_total !== null && s.currency) await send(purchaseMail({
+        lang: asLang(m.lang), to, plan: m.plan, amount: s.amount_total, currency: s.currency, at: event.created * 1000,
+        ref: s.id, terms: m.terms ?? '', consentAt: m.consent_at ?? new Date(s.created * 1000).toISOString(), site: SITE.value(),
+      }), `purchase/${s.id}`)
       break
     }
     case 'customer.subscription.created': case 'customer.subscription.updated': case 'customer.subscription.deleted': {

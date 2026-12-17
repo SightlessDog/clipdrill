@@ -6,7 +6,8 @@ import { SITE } from './site.ts'
 import { CLASSROOM } from './classroom.ts'
 import { INTROS, OUTROS } from '../lessons/intros.ts'
 
-export type Lang = 'en' | 'es' | 'de'
+import type { Lang } from './core.ts'
+export { fill, type Lang } from './core.ts'
 /** `label`: the language's own name, read out for the flag button. */
 export const LANGS: { id: Lang; label: string }[] = [{ id: 'en', label: 'English' }, { id: 'es', label: 'Español' }, { id: 'de', label: 'Deutsch' }]
 
@@ -23,8 +24,6 @@ const PACKS: Record<Exclude<Lang, 'en'>, Pack> = { es, de }
 const ROWS = [...SITE, ...CLASSROOM, ...Object.values(INTROS), ...OUTROS]
 const SITE_MAP = { es: new Map(ROWS.map(r => [r[0], r[1]])), de: new Map(ROWS.map(r => [r[0], r[2]])) }
 
-/** Replace {name} placeholders: fill('{n} lessons', { n: 3 }). */
-export const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m))
 
 export function translate(lang: Lang, s: string): string {
   if (lang === 'en' || !s) return s
