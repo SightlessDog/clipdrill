@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { HeightDivider } from './HeightDivider.tsx'
 import { STEPS_PER_BAR, homePitch, isKit, pitchRows, type DawState, type Dispatch } from './model.ts'
 
 const EDGE = 5 // px at each end of a note that grab its edge; mirrored in .cell.on::before/::after (styles.css)
 
 /** `mark`: the insert marker in steps, where Paste lands; `onMark` moves it (a click in the grid, as in Live). */
-export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, onMark }: {
+export function ClipEditor({ velocityHeight, setVelocityHeight, state, dispatch, pos, nameInput, onPreview, mark, onMark }: {
+  velocityHeight: number | null; setVelocityHeight: (height: number | null) => void
   state: DawState; dispatch: Dispatch; pos: number; mark: number; onMark: (step: number) => void
   nameInput: React.RefObject<HTMLInputElement | null>; onPreview: (pitch: number) => void
 }) {
@@ -16,8 +18,22 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
   const playing = state.playing && state.playingSlot[sel.t] === sel.s && pos >= 0
   const head = playing ? pos % total : -1
   const picked = state.selNotes.map(i => clip.notes[i]).filter(Boolean)
+  const keyAnchor = useRef<number | null>(null)
   const velDrag = useRef<HTMLElement | null>(null)
   const roll = useRef<HTMLDivElement>(null)
+  // Measure the visible grid, excluding the horizontal scrollbar on long clips.
+  const [visibleHeight, setVisibleHeight] = useState(0)
+  useLayoutEffect(() => {
+    const grid = roll.current!
+    const measure = () => setVisibleHeight(grid.clientHeight)
+    const observer = new ResizeObserver(measure)
+    observer.observe(grid)
+    measure()
+    return () => observer.disconnect()
+  }, [])
+  const kit = isKit(tr.kind)
+  const maxLane = Math.max(26, visibleHeight - 25 - (kit ? rows.length * 14 : 60))
+  const laneHeight = Math.min(maxLane, velocityHeight ?? (kit && visibleHeight < 195 ? 36 : 60))
   const inner = useRef<HTMLDivElement>(null)
   const live = useRef({ clip, sel: state.selNotes })
   live.current = { clip, sel: state.selNotes }
@@ -34,9 +50,24 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
   }
   const clampN = (v: number, hi: number) => Math.max(0, Math.min(hi, v))
   const noteIn = (r: number, c: number) => live.current.clip.notes.findIndex(n => n.pitch === rows[r].pitch && c >= n.step && c < n.step + n.len)
+  // Keep the first selected note as the anchor even when extending backwards.
+  const selectTo = (i: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, velocity = false) => {
+    const ids = state.selNotes, a = clip.notes[ids[0]], b = clip.notes[i]
+    if (e.shiftKey && a && b) {
+      const row = (pitch: number) => rows.findIndex(r => r.pitch === pitch)
+      const lo = Math.min(row(a.pitch), row(b.pitch)), hi = Math.max(row(a.pitch), row(b.pitch))
+      const range = clip.notes.flatMap((note, j) =>
+        j !== ids[0] && note.step >= Math.min(a.step, b.step) && note.step <= Math.max(a.step, b.step)
+          && (velocity || (row(note.pitch) >= lo && row(note.pitch) <= hi)) ? [j] : [])
+      dispatch({ type: 'selectNotes', ids: [ids[0], ...range] })
+    } else if (e.ctrlKey || e.metaKey) {
+      dispatch({ type: 'selectNotes', ids: ids.includes(i) ? ids.filter(j => j !== i) : [...ids, i] })
+    } else dispatch({ type: 'selectNote', i })
+  }
   const onDown = (e: React.PointerEvent) => {
     const target = e.target as HTMLElement
     if (e.button !== 0 || target.closest('.roll-key, .loop-brace, .stem, .lane, .lane-key, .roll-num, .roll-corner')) return
+    keyAnchor.current = null
     const g = geom()
     if (!g) return
     dragged.current = false
@@ -45,6 +76,10 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
     const i = cell ? noteIn(r, c) : -1
     let kind: 'marquee' | 'move' | 'paint' | 'dStart' | 'dEnd' = 'marquee'
     const base = e.shiftKey ? live.current.sel : []
+    if (e.shiftKey || e.metaKey || e.ctrlKey) {
+      if (i >= 0) { selectTo(i, e); return }
+      if (state.draw) return
+    }
     if (state.draw) {
       if (!cell) return
       // Draw Mode: press to draw (or delete a note), drag along the row to draw more.
@@ -53,10 +88,8 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
       onPreview(rows[r].pitch)
       kind = 'paint'
     } else if (i >= 0) {
-      // Press on a note: select it (Shift toggles it in the selection), then dragging moves the selection.
-      const sel = live.current.sel
-      if (e.shiftKey) dispatch({ type: 'selectNotes', ids: sel.includes(i) ? sel.filter(x => x !== i) : [...sel, i] })
-      else if (!sel.includes(i)) dispatch({ type: 'selectNotes', ids: [i] })
+      // Preserve the group until release so dragging any selected note moves all of them.
+      if (!live.current.sel.includes(i)) dispatch({ type: 'selectNotes', ids: [i] })
       // Press near a note's left or right edge: dragging changes its length (manual: "Changing Note Length").
       const note = live.current.clip.notes[i], box = cell!.getBoundingClientRect()
       kind = c === note.step + note.len - 1 && box.right - e.clientX <= EDGE ? 'dEnd' : c === note.step && e.clientX - box.left <= EDGE ? 'dStart' : 'move'
@@ -64,6 +97,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
     const sx = e.clientX, sy = e.clientY
     let lr = r, lc = c
     const move = (ev: PointerEvent) => {
+      if (kind !== 'marquee' && Math.hypot(ev.clientX - sx, ev.clientY - sy) >= 4) dragged.current = true
       const rowF = (ev.clientY - g.y0) / g.ch, colF = (ev.clientX - g.x0) / g.cw
       const cr = clampN(Math.floor(rowF), rows.length - 1), cc = clampN(Math.floor(colF), total - 1)
       if (kind === 'paint') {
@@ -90,6 +124,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
     const up = () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
       setMarquee(null)
+      if (kind !== 'marquee' && i >= 0 && !dragged.current && live.current.sel.length > 1) dispatch({ type: 'selectNote', i })
       // "Clicking in the MIDI Note Editor selects a point in time, represented by a flashing insert marker."
       if (kind === 'marquee' && !dragged.current && cell) onMark(c)
       // A plain click on the background (no drag) deselects, as in Live.
@@ -100,12 +135,13 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
 
   // Open each clip centred on its notes (or on the instrument's home octave), like Live's fold-to-content.
   useLayoutEffect(() => {
+    keyAnchor.current = null
     const el = roll.current
     if (!el || isKit(tr.kind)) return
     const ps = clip.notes.map(x => x.pitch)
     const mid = ps.length ? (Math.min(...ps) + Math.max(...ps)) / 2 : homePitch(tr.kind)
     const row = rows.findIndex(r => r.pitch <= mid)
-    const ROW = 15, HEAD = 25, LANE = 60
+    const ROW = 15, HEAD = 25, LANE = Math.min(velocityHeight ?? 60, Math.max(26, el.clientHeight - 85))
     el.scrollTop = Math.max(0, row * ROW - (el.clientHeight - HEAD - LANE) / 2 + ROW / 2)
     // Only when another clip is opened, not on every note edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,11 +152,11 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
     const lane = velDrag.current
     if (!lane) return
     const r = lane.getBoundingClientRect()
-    dispatch({ type: 'velocity', vel: ((r.bottom - e.clientY) / r.height) * 127 })
+    dispatch({ type: 'velocity', vel: ((r.bottom - e.clientY) / (r.height - 11)) * 127 })
   }
 
   return (
-    <div className="clip-editor" style={{ '--tc': tr.color } as React.CSSProperties}>
+    <div className="clip-editor" style={{ '--tc': tr.color, '--velocity-height': `${laneHeight}px` } as React.CSSProperties}>
       <div className="clip-props">
         <div className="clip-title"><i style={{ background: tr.color }} />{tr.name}</div>
         <label data-t="clip-name">Name
@@ -141,10 +177,12 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
           {!isKit(tr.kind) && <><br /><kbd>↑</kbd><kbd>↓</kbd> move selection · <kbd>⇧</kbd> octave</>}
         </p>
       </div>
-      <div className={`roll ${state.draw ? 'drawing' : ''}`} ref={roll} onPointerDown={onDown} data-t="roll" role="grid" aria-label={`${clip.name} notes`}>
+      <HeightDivider className="velocity-divider" label="Velocity lane height" min={26} max={maxLane}
+        height={laneHeight} resize={setVelocityHeight} style={{ top: visibleHeight - laneHeight }} />
+      <div className={`roll ${isKit(tr.kind) ? 'kit-roll' : ''} ${state.draw ? 'drawing' : ''}`} ref={roll} onPointerDown={onDown} data-t="roll" role="grid" aria-label={`${clip.name} notes`}>
         <div className="roll-inner" ref={inner}
           onFocus={e => { const d = (e.target as HTMLElement).dataset; setFoc(d.r !== undefined ? { r: +d.r, c: +d.c! } : null) }}
-          onBlur={() => setFoc(null)} style={{ gridTemplateColumns: `68px repeat(${total}, minmax(22px, 1fr))`, gridTemplateRows: `10px 15px repeat(${rows.length}, 15px) minmax(0, 1fr) repeat(4, 15px)` }}>
+          onBlur={() => setFoc(null)} style={{ gridTemplateColumns: `68px repeat(${total}, minmax(22px, 1fr))`, gridTemplateRows: `10px 15px repeat(${rows.length}, ${isKit(tr.kind) ? 'minmax(14px, 1fr)' : '15px'}) ${isKit(tr.kind) ? '0px' : 'minmax(0, 1fr)'} var(--velocity-height)` }}>
           <span className="roll-corner brace-corner" />
           <button className={`loop-brace ${state.loopSel ? 'sel' : ''}`} data-t="loop-brace" tabIndex={-1} aria-pressed={state.loopSel}
             title="Loop brace: click to select, then Cmd/Ctrl+D duplicates the loop" style={{ gridColumn: '2 / -1' }}
@@ -152,35 +190,38 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
           <span className="roll-corner" />
           {Array.from({ length: total }, (_, i) => (
             <span key={i} className={`roll-num ${i % 4 === 0 ? 'beat' : ''} ${i % 16 === 0 ? 'bar' : ''} ${i === head ? 'head' : ''} ${i === mark ? 'mark' : ''}`} data-t={i === mark ? 'note-mark' : undefined}>
-              {i % 16 === 0 ? `${i / 16 + 1}` : i % 4 === 0 ? `${Math.floor(i / 16) + 1}.${(i % 16) / 4 + 1}` : ''}
+              {isKit(tr.kind) ? i + 1 : i % 16 === 0 ? `${i / 16 + 1}` : i % 4 === 0 ? `${Math.floor(i / 16) + 1}.${(i % 16) / 4 + 1}` : ''}
             </span>
           ))}
           {(() => { const fi = foc && rows[foc.r] ? noteAt(rows[foc.r].pitch, foc.c) : -1; return rows.map((r, ri) => (
             <Row key={r.pitch} name={r.name} black={!isKit(tr.kind) && r.name.includes('#')}
               onPick={shift => {
-                // Clicking a key plays it and selects every note in that key track; Shift adds to the selection.
                 onPreview(r.pitch)
-                const ids = clip.notes.map((n, i) => (n.pitch === r.pitch ? i : -1)).filter(i => i >= 0)
-                dispatch({ type: 'selectNotes', ids: shift ? [...new Set([...state.selNotes, ...ids])] : ids })
+                const anchor = shift ? keyAnchor.current ?? ri : ri
+                keyAnchor.current = anchor
+                const pitches = new Set(rows.slice(Math.min(anchor, ri), Math.max(anchor, ri) + 1).map(row => row.pitch))
+                const ids = clip.notes.flatMap((note, i) => pitches.has(note.pitch) ? [i] : [])
+                dispatch({ type: 'selectNotes', ids })
               }}>
               {Array.from({ length: total }, (_, step) => {
                 const i = noteAt(r.pitch, step)
                 const note = i >= 0 ? clip.notes[i] : null
-                const cls = ['cell', step % 4 === 0 ? 'beat' : '', step % 16 === 0 ? 'bar' : '', step === head ? 'head' : '',
+                const cls = ['cell', step % 8 >= 4 ? 'alt-beat' : '', step % 4 === 0 ? 'beat' : '', step % 16 === 0 ? 'bar' : '', step === head ? 'head' : '',
                   !isKit(tr.kind) && r.name.includes('#') ? 'blk' : '', !isKit(tr.kind) && /^C-?\d/.test(r.name) ? 'oct' : '', note ? 'on' : '', note && note.step === step ? 'start' : '', note && note.step + note.len - 1 === step ? 'end' : '',
                   i >= 0 && state.selNotes.includes(i) ? 'picked' : '', i >= 0 && i === fi ? 'foc' : ''].join(' ')
                 return (
                   <button key={step} className={cls} role="gridcell" data-t={`cell-${r.pitch}-${step}`} data-r={ri} data-c={step} tabIndex={-1}
-                    aria-label={`${r.name} step ${step + 1}${note ? `, note velocity ${note.vel}` : ''}`}
+                    aria-selected={i >= 0 && state.selNotes.includes(i)} aria-label={`${r.name} step ${step + 1}${note ? `, note velocity ${note.vel}` : ''}`}
                     style={note ? { '--vel': 0.35 + (note.vel / 127) * 0.65 } as React.CSSProperties : undefined}
                     onClick={e => {
                       // Mouse presses are handled on the grid (select, move, draw). This covers the keyboard (Enter on the cursor).
                       if (e.detail !== 0) return
+                      if (e.shiftKey || e.ctrlKey || e.metaKey) { if (i >= 0) selectTo(i, e); return }
                       if (state.draw) dispatch({ type: 'toggleNote', pitch: r.pitch, step })
                       else dispatch({ type: 'selectNote', i: i >= 0 ? i : null })
                     }}
-                    onDoubleClick={() => {
-                      if (state.draw) return
+                    onDoubleClick={e => {
+                      if (state.draw || e.shiftKey || e.ctrlKey || e.metaKey) return
                       // Draw Mode off: double-click adds a note, double-click on a note deletes it.
                       dispatch({ type: 'toggleNote', pitch: r.pitch, step })
                       if (i < 0) onPreview(r.pitch)
@@ -197,14 +238,16 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
               <div key={step} className={`lane ${step % 4 === 0 ? 'beat' : ''}`}>
                 {here.map(({ n, i }) => (
                   <span key={i} data-t={`vel-${n.pitch}-${n.step}`} className={`stem ${state.selNotes.includes(i) ? 'picked' : ''}`} style={{ height: `${(n.vel / 127) * 100}%` }}
-                    title={`Velocity ${n.vel}: drag up/down`}
+                    title={`Velocity ${n.vel}: drag up/down · Shift-click for a range`}
                     onPointerDown={e => {
+                      if (e.button !== 0) return
+                      if (e.shiftKey || e.ctrlKey || e.metaKey) { selectTo(i, e, true); return }
                       e.currentTarget.setPointerCapture(e.pointerId)
                       velDrag.current = e.currentTarget.parentElement
                       if (!state.selNotes.includes(i)) dispatch({ type: 'selectNote', i })
                     }}
                     onPointerMove={e => { if (velDrag.current) setVelFromPointer(e) }}
-                    onPointerUp={() => { velDrag.current = null }} />
+                    onLostPointerCapture={() => { velDrag.current = null }} />
                 ))}
               </div>
             )
@@ -218,7 +261,7 @@ export function ClipEditor({ state, dispatch, pos, nameInput, onPreview, mark, o
 function Row({ name, black, children, onPick }: { name: string; black: boolean; children: React.ReactNode; onPick: (shift: boolean) => void }) {
   return (
     <>
-      <button className={`roll-key ${black ? 'black' : ''}`} tabIndex={-1} title="Click: hear it and select its notes" onClick={e => onPick(e.shiftKey)}>{name}</button>
+      <button className={`roll-key ${black ? 'black' : ''}`} tabIndex={-1} title="Click to hear and select notes · Shift-click for a range of rows" onClick={e => onPick(e.shiftKey)}>{name}</button>
       {children}
     </>
   )

@@ -35,11 +35,11 @@ ok('progress still follows the clip', await until(() => /Kick: 1 of 3/.test(docu
 await p.click('.task .link-btn')                                  // Show hint
 ok('hint offers the solution', await until(() => /Show me the solution/.test(document.querySelector('.task')?.textContent ?? '')))
 await p.click('.task .link-btn')                                  // Show me the solution
-ok('solution plays and the step completes', await until(() => document.querySelectorAll('.tape-steps li.done').length === 1))
+ok('solution plays and the step is marked shown', await until(() => document.querySelectorAll('.tape-steps li.shown').length === 1))
 ok('no XP for a shown step', await p.evaluate(() => JSON.parse(localStorage.getItem('clipdrill:v1')).xp) === 0)
 // Step 2 by solution as well, then finish step 3 by hand from where the solution left the set.
 await p.click('.task .link-btn'); await p.click('.task .link-btn')
-ok('second step completes the same way', await until(() => document.querySelectorAll('.tape-steps li.done').length === 2))
+ok('second step completes the same way', await until(() => document.querySelectorAll('.tape-steps li.shown').length === 2))
 ok('simulator takes clicks again after the solution', await until(() => !document.querySelector('.stage.demo')))
 await p.goto(base + '#/learn'); await p.waitForTimeout(500)
 ok('a solo learner loads nothing from Firebase', firebaseRequests.length === 0)

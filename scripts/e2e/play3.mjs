@@ -32,21 +32,21 @@ const L = {
     await p.screenshot({ path: `${OUT}/subtract.png` }); await click('[data-t="arr-bar-1"]')
   },
   finish: async () => {
-    // 1. Mix: sidechain on the bass, low cut on the keys, one softer hat.
-    await click('[data-t="track-1"]'); await fx('Compressor'); await p.selectOption('[data-t="sidechain-1"] select', { label: '1 Drums' }); await W()
-    await click('[data-t="track-2"]'); await fx('EQ Eight'); await knob('Low Cut', 'Shift+ArrowUp', 6)
-    await click('[data-t="slot-0-0"]'); await click('[data-t="tab-clip"]'); await click('button[aria-label^="Closed Hat step 3"]'); await repeat('Meta+ArrowDown', 3)
-    // 2. Record 8 bars of Scene 1, then copy every track's clip three times: 32 bars.
-    await click('[data-t="arr-rec"]'); await click('[data-t="scene-0"]'); await W(16600); await key('Space'); await key('Tab')
-    for (const t of [0, 1, 2]) { await click(`[data-t="arr-clip-${t}-0"]`); await repeat('Meta+d', 3) }
-    // 3. Sections: no drums in the intro and in the third block.
-    await click('[data-t="arr-clip-0-2"]'); await key('Delete'); await click('[data-t="arr-clip-0-0"]'); await key('Delete')
-    // 4. Automation: a fade on the keys.
-    await key('a'); await env(2, 1, 'lo'); await env(2, 5, 'hi')
-    await p.screenshot({ path: `${OUT}/finish.png` })
-    // 5. Listen, then export.
+    // Deleting the wrong clip must not earn credit. Restore the checkpoint without restarting.
+    await click('[data-t="arr-clip-2-0"]'); await key('Delete')
+    await p.getByText('The mix has changed. Undo your edit or reset this step.').waitFor()
+    await p.getByRole('button', { name: 'Reset this step' }).click()
+    await p.locator('[data-t="arr-clip-2-0"]').waitFor()
+    await click('[data-t="arr-clip-0-0"]'); await key('Delete')
+    await click('[data-t="arr-clip-1-0"]'); await key('Delete')
+    await click('[aria-label="Pulse, bar 33"]'); await key('Delete')
     await click('[data-t="arr-bar-1"]'); await W(600); await key('Space'); await click('[data-t="export"]')
-    await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('[data-t="export-go"]')])
+    if (await p.locator('.sheet.export input').isEnabled()) throw new Error('Normalize must stay off')
+    await p.screenshot({ path: `${OUT}/finish.png` })
+    const [file] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('[data-t="export-go"]')])
+    const { statSync } = await import('node:fs')
+    const bytes = statSync(await file.path()).size
+    if (file.suggestedFilename() !== 'Shore.wav' || Math.abs(bytes - (44 + Math.ceil(64 * 4 * 60 / 112 * 44100) * 4)) > 8) throw new Error('Wrong Shore export')
   },
   'add-track': async () => {
     await click('[data-t="cat-Instruments"]'); await p.dragAndDrop('[data-t="browser-Keys"]', '[data-t="track-drop"]'); await W()
@@ -61,10 +61,10 @@ const L = {
   export: async () => {
     await click('[data-t="arr-bar-1"]'); await W(600); await key('Space'); await click('[data-t="export"]'); await p.screenshot({ path: `${OUT}/export.png` })
     const [file] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('[data-t="export-go"]')])
-    // 8 bars at 124 BPM (the tempo of the course's music) of 16-bit stereo at 44.1 kHz, and it must not be silence.
+    // 8 bars at 112 BPM of 16-bit stereo at 44.1 kHz, and it must not be silence.
     const { statSync, readFileSync } = await import('node:fs'), path = await file.path(), size = statSync(path).size, data = new Int16Array(readFileSync(path).buffer.slice(44))
     let peak = 0; for (let i = 0; i < data.length; i += 97) peak = Math.max(peak, Math.abs(data[i]))
-    if (file.suggestedFilename() !== 'clipdrill-song.wav' || Math.abs(size - (44 + Math.ceil(((8 * 4 * 60) / 124) * 44100) * 4)) > 8 || peak < 3000) throw new Error(`bad export: ${file.suggestedFilename()} ${size} bytes, peak ${peak}`)
+    if (file.suggestedFilename() !== 'Shore-groove.wav' || Math.abs(size - (44 + Math.ceil(((8 * 4 * 60) / 112) * 44100) * 4)) > 8 || peak < 3000) throw new Error(`bad export: ${file.suggestedFilename()} ${size} bytes, peak ${peak}`)
     console.log(`  export file: ${size} bytes, peak ${peak} of 32767`)
   },
   'auto-fade': async () => { await key('a'); await env(2, 1, 'lo'); await env(2, 5, 'hi'); await p.screenshot({ path: `${OUT}/auto-fade.png` }); await click('[data-t="arr-bar-1"]') },
@@ -98,6 +98,7 @@ const L = {
 }
 let failed = 0
 for (const [id, run] of Object.entries(L)) {
+  if (process.argv.length > 3 && !process.argv.slice(3).includes(id)) continue
   await p.goto(base + '#/lesson/' + id); await p.reload(); await W(400)
   try { await run(); await W(300) } catch (e) { failed++; console.log(`${id}: THREW ${String(e).split('\n')[0]}`); await p.screenshot({ path: `${OUT}/threw-${id}.png` }); continue }
   const ok = await p.isVisible('.complete')

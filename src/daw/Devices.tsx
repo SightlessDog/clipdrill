@@ -190,6 +190,11 @@ export function DeviceChain({ t, state, at, dispatch, synth = true }: { t: numbe
   const head = (sel: string) => requestAnimationFrame(() => (chain.current?.querySelector<HTMLElement>(sel) ?? chain.current?.closest<HTMLElement>('.daw'))?.focus())
   /** The gap under the pointer: the number of devices whose middle is left of it. */
   const gapAt = (x: number) => [...(chain.current?.querySelectorAll('[data-dev]') ?? [])].filter(el => { const r = el.getBoundingClientRect(); return r.left + r.width / 2 < x }).length
+  const [range, setRange] = useState<{ anchor: number; end: number } | null>(null)
+  const first = track.devices.findIndex(d => d.id === range?.anchor)
+  const last = track.devices.findIndex(d => d.id === range?.end)
+  const lo = Math.min(first, last), hi = Math.max(first, last)
+  const selected = lo < 0 ? [] : track.devices.slice(lo, hi + 1).map(d => d.id)
   const MOVE = 'text/x-device-move'
   return (
     <div ref={chain} className={`chain ${mark !== null ? 'drop' : ''}`} style={{ '--tc': track.color } as React.CSSProperties}
@@ -204,32 +209,51 @@ export function DeviceChain({ t, state, at, dispatch, synth = true }: { t: numbe
         setMark(null)
         if (!id) return dropDevice(e, type => dispatch({ type: 'addDevice', t, device: type, at: to }))
         e.preventDefault()
-        dispatch({ type: 'moveDevice', t, id, to }, 'mouse')
+        dispatch({ type: 'moveDevice', t, id, to, ids: selected.includes(id) ? selected : [id] }, 'mouse')
         head(`[data-dev="${id}"] header`)
       }}>
       {synth && synthOf(track) && <SynthPanel t={t} kind={track.kind} patch={synthOf(track)!} dispatch={dispatch} />}
       {track.devices.map(raw => (at === null ? raw : deviceAt(state, t, raw, at))).map((d, i) => (
         <Fragment key={d.id}>
           {mark === i && <span className="chain-mark" aria-hidden />}
-          <section className={`device ${d.on ? '' : 'off'}`} aria-label={d.type} data-dev={d.id} data-t={`device-${t}-${i}`}>
+          <section className={`device ${selected.includes(d.id) ? 'selected' : ''} ${d.on ? '' : 'off'}`} aria-label={d.type} data-dev={d.id} data-t={`device-${t}-${i}`}>
             {/* Manual, Using Devices: "To remove a device from the chain, click on its title bar and press your computer's
                 Backspace or Delete key"; "To change the order of devices, drag a device by its title bar and drop it next
                 to any of the other devices"; duplicate is an Edit menu command for devices (Cmd/Ctrl+D). The focused
                 title bar is the selected device. */}
             <header tabIndex={0} data-nav data-t={`device-head-${t}-${i}`} draggable aria-label={`${d.type} title bar`}
-              title="Click to select · Delete removes · Cmd/Ctrl+D duplicates · drag to reorder"
+              onPointerDown={e => {
+                if (e.button !== 0 || (e.target as Element).closest('button')) return
+                e.currentTarget.focus()
+                if (e.shiftKey && range && first >= 0) setRange({ anchor: range.anchor, end: d.id })
+                else if (!selected.includes(d.id)) setRange({ anchor: d.id, end: d.id })
+              }}
+              onClick={e => {
+                if (!e.shiftKey && !(e.target as Element).closest('button')) setRange({ anchor: d.id, end: d.id })
+              }}
+              onBlur={e => {
+                if (!(e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-t^="device-head-"]'))) setRange(null)
+              }}
+              title="Click to select · Shift-click for a range · Delete removes · Cmd/Ctrl+D duplicates · drag to reorder"
               onDragStart={e => { e.dataTransfer.setData(MOVE, String(d.id)); e.dataTransfer.effectAllowed = 'move' }}
               onDragEnd={() => setMark(null)}
               onKeyDown={e => {
+                if (e.key === 'Escape' && selected.length > 1) {
+                  e.preventDefault(); e.stopPropagation()
+                  setRange({ anchor: d.id, end: d.id })
+                  return
+                }
                 if (e.target !== e.currentTarget) return // a key on the power or remove button is not for the device
                 const dup = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd'
                 if (!dup && e.key !== 'Delete' && e.key !== 'Backspace') return
                 // Stop here: the simulator's own key handler would delete notes or duplicate a clip.
                 e.preventDefault(); e.stopPropagation()
-                if (e.repeat || (dup && count >= 8)) return // a full chain takes no copy, and the selection stays
-                dispatch(dup ? { type: 'duplicateDevice', t, id: d.id } : { type: 'removeDevice', t, id: d.id }, 'kbd')
-                // The selection goes to the copy, or to the device that takes the place of the removed one.
-                head(dup ? `[data-t="device-head-${t}-${i + 1}"]` : `[data-t="device-head-${t}-${Math.min(i, count - 2)}"]`)
+                const ids = selected.includes(d.id) ? selected : [d.id]
+                if (e.repeat || (dup && count + ids.length > MAX_DEVICES)) return
+                const at = ids.length > 1 ? lo : i
+                dispatch({ type: dup ? 'duplicateDevice' : 'removeDevice', t, id: d.id, ids }, 'kbd')
+                setRange(null)
+                head(`[data-t="device-head-${t}-${dup ? at + ids.length : Math.min(at, count - ids.length - 1)}"]`)
               }}>
               <button className={`power ${d.on ? 'on' : ''}`} data-t={`power-${t}`} data-nav aria-pressed={d.on} aria-label={`${d.type} on/off`} title="Device on/off"
                 onClick={() => dispatch({ type: 'toggleDevice', t, id: d.id })} />
@@ -260,8 +284,8 @@ export function DeviceChain({ t, state, at, dispatch, synth = true }: { t: numbe
       ))}
       {mark === count && count > 0 && <span className="chain-mark" aria-hidden />}
       <div className="chain-drop">{count >= MAX_DEVICES ? `A track holds ${MAX_DEVICES} devices` : count
-        ? <>Drop more effects here<br /><small>Click a title bar to select a device: Delete removes it, dragging it changes the order</small></>
-        : <>Drop Audio Effects here<br /><small>or double-click one in the Browser</small></>}</div>
+        ? <>Drop more effects here<small>Drag a title to reorder. Select it and press Delete to remove.</small></>
+        : <>Drop Audio Effects here<small>or double-click one in the Browser</small></>}</div>
     </div>
   )
 }

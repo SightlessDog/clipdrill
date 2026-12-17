@@ -15,7 +15,10 @@ export interface Track {
   /** The patch of the track's synth, when the learner changed it (see SYNTH_PARAMS). Not set: the default of the kind. */
   synth?: Record<string, number>
 }
-export interface Sel { t: number; s: number }
+interface Slot { t: number; s: number }
+export interface Sel extends Slot { anchor?: Slot; track?: boolean }
+interface Block { t: number; i: number }
+interface ArrSelection extends Block { anchor?: Block }
 /** One automation breakpoint: a song position in steps and a value from 0 (control at minimum) to 1 (maximum). */
 export interface Point { step: number; v: number }
 /** A clip on the Arrangement timeline: a copy of a Session clip, looped over `len` steps from `start`. */
@@ -34,7 +37,7 @@ export interface DawState {
   loopSel: boolean // the clip's loop brace is selected (Cmd+D then duplicates the loop)
   // Arrangement View (manual: "Arrangement View" and Session View, "Recording Sessions into the Arrangement").
   arr: ArrClip[][] // per track, sorted by start
-  arrSel: { t: number; i: number } | null
+  arrSel: ArrSelection | null
   insert: number // insert marker in steps: where playback starts
   // Automation (manual: "Automation and Editing Envelopes"). Per track: envelopes by control id, 'volume' or '<device id>:<param>'.
   auto: Record<string, Point[]>[]
@@ -86,9 +89,9 @@ export const SYNTH_PARAMS: { key: string; label: string; group: 'Osc' | 'Filter'
 ]
 export const SYNTH_DEFAULTS: Partial<Record<Kind, Record<string, number>>> = {
   // A plucked saw bass: the filter opens on each note and settles, so the note also carries on small speakers.
-  bass: { wave: 0, cutoff: 260, reso: 4, env: 3, fdecay: 0.2, attack: 0.004, decay: 0.3, sustain: 0.75, release: 0.08, level: 0 },
+  bass: { wave: 0, cutoff: 155, reso: 0.9, env: 2.5, fdecay: 0.14, attack: 0.007, decay: 0.26, sustain: 0.7, release: 0.095, level: 0 },
   // A soft saw pluck for chords and melodies.
-  synth: { wave: 0, cutoff: 500, reso: 2, env: 3, fdecay: 0.4, attack: 0.01, decay: 0.4, sustain: 0.6, release: 0.4, level: -6 },
+  synth: { wave: 0, cutoff: 720, reso: 0.8, env: 2, fdecay: 0.28, attack: 0.014, decay: 0.32, sustain: 0.48, release: 0.34, level: -6 },
 }
 /** The patch a track plays: its own, or the default of its kind. Null: the kind has no synth. */
 export const synthOf = (tr: Pick<Track, 'kind' | 'synth'>): Record<string, number> | null => (SYNTH_DEFAULTS[tr.kind] ? tr.synth ?? SYNTH_DEFAULTS[tr.kind]! : null)
@@ -177,10 +180,10 @@ export type Action =
   | { type: 'tempo'; bpm: number }
   | { type: 'metronome' }
   | { type: 'toggleView' } | { type: 'toggleDetail' } | { type: 'detail'; to: 'clip' | 'devices' }
-  | { type: 'select'; t: number; s: number }
+  | { type: 'select'; t: number; s: number; extend?: boolean; track?: boolean }
   | { type: 'createClip'; t?: number; s?: number }
   | { type: 'deleteClip' } | { type: 'duplicateClip' }
-  | { type: 'cutClip' } | { type: 'pasteClip'; clip: Clip } // Edit > Cut / Paste; the clipboard itself lives in the Daw component
+  | { type: 'cutClip' } | { type: 'pasteClip'; clip: Clip } | { type: 'pasteRange'; clips: (Clip | null)[][] } // Edit > Cut / Paste; the clipboard itself lives in the Daw component
   | { type: 'cutNotes' } | { type: 'pasteNotes'; notes: Note[]; at: number }
   | { type: 'moveClip'; t: number; from: number; to: number }
   | { type: 'launch'; t: number; s: number } | { type: 'stopTrack'; t: number }
@@ -196,15 +199,15 @@ export type Action =
   | { type: 'volume'; t: number; db: number } | { type: 'pan'; t: number; pan: number }
   | { type: 'mute'; t: number } | { type: 'solo'; t: number }
   | { type: 'addDevice'; t: number; device: DeviceType; at?: number } // at: place in the chain, default the end
-  | { type: 'moveDevice'; t: number; id: number; to: number } // to: the gap in the chain it is dropped into (0 = before the first device)
-  | { type: 'duplicateDevice'; t: number; id: number }
-  | { type: 'removeDevice'; t: number; id: number }
+  | { type: 'moveDevice'; t: number; id: number; ids?: number[]; to: number } // to: the gap in the chain it is dropped into (0 = before the first device)
+  | { type: 'duplicateDevice'; t: number; id: number; ids?: number[] }
+  | { type: 'removeDevice'; t: number; id: number; ids?: number[] }
   | { type: 'toggleDevice'; t: number; id: number }
   | { type: 'param'; t: number; id: number; key: string; value: number }
   | { type: 'synth'; t: number; key: string; value: number }
   | { type: 'arrRec' } | { type: 'backToArr' } | { type: 'insert'; step: number }
   | { type: 'arrRecord'; t: number; slot: number; start: number; len: number } // sent by the simulator while recording
-  | { type: 'arrSelect'; t: number; i: number } | { type: 'arrDelete' } | { type: 'arrDuplicate' }
+  | { type: 'arrSelect'; t: number; i: number; extend?: boolean } | { type: 'arrDelete' } | { type: 'arrDuplicate' }
   | { type: 'arrMove'; t: number; i: number; start: number }
   | { type: 'loop' } | { type: 'loopSelect' } | { type: 'loopSelection' } // the Loop switch, a click on the brace, Edit > Loop Selection
   | { type: 'loopSet'; start: number; len: number } // the brace dragged or moved with the arrow keys
@@ -212,7 +215,7 @@ export type Action =
   | { type: 'autoPoint'; t: number; id: string; step: number; v: number }
   | { type: 'autoMove'; t: number; id: string; i: number; step: number; v: number }
   | { type: 'autoDelete'; t: number; id: string; i: number }
-  | { type: 'addTrack'; kind: Kind } | { type: 'deleteTrack'; t: number }
+  | { type: 'addTrack'; kind: Kind } | { type: 'deleteTrack'; t: number; group?: boolean }
   | { type: 'answer'; value: string } // quiz answer: only leaves a log entry
   | { type: 'mark'; value: string } // something the simulator did outside the state (e.g. an export): only leaves a log entry
   | { type: 'load'; state: DawState }
@@ -268,6 +271,64 @@ const loopOf = (start: unknown, len: unknown) => {
 }
 const withArr = (s: DawState, t: number, fn: (list: ArrClip[]) => ArrClip[]): DawState => ({ ...s, arr: s.arr.map((l, i) => (i === t ? fn(l) : l)) })
 
+const between = (v: number, a: number, b: number) => v >= Math.min(a, b) && v <= Math.max(a, b)
+export const selectedTrack = (sel: Sel | null, t: number) =>
+  !!sel && between(t, sel.t, sel.track ? sel.anchor?.t ?? sel.t : sel.t)
+export const selectedSlot = (sel: Sel | null, t: number, slot: number) =>
+  !!sel && !sel.track && between(t, sel.t, sel.anchor?.t ?? sel.t) && between(slot, sel.s, sel.anchor?.s ?? sel.s)
+
+export function sessionRange(s: DawState) {
+  const end = s.sel!, start = end.anchor ?? end
+  const t = Math.min(start.t, end.t), row = Math.min(start.s, end.s)
+  const clips = s.tracks.slice(t, Math.max(start.t, end.t) + 1).map(tr => tr.clips.slice(row, Math.max(start.s, end.s) + 1))
+  return { t, row, clips }
+}
+
+// Check the entire destination before writing. A group never overwrites existing clips.
+function pasteRange(s: DawState, t: number, row: number, clips: (Clip | null)[][]) {
+  const height = clips[0]?.length
+  if (!height || !clips.flat().some(Boolean) || row < 0 || row + height > SCENES || t < 0 || t + clips.length > s.tracks.length) return s
+  let next = s
+  for (const [x, column] of clips.entries()) {
+    if (column.length !== height) return s
+    for (const [y, clip] of column.entries()) {
+      if (!clip) continue
+      const sel = { t: t + x, s: row + y }
+      const target = { ...next, sel }
+      next = apply(target, { type: 'pasteClip', clip })
+      if (next === target) return s
+    }
+  }
+  return { ...next, sel: { t: t + clips.length - 1, s: row + height - 1, anchor: { t, s: row } } }
+}
+
+export function arrangementRange(s: DawState) {
+  const end = s.arrSel, start = end?.anchor ?? end
+  if (!start || !end) return null
+  const a = s.arr[start.t]?.[start.i], b = s.arr[end.t]?.[end.i]
+  if (!a || !b) return null
+  const left = Math.min(a.start, b.start), right = Math.max(a.start + a.len, b.start + b.len)
+  return { left, right, includes: (t: number, c: ArrClip) =>
+    between(t, start.t, end.t) && c.start < right && c.start + c.len > left }
+}
+
+// Move or copy a time range together, preserving offsets between tracks.
+function shiftArrangement(s: DawState, delta?: number) {
+  const x = s.arrSel, range = arrangementRange(s)
+  if (!range || !x?.anchor) return s
+  const picked = s.arr.map((lane, t) => lane.filter(c => range.includes(t, c)))
+  const blocks = picked.flat()
+  const left = Math.min(...blocks.map(c => c.start))
+  const shift = delta === undefined ? Math.max(...blocks.map(c => c.start + c.len)) - left : Math.max(-left, delta)
+  if (!shift) return s
+  const arr = s.arr.map((lane, t) => {
+    const keep = delta === undefined ? lane : lane.filter(c => !range.includes(t, c))
+    return picked[t].reduce((out, b) => place(out, { ...b, start: b.start + shift }), keep)
+  })
+  const shifted = (p: Block) => ({ t: p.t, i: arr[p.t].findIndex(b => b.start === s.arr[p.t][p.i].start + shift) })
+  return { ...s, arr, arrSel: { ...shifted(x), anchor: shifted(x.anchor) } }
+}
+
 function apply(s: DawState, a: Action): DawState {
   switch (a.type) {
     // Stopping ends an Arrangement recording ("To finish recording, press the Arrangement Record button again, or stop playback").
@@ -301,9 +362,9 @@ function apply(s: DawState, a: Action): DawState {
       // can also be used toggle the Arrangement loop on or off when a clip or time is selected." The selection here is
       // the selected clip, rounded to bars. Nothing selected: the switch only (Live Keyboard Shortcuts, Arrangement
       // View: "Toggle Loop Brace"). Pressed again on a clip that is looped already, it switches the loop off.
-      const c = s.arrSel && s.arr[s.arrSel.t]?.[s.arrSel.i]
-      if (!c) return { ...s, loop: !s.loop }
-      const r = loopOf(c.start, c.len)
+      const range = arrangementRange(s)
+      if (!range) return { ...s, loop: !s.loop }
+      const r = loopOf(range.left, range.right - range.left)
       return s.loop && r.loopStart === s.loopStart && r.loopLen === s.loopLen ? { ...s, loop: false } : { ...s, ...r, loop: true }
     }
     case 'autoMode': return { ...s, autoMode: !s.autoMode }
@@ -323,6 +384,13 @@ function apply(s: DawState, a: Action): DawState {
       }
     }
     case 'deleteTrack': {
+      if (a.group && s.sel?.track && s.sel.anchor && selectedTrack(s.sel, a.t)) {
+        let next: DawState = { ...s, sel: { t: s.sel.t, s: s.sel.s } }
+        for (let i = s.tracks.length - 1; i >= BASE_TRACKS; i--) {
+          if (selectedTrack(s.sel, i)) next = apply(next, { type: 'deleteTrack', t: i })
+        }
+        return next
+      }
       const t = a.t
       if (!Number.isInteger(t) || t < BASE_TRACKS || t >= s.tracks.length) return s
       const cut = <T,>(l: T[]) => l.filter((_, i) => i !== t)
@@ -333,18 +401,24 @@ function apply(s: DawState, a: Action): DawState {
       }))
       return {
         ...s, tracks, playingSlot: cut(s.playingSlot), arr: cut(s.arr), over: cut(s.over), auto: cut(s.auto), autoShow: cut(s.autoShow),
-        sel: s.sel && s.sel.t >= t ? { t: Math.max(0, s.sel.t - 1), s: s.sel.s } : s.sel, selNotes: [], arrSel: null,
+        sel: s.sel && { t: s.sel.t >= t ? Math.max(0, s.sel.t - 1) : s.sel.t, s: s.sel.s }, selNotes: [], arrSel: null,
       }
     }
-    case 'arrSelect': return s.arr[a.t]?.[a.i] ? { ...s, arrSel: { t: a.t, i: a.i }, sel: s.sel?.t === a.t ? s.sel : { t: a.t, s: s.sel?.s ?? 0 }, selNotes: s.sel?.t === a.t ? s.selNotes : [] } : s
+    case 'arrSelect': {
+      if (!s.arr[a.t]?.[a.i]) return s
+      const anchor = a.extend && s.arrSel && (s.arrSel.anchor ?? s.arrSel)
+      const arrSel = { t: a.t, i: a.i, ...(anchor && { anchor }) }
+      return { ...s, arrSel, sel: { t: a.t, s: s.sel?.s ?? 0 }, selNotes: s.sel?.t === a.t ? s.selNotes : [] }
+    }
     case 'arrDelete': {
-      const x = s.arrSel
-      return x ? { ...withArr(s, x.t, l => l.filter((_, i) => i !== x.i)), arrSel: null } : s
+      const range = arrangementRange(s)
+      return range ? { ...s, arr: s.arr.map((lane, t) => lane.filter(c => !range.includes(t, c))), arrSel: null } : s
     }
     case 'arrDuplicate': {
       // Edit > Duplicate (Cmd+D): the copy goes right after the selected clip.
       const x = s.arrSel, c = x && s.arr[x.t][x.i]
       if (!x || !c) return s
+      if (x.anchor) return shiftArrangement(s)
       const copy = { ...c, start: c.start + c.len }, next = withArr(s, x.t, l => place(l, copy))
       return { ...next, arrSel: { t: x.t, i: next.arr[x.t].indexOf(copy) } }
     }
@@ -352,15 +426,20 @@ function apply(s: DawState, a: Action): DawState {
       // "Dragging a clip moves it to another song position". ponytail: same track only, snapped to bars.
       const c = s.arr[a.t]?.[a.i], start = Math.max(0, Math.round(a.start / BAR) * BAR)
       if (!c || start === c.start) return s
+      if (s.arrSel?.anchor && arrangementRange(s)?.includes(a.t, c)) return shiftArrangement(s, start - c.start)
       const moved = { ...c, start }, next = withArr(s, a.t, l => place(l.filter(e => e !== c), moved))
       return { ...next, arrSel: { t: a.t, i: next.arr[a.t].indexOf(moved) } }
     }
     case 'tempo': return { ...s, tempo: clamp(Math.round(a.bpm * 100) / 100, 20, 999) }
     case 'metronome': return { ...s, metronome: !s.metronome }
-    case 'toggleView': return { ...s, view: s.view === 'session' ? 'arrangement' : 'session' }
+    case 'toggleView': return { ...s, arrSel: null, sel: s.sel && { t: s.sel.t, s: s.sel.s }, view: s.view === 'session' ? 'arrangement' : 'session' }
     case 'toggleDetail': return { ...s, detail: s.detail === 'clip' ? 'devices' : 'clip' }
     case 'detail': return { ...s, detail: a.to }
-    case 'select': return { ...s, sel: { t: a.t, s: a.s }, selNotes: [] }
+    case 'select': {
+      const start = a.extend && s.sel && !!s.sel.track === !!a.track && (s.sel.anchor ?? s.sel)
+      const sel = { t: a.t, s: a.s, ...(a.track && { track: true }), ...(start && { anchor: { t: start.t, s: start.s } }) }
+      return { ...s, sel, selNotes: [], arrSel: null }
+    }
     case 'createClip': {
       const t = a.t ?? s.sel?.t, slot = a.s ?? s.sel?.s
       if (t === undefined || slot === undefined || s.tracks[t].clips[slot]) return s
@@ -369,6 +448,12 @@ function apply(s: DawState, a: Action): DawState {
     }
     case 'deleteClip': case 'cutClip': {
       const sel = s.sel
+      if (sel?.track) return s
+      if (sel?.anchor) {
+        const tracks = s.tracks.map((tr, t) => ({ ...tr, clips: tr.clips.map((c, i) => selectedSlot(sel, t, i) ? null : c) }))
+        return { ...s, tracks, sel: { t: sel.t, s: sel.s }, selNotes: [],
+          playingSlot: s.playingSlot.map((p, t) => p !== null && selectedSlot(sel, t, p) ? null : p) }
+      }
       if (!sel || !s.tracks[sel.t].clips[sel.s]) return s
       const next = withTrack(s, sel.t, tr => ({ ...tr, clips: tr.clips.map((c, i) => (i === sel.s ? null : c)) }))
       return { ...next, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === sel.t && p === sel.s ? null : p)) }
@@ -378,9 +463,17 @@ function apply(s: DawState, a: Action): DawState {
       // the manual does not say what a drop on a filled slot does, so we refuse it instead of guessing.
       const tr = s.tracks[a.t], c = tr?.clips[a.from]
       if (!c || a.from === a.to || a.to < 0 || a.to >= SCENES || tr.clips[a.to]) return s
+      if (s.sel?.anchor && selectedSlot(s.sel, a.t, a.from)) {
+        const { clips, row, t } = sessionRange(s), delta = a.to - a.from
+        const cleared = apply(s, { type: 'deleteClip' })
+        const moved = pasteRange(cleared, t, row + delta, clips)
+        if (moved === cleared) return s
+        return { ...moved, playingSlot: s.playingSlot.map((p, i) => p !== null && selectedSlot(s.sel, i, p) ? p + delta : p) }
+      }
       const next = withTrack(s, a.t, x => ({ ...x, clips: x.clips.map((y, i) => (i === a.to ? c : i === a.from ? null : y)) }))
       return { ...next, sel: { t: a.t, s: a.to }, selNotes: [], playingSlot: s.playingSlot.map((p, i) => (i === a.t && p === a.from ? a.to : p)) }
     }
+    case 'pasteRange': return s.sel ? pasteRange(s, s.sel.t, s.sel.s, a.clips) : s
     case 'pasteClip': {
       // Manual, Session View: clips move "by using Copy and Paste". ponytail: an empty slot only, as in moveClip: the
       // manual does not say what a paste on a filled slot does. Notes the target instrument has no key for are left out.
@@ -405,6 +498,14 @@ function apply(s: DawState, a: Action): DawState {
       return { ...withClip(s, cl => ({ ...cl, notes: [...keep, ...added] })), selNotes: added.map((_, i) => keep.length + i) }
     }
     case 'duplicateClip': {
+      if (s.sel?.anchor && !s.sel.track) {
+        const { t, row, clips } = sessionRange(s)
+        for (let dest = row + clips[0].length; dest + clips[0].length <= SCENES; dest++) {
+          const next = pasteRange(s, t, dest, clips)
+          if (next !== s) return next
+        }
+        return s
+      }
       // Live copies the clip into the slot below; we use the next free slot below.
       const sel = s.sel, c = selectedClip(s)
       if (!sel || !c) return s
@@ -500,8 +601,11 @@ function apply(s: DawState, a: Action): DawState {
     // "Clicking on a track's mixer or device controls will display this control's envelope on the clip track."
     case 'volume': return { ...withTrack(s, a.t, tr => ({ ...tr, volume: clamp(a.db, -60, 6) })), autoShow: s.autoShow.map((x, i) => (i === a.t ? 'volume' : x)) }
     case 'pan': return withTrack(s, a.t, tr => ({ ...tr, pan: clamp(Math.round(a.pan), -50, 50) }))
-    case 'mute': return withTrack(s, a.t, tr => ({ ...tr, mute: !tr.mute }))
-    case 'solo': return withTrack(s, a.t, tr => ({ ...tr, solo: !tr.solo }))
+    case 'mute': case 'solo': {
+      const group = s.sel?.track && selectedTrack(s.sel, a.t)
+      const value = !s.tracks[a.t][a.type]
+      return { ...s, tracks: s.tracks.map((tr, t) => t === a.t || (group && selectedTrack(s.sel, t)) ? { ...tr, [a.type]: value } : tr) }
+    }
     case 'addDevice': {
       const n = s.tracks[a.t]?.devices.length ?? 0
       if (n >= MAX_DEVICES) return s
@@ -512,9 +616,10 @@ function apply(s: DawState, a: Action): DawState {
     case 'removeDevice': {
       // The envelopes of the device's controls go with it, so a later device can never inherit them.
       if (!s.tracks[a.t]?.devices.some(d => d.id === a.id)) return s
-      const mine = (id: string) => id.startsWith(`${a.id}:`)
+      const ids = new Set(a.ids ?? [a.id])
+      const mine = (id: string) => ids.has(Number(id.split(':')[0]))
       return {
-        ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.filter(d => d.id !== a.id) })),
+        ...withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.filter(d => !ids.has(d.id)) })),
         auto: s.auto.map((lanes, i) => (i === a.t ? Object.fromEntries(Object.entries(lanes).filter(([id]) => !mine(id))) : lanes)),
         autoShow: s.autoShow.map((id, i) => (i === a.t && mine(id) ? 'volume' : id)),
       }
@@ -524,15 +629,19 @@ function apply(s: DawState, a: Action): DawState {
       // of the other devices". The device keeps its id, so its envelopes follow it.
       const list = s.tracks[a.t]?.devices ?? [], from = list.findIndex(d => d.id === a.id)
       if (from < 0 || !Number.isFinite(a.to)) return s
-      const to = clamp(Math.round(a.to), 0, list.length), at = to > from ? to - 1 : to
-      return at === from ? s : withTrack(s, a.t, tr => ({ ...tr, devices: insertAt(list.filter((_, i) => i !== from), at, list[from]) }))
+      const picked = list.filter(d => a.ids?.includes(d.id) ?? d.id === a.id)
+      const rest = list.filter(d => !picked.includes(d))
+      const at = list.slice(0, clamp(Math.round(a.to), 0, list.length)).filter(d => !picked.includes(d)).length
+      const devices = [...rest.slice(0, at), ...picked, ...rest.slice(at)]
+      return list.every((d, i) => devices[i] === d) ? s : withTrack(s, a.t, tr => ({ ...tr, devices }))
     }
     case 'duplicateDevice': {
-      // Manual, Using Devices: "Edit menu commands such as cut, copy, paste, and duplicate can be used on devices".
-      // The manual does not say where the copy goes; here it goes right after the original. Envelopes are not copied.
-      const list = s.tracks[a.t]?.devices ?? [], i = list.findIndex(d => d.id === a.id)
-      if (i < 0 || list.length >= MAX_DEVICES) return s
-      return withTrack(s, a.t, tr => ({ ...tr, devices: insertAt(list, i + 1, { ...list[i], id: nextDeviceId(s), p: { ...list[i].p } }) }))
+      const list = s.tracks[a.t]?.devices ?? []
+      const picked = list.filter(d => a.ids?.includes(d.id) ?? d.id === a.id)
+      if (!picked.length || list.length + picked.length > MAX_DEVICES) return s
+      const at = list.indexOf(picked[picked.length - 1]) + 1, id = nextDeviceId(s)
+      const copies = picked.map((d, i) => ({ ...d, id: id + i, p: { ...d.p } }))
+      return withTrack(s, a.t, tr => ({ ...tr, devices: [...list.slice(0, at), ...copies, ...list.slice(at)] }))
     }
     case 'toggleDevice': return withTrack(s, a.t, tr => ({ ...tr, devices: tr.devices.map(d => (d.id === a.id ? { ...d, on: !d.on } : d)) }))
     case 'param':
@@ -625,9 +734,9 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
  * every number in the range the controls allow, nothing unknown kept. Returns null when it is not a state at all.
  * A valid state comes back unchanged in value (the test checks this for every lesson).
  */
-function cleanClip(raw: unknown): Clip | null {
+function cleanClip(raw: unknown, arrangement = false): Clip | null {
   if (!raw || typeof raw !== 'object') return null
-  const c = obj(raw), bars = [1, 2, 4].includes(c.bars as number) ? (c.bars as number) : 1, total = bars * STEPS_PER_BAR
+  const c = obj(raw), bars = (arrangement ? [1, 2, 4, 8] : [1, 2, 4]).includes(c.bars as number) ? (c.bars as number) : 1, total = bars * STEPS_PER_BAR
   const notes = (Array.isArray(c.notes) ? c.notes : []).slice(0, MAX_NOTES).map(obj).map(n => {
     const step = int(n.step, 0, total - 1, 0)
     return { pitch: int(n.pitch, 0, 127, 60), step, len: int(n.len, 1, total - step, 1), vel: int(n.vel, 1, 127, 100) }
@@ -656,20 +765,26 @@ export function sanitize(x: unknown, log: string[] = []): DawState | null {
     return { ...base, clips, devices, ...synth, volume: num(t.volume, -60, 6, 0), pan: int(t.pan, -50, 50, 0), mute: t.mute === true, solo: t.solo === true }
   })
   const rawSel = s.sel && typeof s.sel === 'object' ? obj(s.sel) : null
-  const sel = rawSel && { t: int(rawSel.t, 0, tracks.length - 1, 0), s: int(rawSel.s, 0, SCENES - 1, 0) }
+  const slot = (v: Record<string, unknown>) => ({ t: int(v.t, 0, tracks.length - 1, 0), s: int(v.s, 0, SCENES - 1, 0) })
+  const sel = rawSel && { ...slot(rawSel), ...(rawSel.track === true && { track: true }),
+    ...(rawSel.anchor && typeof rawSel.anchor === 'object' ? { anchor: slot(obj(rawSel.anchor)) } : {}) }
   const count = sel ? tracks[sel.t].clips[sel.s]?.notes.length ?? 0 : 0
   const arr = tracks.map((_, i) => (Array.isArray(s.arr) && Array.isArray(s.arr[i]) ? (s.arr[i] as unknown[]) : []).slice(0, 64).map(obj).flatMap((e): ArrClip[] => {
-    const clip = cleanClip(e.clip)
+    const clip = cleanClip(e.clip, true)
     return clip ? [{ start: int(e.start, 0, 512 * BAR, 0), len: int(e.len, 1, 512 * BAR, BAR), clip }] : []
   }))
-  const rawArrSel = s.arrSel && typeof s.arrSel === 'object' ? obj(s.arrSel) : null
+  const block = (v: unknown) => {
+    const { t, i } = obj(v)
+    return typeof t === 'number' && typeof i === 'number' && arr[t]?.[i] ? { t, i } : null
+  }
+  const end = block(s.arrSel), anchor = block(obj(s.arrSel).anchor)
   return {
     view: s.view === 'arrangement' ? 'arrangement' : 'session', detail: s.detail === 'devices' ? 'devices' : 'clip',
     playing: s.playing === true, tempo: num(s.tempo, 20, 999, 120), metronome: s.metronome === true, tracks,
     playingSlot: tracks.map((_, i) => { const v = (Array.isArray(s.playingSlot) ? s.playingSlot : [])[i]; return typeof v === 'number' ? int(v, 0, SCENES - 1, 0) : null }),
     sel, selNotes: (Array.isArray(s.selNotes) ? s.selNotes : []).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < count).slice(0, 1024),
     draw: s.draw === true, loopSel: s.loopSel === true,
-    arr, arrSel: rawArrSel && arr[int(rawArrSel.t, 0, tracks.length - 1, 0)][int(rawArrSel.i, 0, 63, 0)] ? { t: int(rawArrSel.t, 0, tracks.length - 1, 0), i: int(rawArrSel.i, 0, 63, 0) } : null,
+    arr, arrSel: end && { ...end, ...(anchor && { anchor }) },
     auto: tracks.map((_, i) => Object.fromEntries(Object.entries(obj((Array.isArray(s.auto) ? s.auto : [])[i])).filter(([id, pts]) => AUTO_ID.test(id) && Array.isArray(pts) && pts.length).slice(0, 16)
       .map(([id, pts]) => [id, (pts as unknown[]).slice(0, 128).map(obj).map(p => ({ step: int(p.step, 0, 512 * BAR, 0), v: num(p.v, 0, 1, 0) }))]))),
     autoShow: tracks.map((_, i) => { const id = (Array.isArray(s.autoShow) ? s.autoShow : [])[i]; return typeof id === 'string' && AUTO_ID.test(id) ? id : 'volume' }),
@@ -721,4 +836,17 @@ export function coalesce<T extends Action>(list: T[]): T[] {
     else out.push(a)
   }
   return out
+}
+
+// Both real history and solution replays describe the note the shortcut actually changed.
+export function historyLog(before: DawState, after: DawState, dir: 'undo' | 'redo', via?: 'kbd') {
+  const entry = dir + (via ? ':' + via : '')
+  const log = [...before.log, entry]
+  const [withNote, without] = dir === 'undo' ? [before, after] : [after, before]
+  const a = selectedClip(withNote), b = selectedClip(without)
+  if (a && b && a.notes.length === b.notes.length + 1) {
+    const added = a.notes.filter(n => !b.notes.some(m => m.pitch === n.pitch && m.step === n.step))
+    if (added.length === 1) log.push(`${entry}:note:${withNote.sel?.t}:${withNote.sel?.s}:${added[0].pitch}:${added[0].step}`)
+  }
+  return log
 }

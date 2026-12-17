@@ -44,11 +44,20 @@ function env(c: BaseAudioContext, t: number, peak: number, decay: number, attack
 }
 
 function drum(c: BaseAudioContext, out: AudioNode, pitch: number, t: number, amp: number) {
+  if (amp <= 0) return
   if (pitch === KICK) {
-    const o = c.createOscillator(), g = env(c, t, amp, 0.45)
-    o.frequency.setValueAtTime(160, t)
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.12)
-    o.connect(g).connect(out); o.start(t); o.stop(t + 0.5)
+    // Fast beater, then a low body. A quiet second harmonic carries the hit on small speakers.
+    for (const [ratio, level, tail] of [[1, 0.84, 0.39], [2, 0.16, 0.16]]) {
+      const o = c.createOscillator(), g = c.createGain()
+      o.frequency.setValueAtTime(190 * ratio, t)
+      o.frequency.exponentialRampToValueAtTime(69 * ratio, t + 0.026)
+      o.frequency.exponentialRampToValueAtTime(50 * ratio, t + 0.12)
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(amp * level, t + 0.002)
+      g.gain.exponentialRampToValueAtTime(amp * level * 0.45, t + tail * 0.26)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + tail)
+      o.connect(g).connect(out); o.start(t); o.stop(t + tail)
+    }
     return
   }
   if (pitch === HIGH_CONGA || pitch === LOW_CONGA) {
@@ -59,6 +68,19 @@ function drum(c: BaseAudioContext, out: AudioNode, pitch: number, t: number, amp
     o.connect(g).connect(out); o.start(t); o.stop(t + 0.3)
     return
   }
+  if (pitch === CLAP) {
+    // Hands do not all strike at once. Three small bursts lead into a wider tail.
+    const n = noise(c), f = c.createBiquadFilter(), g = c.createGain()
+    f.type = 'bandpass'; f.frequency.value = 1450; f.Q.value = 0.8
+    for (const [delay, level] of [[0, 0.65], [0.011, 0.48], [0.022, 0.55], [0.034, 0.42]]) {
+      g.gain.setValueAtTime(0, t + delay)
+      g.gain.linearRampToValueAtTime(amp * level, t + delay + 0.001)
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + (delay < 0.03 ? 0.011 : 0.28))
+    }
+    n.connect(f).connect(g).connect(out)
+    n.start(t, Math.random() * 0.5); n.stop(t + 0.32)
+    return
+  }
   if (pitch === SNARE) {
     const o = c.createOscillator(), og = env(c, t, amp * 0.5, 0.1)
     o.type = 'triangle'; o.frequency.setValueAtTime(190, t)
@@ -67,9 +89,8 @@ function drum(c: BaseAudioContext, out: AudioNode, pitch: number, t: number, amp
   const n = noise(c), f = c.createBiquadFilter()
   const cfg: Record<number, [type: BiquadFilterType, freq: number, decay: number, gain: number, attack?: number]> = {
     [SNARE]: ['highpass', 1200, 0.18, 0.6],
-    [CLAP]: ['bandpass', 1400, 0.16, 0.9],
-    [HAT]: ['highpass', 7500, 0.045, 0.35],
-    [OPEN_HAT]: ['highpass', 7000, 0.32, 0.3],
+    [HAT]: ['highpass', 6800, 0.09, 0.29],
+    [OPEN_HAT]: ['highpass', 6500, 0.48, 0.23],
     [SHAKER]: ['bandpass', 6000, 0.07, 0.5, 0.02],
     [TAMBOURINE]: ['highpass', 9000, 0.16, 0.3],
     [SIDE_STICK]: ['bandpass', 1800, 0.03, 0.9],
@@ -93,6 +114,19 @@ function tone(c: BaseAudioContext, out: AudioNode, kind: Kind, pitch: number, t:
     }
     return
   }
+  if (kind === 'keys') {
+    // A soft key strike. Upper partials fade sooner than the fundamental.
+    for (const [ratio, level, decay] of [[1, 0.24, 1.7], [2.002, 0.095, 0.7], [3.007, 0.035, 0.28]]) {
+      const o = c.createOscillator(), g = c.createGain()
+      o.frequency.value = hz(pitch) * ratio
+      g.gain.setValueAtTime(0, t)
+      g.gain.linearRampToValueAtTime(amp * level, t + 0.004)
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, amp * level * Math.exp(-dur / decay)), t + dur)
+      g.gain.setTargetAtTime(0, t + dur, 0.065)
+      o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.55)
+    }
+    return
+  }
   // Strings swell in and fade out slowly; the oscillators run until the fade is over.
   const strings = kind === 'strings', tail = strings ? 1 : 0.4
   const g = c.createGain()
@@ -104,8 +138,8 @@ function tone(c: BaseAudioContext, out: AudioNode, kind: Kind, pitch: number, t:
   if (kind === 'bass') {
     const o = c.createOscillator(), f = c.createBiquadFilter()
     o.type = 'sawtooth'; o.frequency.value = hz(pitch)
-    f.type = 'lowpass'; f.Q.value = 6
-    f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.18)
+    f.type = 'lowpass'; f.Q.value = 0.9
+    f.frequency.setValueAtTime(880, t); f.frequency.exponentialRampToValueAtTime(240, t + 0.14)
     o.connect(f).connect(g); o.start(t); o.stop(t + dur + 0.4)
   } else {
     // Strings: two detuned saws behind a low-pass. Every other kind: a soft keyboard tone.
@@ -295,7 +329,10 @@ function levels(s: DawState, i: number, st: Channel, at: number, when: number, r
   const auto = running && Object.keys(s.auto[i]).length > 0
   tr.devices.filter(d => d.on).forEach((d, j) => st.devices[j]?.update(auto ? deviceAt(s, i, d, at) : d, s.tempo, when))
   const audible = !tr.mute && (!s.tracks.some(t => t.solo) || tr.solo)
-  st.vol.gain.setTargetAtTime(audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0, when, 0.01)
+  const gain = audible ? 10 ** ((auto ? volumeAt(s, i, at) : tr.volume) / 20) : 0
+  // The first sample of an export must already respect mute, solo and fader positions.
+  if (when === 0) st.vol.gain.setValueAtTime(gain, 0)
+  else st.vol.gain.setTargetAtTime(gain, when, 0.01)
 }
 
 /** How loud a sidechain hears one note, 0..1: an estimate from the track kind and the row, not a measurement of the signal. */
@@ -340,6 +377,9 @@ function playStep(c: BaseAudioContext, s: DawState, strips: Channel[], step: num
 // the simulator's and one "hear the target" audition. A third engine at the same time plays the built-in sounds.
 const freeBlocks = [0, 8]
 
+// The lightweight pad games use the same kit for the target and answer, even after a Studio visit.
+export type InstrumentMode = 'auto' | 'built-in'
+
 export class Engine {
   private strips: Strip[] = []
   private base = freeBlocks.shift() ?? -1
@@ -357,7 +397,9 @@ export class Engine {
   private wasPlaying = false
   private get: () => DawState
 
-  constructor(get: () => DawState) {
+  private instruments: InstrumentMode
+  constructor(get: () => DawState, instruments: InstrumentMode = 'auto') {
+    this.instruments = instruments
     this.get = get
     const c = audio()
     this.master = c.createGain()
@@ -371,7 +413,7 @@ export class Engine {
    * An engine without a simulator around it (the drum machine on the landing page) never does: it has only drums.
    */
   warm() {
-    if (this.warmed || this.base < 0) return
+    if (this.instruments === 'built-in' || this.warmed || this.base < 0) return
     this.warmed = true
     for (const src of SOURCES) void src.load(audio()).then(() => this.route())
   }
@@ -381,7 +423,7 @@ export class Engine {
    * an instrument that finishes loading in the middle of a song takes over at the next start, not mid-phrase.
    */
   private route() {
-    if (!this.timer || this.base < 0 || this.wasPlaying) return
+    if (this.instruments === 'built-in' || !this.timer || this.base < 0 || this.wasPlaying) return
     SOURCES.forEach((src, k) => {
       const inst = src.live()
       if (inst) this.strips.forEach((st, i) => { st.unroute[k] ??= inst.route(this.base + i, st.input) })
@@ -542,10 +584,10 @@ export class Engine {
 }
 
 /** Play a reference state for a few bars on its own engine (for "hear the target" and A/B questions). Returns a stop function. */
-export function audition(state: DawState, bars = 2): () => void {
+export function audition(state: DawState, bars = 2, instruments: InstrumentMode = 'auto'): () => void {
   const first = (i: number) => { const j = state.tracks[i].clips.findIndex(Boolean); return j < 0 ? null : j }
   const s: DawState = { ...state, playing: true, metronome: false, playingSlot: state.tracks.map((_, i) => state.playingSlot[i] ?? first(i)) }
-  const e = new Engine(() => s)
+  const e = new Engine(() => s, instruments)
   e.warm()
   e.sync(s)
   const t = window.setTimeout(() => e.dispose(), (bars * 4 * 60000) / s.tempo + 200)
@@ -558,7 +600,14 @@ export function audition(state: DawState, bars = 2): () => void {
  * The Arrangement Loop is ignored: the song is rendered once from bar 1 over `bars` bars, the range the export dialog
  * shows as Render Start and Render Length. (The manual names these two fields; it does not say that they follow the loop.)
  */
-export async function render(state: DawState, bars: number): Promise<AudioBuffer> {
+export async function render(state: DawState, bars: number, requireLibrary = false): Promise<AudioBuffer> {
+  // A graded reference export must use the same instruments even on a cold page.
+  if (requireLibrary) {
+    const ready = await Promise.all(SOURCES.map(src => src.load(audio())))
+    if (!ready.every(Boolean) || state.tracks.some(tr => !SOURCES.some(src => src.has(tr.kind)))) {
+      throw new Error('Reference instruments unavailable')
+    }
+  }
   const s: DawState = { ...state, playing: true, insert: 0, metronome: false }
   const rate = 44100, stepDur = 60 / s.tempo / 4, steps = bars * STEPS_PER_BAR
   const c = new OfflineAudioContext(2, Math.ceil(steps * stepDur * rate), rate)
@@ -587,6 +636,7 @@ export async function render(state: DawState, bars: number): Promise<AudioBuffer
       const route = await src.offline(c, mine, s.tempo)
       for (const ch of new Set(mine.map(n => n.ch))) route(ch, strips[ch].input)
     } catch (e) {
+      if (requireLibrary) throw e
       console.warn('A library instrument is not available for the export, using the built-in sound.', e)
       for (const n of mine) isKit(n.kind) ? drum(c, strips[n.ch].input, n.pitch, n.t, n.vel / 127) : tone(c, strips[n.ch].input, n.kind, n.pitch, n.t, n.dur, n.vel / 127)
     }

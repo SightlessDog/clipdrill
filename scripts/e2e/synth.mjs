@@ -35,7 +35,10 @@ console.log('sound:', JSON.stringify(await p.evaluate(async () => {
 })))
 // 4. A Synth track can be added from the Browser and has its own panel.
 await p.click('[data-t="cat-Instruments"]'); await p.dblclick('[data-t="browser-Synth"]'); await p.waitForTimeout(300)
-await p.click('[data-t="track-3"]'); await p.waitForTimeout(200)
-console.log('new Synth track:', await p.locator('.session .track-head, .track-name').nth(3).textContent().catch(() => '?'), '| panel', await p.locator('[data-t="synth-3"]').count())
+const added = p.locator('[data-t="track-3"]')
+await added.click()
+await p.click('[data-t="tab-devices"]')
+await p.waitForSelector('[data-t="synth-3"]')
+console.log('new Synth track:', await added.textContent(), '| panel visible')
 await p.screenshot({ path: (process.argv[2] ?? '.') + '/synth-track.png' })
 await browser.close()

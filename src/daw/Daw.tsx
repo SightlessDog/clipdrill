@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Engine, render, wav } from './audio.ts'
+import { useEngine } from './useEngine.ts'
+import { useT } from '../i18n/useT.ts'
+import { render, wav } from './audio.ts'
+import { HeightDivider } from './HeightDivider.tsx'
 import { ClipEditor } from './ClipEditor.tsx'
 import { DeviceChain, DeviceGlyph } from './Devices.tsx'
 import { Session } from './Session.tsx'
 import { Arrangement } from './Arrangement.tsx'
 import { Menu, type MenuAt, type MenuItem } from './Menu.tsx'
-import { BASE_TRACKS, INSTRUMENTS, MAX_DEVICES, MAX_TRACKS, SCENES, STEPS_PER_BAR, isKit, selectedClip, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
+import { BASE_TRACKS, INSTRUMENTS, MAX_DEVICES, MAX_TRACKS, SCENES, STEPS_PER_BAR, historyLog, isKit, selectedClip, selectedSlot, sessionRange, selectedTrack, arrangementRange, type Action, type Clip, type DawState, type DeviceType, type Dispatch, type Kind, type Note } from './model.ts'
 
-const CATEGORIES = ['Sounds', 'Drums', 'Instruments', 'Audio Effects', 'MIDI Effects', 'Plug-Ins', 'Clips', 'Samples']
+const CATEGORIES = ['Drums', 'Instruments', 'Audio Effects']
 const EFFECTS: { type: DeviceType; desc: string }[] = [
   { type: 'Auto Filter', desc: 'Sweepable low-pass filter' },
   { type: 'Chorus-Ensemble', desc: 'Thickens a sound with moving copies of itself' },
@@ -22,25 +25,6 @@ const EFFECTS: { type: DeviceType; desc: string }[] = [
 export const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const MOD = isMac ? '⌘' : 'Ctrl'
 const ALT = isMac ? '⌥' : 'Alt'
-
-/** Engine bound to the latest state; also exposes the playhead step and the song position `at` (re-renders only when a step changes). */
-export function useEngine(state: DawState) {
-  const ref = useRef(state)
-  ref.current = state
-  const [engine, setEngine] = useState<Engine | null>(null)
-  const [pos, setPos] = useState(-1)
-  const [at, setAt] = useState(-1)
-  useEffect(() => {
-    const e = new Engine(() => ref.current)
-    setEngine(e)
-    let raf = 0
-    const loop = () => { setPos(e.position()); setAt(e.song()); raf = requestAnimationFrame(loop) }
-    raf = requestAnimationFrame(loop)
-    return () => { cancelAnimationFrame(raf); e.dispose() }
-  }, [])
-  useEffect(() => { engine?.sync(state) }, [engine, state])
-  return { engine, pos, at }
-}
 
 type Zone = 'session' | 'clip' | 'devices' | 'browser'
 const zoneOf = (el: Element): Zone =>
@@ -57,10 +41,21 @@ const UNDO_STEPS = 100
 const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
 
 /** `synth`: false hides the synth panel (lessons, whose steps are about Live's own devices). */
-export function Daw({ state, dispatch, synth = true }: { state: DawState; dispatch: Dispatch; synth?: boolean }) {
+type Reference = { matches: (state: DawState) => boolean; file: string }
+export function Daw({ state, dispatch, synth = true, reference, guided = false }: { state: DawState; dispatch: Dispatch; synth?: boolean; guided?: boolean; reference?: Reference }) {
   const { engine, pos, at: song } = useEngine(state)
   useEffect(() => { engine?.warm() }, [engine]) // library instruments: wanted wherever the whole simulator is on screen
+  const [velocityHeight, setVelocityHeight] = useState<number | null>(null)
+  const [category, setCategory] = useState('Audio Effects')
+  const browse = (cat: string) => {
+    setCategory(cat)
+    dispatch({ type: 'mark', value: `cat:${cat}` })
+  }
   const root = useRef<HTMLDivElement>(null)
+  const browseInstruments = () => {
+    browse('Instruments')
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('.browser li')?.focus())
+  }
   const nameInput = useRef<HTMLInputElement>(null)
   const [sheet, setSheet] = useState<false | 'keys' | 'export'>(false)
   const clicked = useRef<Zone>('session') // the area the learner clicked last
@@ -75,7 +70,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
   live.current = { state, sheet, markStep, menu }
   const markAt = (step: number) => { const sel = live.current.state.sel; if (sel) setMark({ ...sel, step }) }
   // Edit > Cut / Copy / Paste. The clipboard is the simulator's own: not in the state and not the system clipboard.
-  const clipboard = useRef<{ notes?: Note[]; clip?: Clip }>({})
+  const clipboard = useRef<{ notes?: Note[]; clip?: Clip; range?: (Clip | null)[][] }>({})
   /** Cut, Copy or Paste in the note editor (`notes`) or on the selected Session slot. One path for the shortcut and the context menu. True when it did something. */
   const edit = (key: 'x' | 'c' | 'v', notes: boolean, via?: 'kbd') => {
     const st = live.current.state, c = selectedClip(st), board = clipboard.current
@@ -88,11 +83,20 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       if (key === 'x') dispatch({ type: 'cutNotes' }, via)
       return true
     }
-    if (st.view !== 'session') return false
+    if (st.view !== 'session' || st.sel?.track) return false
     // The selected Session clip (manual, Session View: clips move "by using Copy and Paste"); Paste fills the selected empty slot.
+    if (key === 'v' && board.range) { dispatch({ type: 'pasteRange', clips: board.range }, via); return true }
     if (key === 'v') { if (board.clip) dispatch({ type: 'pasteClip', clip: board.clip }, via); return !!board.clip }
-    if (!c) return false
-    board.clip = c
+    if (st.sel?.anchor && !st.sel.track) {
+      const { clips } = sessionRange(st)
+      if (!clips.flat().some(Boolean)) return false
+      board.range = clips
+      board.clip = undefined
+    } else {
+      if (!c) return false
+      board.clip = c
+      board.range = undefined
+    }
     if (key === 'x') dispatch({ type: 'cutClip' }, via)
     return true
   }
@@ -110,6 +114,10 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       const { dir } = h.pending
       ;(dir === 'undo' ? h.undo : h.redo).pop()
       ;(dir === 'undo' ? h.redo : h.undo).push(docOf(prev))
+    } else if (state.log[prev.log.length] === 'undo:kbd' && state.log.at(-1)?.startsWith('undo:kbd:note:')) {
+      // A demonstrated undo also needs a redo entry for the learner's next step.
+      h.undo.pop()
+      h.redo.push(docOf(prev))
     } else if (state.log !== prev.log && !(state.log.length >= prev.log.length && prev.log.every((x, i) => x === state.log[i]))) {
       // The action trail was replaced, not continued: a `load` from outside (New set, open a set, lesson reset, solution replay).
       h.undo = []; h.redo = []
@@ -133,7 +141,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
       ...st, ...d, selNotes: [], arrSel: null, loopSel: false, sel: st.sel && { t: Math.min(st.sel.t, n - 1), s: st.sel.s },
       playingSlot: d.tracks.map((tr, i) => { const p = same ? st.playingSlot[i] : null; return p !== null && tr.clips[p] ? p : null }),
       over: d.tracks.map((_, i) => same && st.over[i]), autoShow: d.tracks.map((tr, i) => (same && (st.autoShow[i] === 'volume' || tr.devices.some(x => st.autoShow[i].startsWith(x.id + ':'))) ? st.autoShow[i] : 'volume')),
-      log: [...st.log, dir + (via ? ':' + via : '')], // the trail keeps growing: a lesson reads it from its step's start
+      log: historyLog(st, { ...st, ...d }, dir, via),
     }
     // ponytail: `load` is refused over the network, so a teacher in control of a student's simulator cannot undo there.
     // To lift it, send undo as its own action and keep the history where the state lives.
@@ -182,24 +190,27 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
     } else if ((n = ids(head, /^device-head-(\d+)-(\d+)$/))) {
       const [t, i] = n, list = st.tracks[t].devices, d = list[i]
       if (!d) return false
-      focus = head // the focused title bar is the selected device
+      focus = head
+      const picked = [...(root.current?.querySelectorAll<HTMLElement>('.device.selected[data-dev]') ?? [])].map(el => Number(el.dataset.dev))
+      const group = picked.includes(d.id) ? picked : [d.id]
+      const at = list.findIndex(item => group.includes(item.id))
       items = [
         { label: d.on ? 'Deactivate' : 'Activate', run: () => dispatch({ type: 'toggleDevice', t, id: d.id }) },
-        { label: 'Duplicate', keys: `${MOD} D`, disabled: list.length >= MAX_DEVICES, run: () => { dispatch({ type: 'duplicateDevice', t, id: d.id }); focusT(`device-head-${t}-${i + 1}`) } },
-        { label: 'Delete', keys: 'Delete', run: () => { dispatch({ type: 'removeDevice', t, id: d.id }); focusT(`device-head-${t}-${Math.min(i, list.length - 2)}`) } },
+        { label: 'Duplicate', keys: `${MOD} D`, disabled: list.length + group.length > MAX_DEVICES, run: () => { dispatch({ type: 'duplicateDevice', t, id: d.id, ids: group }); focusT(`device-head-${t}-${at + group.length}`) } },
+        { label: 'Delete', keys: 'Delete', run: () => { dispatch({ type: 'removeDevice', t, id: d.id, ids: group }); focusT(`device-head-${t}-${Math.min(at, list.length - group.length - 1)}`) } },
       ]
     } else if ((n = ids(title, /^(?:arr-)?track-(\d+)$/))) {
       const [t] = n
-      if (st.sel?.t !== t) dispatch({ type: 'select', t, s: st.sel?.s ?? 0 })
+      if (!selectedTrack(st.sel, t)) dispatch({ type: 'select', t, s: st.sel?.s ?? 0, track: true })
       focus = title
       items = [
         { label: 'Solo', keys: 'S', run: () => dispatch({ type: 'solo', t }) },
         { label: st.tracks[t].mute ? 'Activate' : 'Deactivate', keys: '0', run: () => dispatch({ type: 'mute', t }) },
-        { label: 'Delete', keys: 'Delete', disabled: t < BASE_TRACKS, run: () => dispatch({ type: 'deleteTrack', t }) }, // the course's own three tracks stay
+        { label: 'Delete', keys: 'Delete', disabled: t < BASE_TRACKS, run: () => dispatch({ type: 'deleteTrack', t, group: true }) }, // the course's own three tracks stay
       ]
     } else if ((n = ids(slot, /^slot-(\d+)-(\d+)$/))) {
       const [t, s] = n, clips = st.tracks[t].clips
-      if (st.sel?.t !== t || st.sel.s !== s) dispatch({ type: 'select', t, s })
+      if (!selectedSlot(st.sel, t, s)) dispatch({ type: 'select', t, s })
       focus = slot
       items = clips[s] ? [
         { label: 'Launch', keys: 'Enter', run: () => dispatch({ type: 'launch', t, s }) },
@@ -210,11 +221,11 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         { label: 'Rename', keys: `${MOD} R`, run: rename },
       ] : [
         { label: 'Insert MIDI Clip', keys: `${MOD} ⇧ M`, run: () => dispatch({ type: 'createClip', t, s }, 'mouse') },
-        { label: 'Paste', keys: `${MOD} V`, disabled: !board.clip, run: () => edit('v', false) },
+        { label: 'Paste', keys: `${MOD} V`, disabled: !board.clip && !board.range, run: () => edit('v', false) },
       ]
     } else if ((n = ids(block, /^arr-clip-(\d+)-(\d+)$/))) {
       const [t, i] = n
-      if (st.arrSel?.t !== t || st.arrSel.i !== i) dispatch({ type: 'arrSelect', t, i })
+      if (!arrangementRange(st)?.includes(t, st.arr[t][i])) dispatch({ type: 'arrSelect', t, i })
       focus = block
       items = [
         { label: 'Duplicate', keys: `${MOD} D`, run: () => dispatch({ type: 'arrDuplicate' }) },
@@ -288,6 +299,8 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         if (typing) return root.current?.focus()
         if (zone === 'clip' && st.selNotes.length) return dispatch({ type: 'selectNote', i: null }, 'kbd')
         if (zone !== 'session') return focusSlot()
+        if (st.arrSel?.anchor) return kbd({ type: 'arrSelect', t: st.arrSel.t, i: st.arrSel.i })
+        if (st.sel?.anchor) return kbd({ type: 'select', t: st.sel.t, s: st.sel.s, track: st.sel.track })
         document.querySelector<HTMLElement>('[data-focus-out]')?.focus()
         return
       }
@@ -356,7 +369,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         // In the note editor without the brace it must never copy the Session clip, so it does nothing.
         if (st.loopSel) return kbd({ type: 'dupLoop' })
         if (zone === 'session' && st.view === 'arrangement') return kbd({ type: 'arrDuplicate' })
-        if (zone === 'session') return kbd({ type: 'duplicateClip' })
+        if (zone === 'session' && !st.sel?.track) return kbd({ type: 'duplicateClip' })
         return e.preventDefault()
       }
       if (!mod && e.key.toLowerCase() === 'b') return kbd({ type: 'toggleDraw' })
@@ -383,7 +396,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         // The reducer keeps the course's own three tracks. A selected title never deletes the clip below it.
         const head = /^(?:arr-)?track-(\d+)$/.exec(t.dataset.t ?? '')
         const track = head ? +head[1] : t === document.body || t === root.current ? titleT.current : null
-        if (track !== null) { titleT.current = null; return dispatch({ type: 'deleteTrack', t: track }, 'kbd') }
+        if (track !== null) { titleT.current = null; return dispatch({ type: 'deleteTrack', t: track, group: true }, 'kbd') }
         if (zone === 'clip' && st.selNotes.length) return dispatch({ type: 'deleteNote' }, 'kbd')
         if (zone === 'session') dispatch({ type: st.view === 'arrangement' ? 'arrDelete' : 'deleteClip' }, 'kbd')
         return
@@ -444,7 +457,7 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         tr = Math.max(0, Math.min(st.tracks.length, tr + dx))
         sc = Math.max(0, Math.min(SCENES - 1, sc + dy))
         if (tr === st.tracks.length) return byT(`scene-${sc}`)?.focus()
-        dispatch({ type: 'select', t: tr, s: sc })
+        dispatch({ type: 'select', t: tr, s: sc, extend: e.shiftKey })
         byT(`slot-${tr}-${sc}`)?.focus()
         return
       }
@@ -484,13 +497,14 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
     <div className="daw" ref={root} tabIndex={-1} onContextMenu={e => { if (openMenu(e.target as Element, e.clientX, e.clientY)) e.preventDefault() }}>
       <ControlBar state={state} dispatch={dispatch} at={song} onKeys={() => setSheet(v => (v ? false : 'keys'))} onExport={() => { setSheet('export'); dispatch({ type: 'mark', value: 'export-open' }) }} can={can} onStep={step} />
       <div className="daw-main">
-        <Browser onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name}
-          onAdd={kind => dispatch({ type: 'addTrack', kind })} onCat={c => dispatch({ type: 'mark', value: `cat:${c}` })} full={state.tracks.length >= MAX_TRACKS} />
+        <Browser cat={category} chainFull={state.tracks[focusTrack].devices.length >= MAX_DEVICES} onLoad={type => dispatch({ type: 'addDevice', t: focusTrack, device: type })} target={state.tracks[focusTrack].name}
+          onAdd={kind => dispatch({ type: 'addTrack', kind })} onCat={browse} full={state.tracks.length >= MAX_TRACKS} />
         {state.view === 'session'
-          ? <Session state={state} dispatch={dispatch} pos={pos} at={song} engine={engine} />
+          ? <Session onBrowse={browseInstruments} state={state} dispatch={dispatch} pos={pos} at={song} engine={engine} />
           : <Arrangement state={state} dispatch={dispatch} at={song} />}
       </div>
       <div className="detail">
+        <EditorDivider />
         <div className="detail-tabs" role="tablist">
           <button role="tab" data-t="tab-clip" aria-selected={state.detail === 'clip'} onClick={() => dispatch({ type: 'detail', to: 'clip' })}>
             Clip{clip && <span className="tab-chip" style={{ background: state.tracks[state.sel!.t].color }}>{clip.name}</span>}
@@ -502,15 +516,54 @@ export function Daw({ state, dispatch, synth = true }: { state: DawState; dispat
         </div>
         {state.detail === 'clip'
           ? clip
-            ? <ClipEditor state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} mark={markStep} onMark={markAt} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
-            : <div className="detail-empty"><p>{state.sel ? 'Empty slot selected. Double-click it, or press ' : 'Select a clip to edit its notes. To make one, double-click an empty slot or press '}<kbd>{MOD}</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p></div>
+            ? <ClipEditor velocityHeight={velocityHeight} setVelocityHeight={setVelocityHeight} state={state} dispatch={dispatch} pos={pos} nameInput={nameInput} mark={markStep} onMark={markAt} onPreview={p => engine?.preview(state.tracks[state.sel!.t].kind, state.sel!.t, p)} />
+            : <div className="detail-empty"><EmptyClip state={state} dispatch={dispatch} guided={guided} /></div>
           : <DeviceChain t={focusTrack} state={state} at={state.playing && song >= 0 ? song : null} dispatch={dispatch} synth={synth} />}
       </div>
       {menu && <Menu at={menu} onClose={closeMenu} />}
       {sheet === 'keys' && <ShortcutSheet onClose={() => setSheet(false)} />}
-      {sheet === 'export' && <ExportDialog state={state} onClose={() => setSheet(false)} onDone={() => { dispatch({ type: 'mark', value: 'exported' }); setSheet(false) }} />}
+      {sheet === 'export' && <ExportDialog state={state} reference={reference} onClose={() => setSheet(false)} onDone={() => { dispatch({ type: 'mark', value: 'exported' }); setSheet(false) }} />}
     </div>
   )
+}
+
+// Panel size belongs to this workspace, outside undo history and classroom state.
+function EditorDivider() {
+  const grip = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ height: 180, max: 180 })
+  useEffect(() => {
+    const panel = grip.current!.parentElement!
+    const main = panel.previousElementSibling!
+    const observer = new ResizeObserver(() => {
+      setSize({ height: panel.offsetHeight, max: panel.offsetHeight + main.clientHeight - 150 })
+    })
+    observer.observe(panel)
+    observer.observe(main)
+    return () => observer.disconnect()
+  }, [])
+  const resize = (height: number | null) => {
+    const panel = grip.current!.parentElement!
+    panel.style.height = height === null ? '' : `${height}px`
+    panel.classList.toggle('resized', height !== null)
+  }
+  return <HeightDivider className="editor-divider" ref={grip} label="Editor height"
+    min={180} max={size.max} height={size.height} resize={resize} />
+}
+
+function EmptyClip({ state, dispatch, guided }: { state: DawState; dispatch: Dispatch; guided: boolean }) {
+  if (state.view === 'arrangement') return <p>Switch to Session to create and edit MIDI clips.</p>
+  const { sel, tracks } = state
+  // Leave clip creation to the gestures being taught during a lesson.
+  if (guided && sel) return <p>Double-click this slot or press <kbd>{MOD} ⇧ M</kbd> to create a MIDI clip.</p>
+  if (!sel && (guided || tracks.some(tr => tr.clips.some(Boolean)))) {
+    return <p>Select a clip to edit its notes, or double-click an empty slot to create one.</p>
+  }
+  return <>
+    <p>{sel ? `${tracks[sel.t].name} · Slot ${sel.s + 1}` : 'Double-click an empty slot to create a MIDI clip.'}</p>
+    <button onClick={() => dispatch({ type: 'createClip', t: sel?.t ?? 0, s: sel?.s ?? 0 }, 'mouse')}>
+      {sel ? 'Create MIDI clip' : 'Create drum clip'} {sel && <kbd>{MOD} ⇧ M</kbd>}
+    </button>
+  </>
 }
 
 function ControlBar({ state, dispatch, at, onKeys, onExport, can, onStep }: { state: DawState; dispatch: Dispatch; at: number; onKeys: () => void; onExport: () => void; can: { undo: boolean; redo: boolean }; onStep: (dir: 'undo' | 'redo') => void }) {
@@ -542,7 +595,7 @@ function ControlBar({ state, dispatch, at, onKeys, onExport, can, onStep }: { st
         </label>
         <span className="lcd sig" title="Time signature">4 / 4</span>
         <button className={`ctl-btn ${state.draw ? 'on' : ''}`} data-t="draw-mode" aria-pressed={state.draw} aria-label="Draw Mode" title="Draw Mode (B): click to draw notes" onClick={() => dispatch({ type: 'toggleDraw' })}>
-          <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden><path d="M1 11l.6-2.6L8.2 1.8l2 2L3.6 10.4z" fill="currentColor" /></svg>
+          <svg viewBox="0 0 12 12" width="13" height="13" aria-hidden><path d="M1 11l.6-2.6L8.2 1.8l2 2L3.6 10.4z" fill="currentColor" /></svg><span className="draw-label">Draw</span>
         </button>
         <button className={`ctl-btn ${state.metronome ? 'on' : ''}`} data-t="metronome" aria-pressed={state.metronome} title="Metronome" onClick={() => dispatch({ type: 'metronome' })}>
           <span className="metro-dot" /><span className="metro-dot" />
@@ -550,9 +603,9 @@ function ControlBar({ state, dispatch, at, onKeys, onExport, can, onStep }: { st
       </div>
       <div className="ctl-group transport">
         <span className="lcd pos" aria-label="Song position" title="Bar. Beat. Sixteenth"><span className="lcd-label">POS</span><b>{where}</b></span>
-        <button className={`ctl-btn play ${state.playing ? 'on' : ''}`} data-t="play" aria-label="Play" title="Play (Space)" onClick={() => { if (!state.playing) dispatch({ type: 'togglePlay' }) }}>▶</button>
-        <button className="ctl-btn" data-t="stop" aria-label="Stop" title="Stop (Space)" onClick={() => dispatch({ type: 'stop' })}>■</button>
-        <button className={`ctl-btn rec ${state.rec ? 'on' : ''}`} data-t="arr-rec" aria-pressed={state.rec} aria-label="Arrangement Record" title="Arrangement Record: writes the clips you launch into the Arrangement" onClick={() => dispatch({ type: 'arrRec' })}>●</button>
+        <button className={`ctl-btn play ${state.playing ? 'on' : ''}`} data-t="play" aria-label="Play" aria-pressed={state.playing} title="Play (Space)" onClick={() => { if (!state.playing) dispatch({ type: 'togglePlay' }) }}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path fill="currentColor" d="M2 1L11 6 2 11Z"/></svg></button>
+        <button className="ctl-btn" data-t="stop" aria-label="Stop" title="Stop (Space)" onClick={() => dispatch({ type: 'stop' })}><svg width="12" height="12" aria-hidden><rect x="1" y="1" width="10" height="10" rx="1" fill="currentColor"/></svg></button>
+        <button className={`ctl-btn rec ${state.rec ? 'on' : ''}`} data-t="arr-rec" aria-pressed={state.rec} aria-label="Arrangement Record" title="Arrangement Record: writes the clips you launch into the Arrangement" onClick={() => dispatch({ type: 'arrRec' })}><svg width="12" height="12" aria-hidden><circle cx="6" cy="6" r="5" fill="currentColor"/></svg></button>
         {/* Manual, Arrangement View, "The Arrangement Loop": "activate the Arrangement Loop using the toggle in the Control Bar".
             Live also has Loop Start and Loop Length fields there; here the loop brace alone shows and sets them. */}
         <button className={`ctl-btn ${state.loop ? 'on' : ''}`} data-t="loop" aria-pressed={state.loop} aria-label="Arrangement Loop" title={`Arrangement Loop: the part of the Arrangement under the loop brace repeats (${MOD}+L in the Arrangement View)`} onClick={() => dispatch({ type: 'loop' })}>
@@ -574,42 +627,52 @@ function ControlBar({ state, dispatch, at, onKeys, onExport, can, onStep }: { st
   )
 }
 
-/** Which instruments a Browser category lists. The other categories are shown as in Live, but hold nothing here. */
+/** Which instruments a Browser category lists. Only categories with available items are shown. */
 const LISTS: Record<string, Kind[]> = { Drums: ['drums', 'perc'], Instruments: ['bass', 'keys', 'synth', 'pluck', 'strings'] }
 
-function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceType) => void; onAdd: (kind: Kind) => void; onCat: (c: string) => void; target: string; full: boolean }) {
-  const [cat, setCat] = useState('Audio Effects')
-  const open = (c: string) => c === 'Audio Effects' || c in LISTS
+function Browser({ cat, chainFull, onLoad, onAdd, onCat, target, full }: { cat: string; chainFull: boolean; onLoad: (t: DeviceType) => void; onAdd: (kind: Kind) => void; onCat: (c: string) => void; target: string; full: boolean }) {
+  const blocked = cat === 'Audio Effects' ? chainFull : full
   return (
     <aside className="browser" aria-label="Browser">
       <div className="browser-side">
-        <div className="browser-head">Categories</div>
-        {CATEGORIES.map(c => open(c)
-          ? <button key={c} className={`browser-cat ${c === cat ? 'on' : ''}`} data-t={`cat-${c}`} aria-pressed={c === cat} onClick={() => { setCat(c); onCat(c) }}>{c}</button>
-          : <div key={c} className="browser-cat muted">{c}</div>)}
+        {CATEGORIES.map(c => (
+          <button key={c} className="browser-cat" data-t={`cat-${c}`} aria-pressed={c === cat} onClick={() => onCat(c)}>
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path d={c === 'Drums' ? 'M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z'
+                : c === 'Instruments' ? 'M1 3h14v10H1zM5 3v6M8 3v6M11 3v6' : 'M1 8h2l2-6 3 12 3-10 2 4h2'} />
+            </svg>{c}
+          </button>
+        ))}
       </div>
       <div className="browser-list">
-        <div className="browser-head">Name</div>
         <ul>
           {cat === 'Audio Effects' ? EFFECTS.map(fx => (
             <li key={fx.type} data-t={`browser-${fx.type}`} draggable tabIndex={0} title={`${fx.desc}. Drag onto a track, or double-click / Enter to load on ${target}`}
               onDragStart={e => { e.dataTransfer.setData('text/x-device', fx.type); e.dataTransfer.effectAllowed = 'copy' }}
-              onDoubleClick={() => onLoad(fx.type)}
-              onKeyDown={e => { if (e.key === 'Enter') onLoad(fx.type) }}>
+              onDoubleClick={() => !blocked && onLoad(fx.type)}
+              onKeyDown={e => { if (!blocked && e.key === 'Enter' && e.currentTarget === e.target) onLoad(fx.type) }}>
               <DeviceGlyph type={fx.type} />{fx.type}
+              <button disabled={blocked} aria-label={`Add ${fx.type} to ${target}`} title={`Add ${fx.type} to ${target}`}
+                onDoubleClick={e => e.stopPropagation()} onClick={e => { if (e.detail < 2) onLoad(fx.type) }}>
+                <svg width="12" height="12" aria-hidden><path stroke="currentColor" strokeWidth="1.5" d="M1 6h10M6 1v10" /></svg>
+              </button>
             </li>
           )) : INSTRUMENTS.filter(x => LISTS[cat].includes(x.kind)).map(x => (
             <li key={x.kind} data-t={`browser-${x.name}`} draggable tabIndex={0} title={`${x.desc}. Drag into the empty area next to the tracks, or double-click / Enter: a new track is made for it`}
               onDragStart={e => { e.dataTransfer.setData('text/x-instrument', x.kind); e.dataTransfer.effectAllowed = 'copy' }}
-              onDoubleClick={() => onAdd(x.kind)}
-              onKeyDown={e => { if (e.key === 'Enter') onAdd(x.kind) }}>
+              onDoubleClick={() => !blocked && onAdd(x.kind)}
+              onKeyDown={e => { if (!blocked && e.key === 'Enter' && e.currentTarget === e.target) onAdd(x.kind) }}>
               <svg className="fx-icon" viewBox="0 0 14 14" aria-hidden><path d="M2 3h10v8H2zM5 3v5M9 3v5" /></svg>{x.name}
+              <button disabled={blocked} aria-label={`Add ${x.name} track`} title={`Add ${x.name} track`}
+                onDoubleClick={e => e.stopPropagation()} onClick={e => { if (e.detail < 2) onAdd(x.kind) }}>
+                <svg width="12" height="12" aria-hidden><path stroke="currentColor" strokeWidth="1.5" d="M1 6h10M6 1v10" /></svg>
+              </button>
             </li>
           ))}
         </ul>
         <p className="browser-tip">{cat === 'Audio Effects'
-          ? <>Drag onto a track, or double-click to load on <b>{target}</b>.</>
-          : full ? <>The set has {MAX_TRACKS} tracks, the most this simulator holds.</> : <>Drag into the empty area next to the tracks, or double-click: a new track is made.</>}</p>
+          ? chainFull ? <>{target} already has {MAX_DEVICES} effects.</> : <>Drag to a track or click + to add to <b>{target}</b>.</>
+          : full ? <>The set has {MAX_TRACKS} tracks, the most this simulator holds.</> : <>Click + or double-click an instrument to add a track.</>}</p>
       </div>
     </aside>
   )
@@ -618,7 +681,7 @@ function Browser({ onLoad, onAdd, onCat, target, full }: { onLoad: (t: DeviceTyp
 const SHEET: [string, [string, string][]][] = [
   ['Everywhere', [['Space', 'Play / stop'], ['Tab', 'Session ↔ Arrangement'], ['⇧ Tab', 'Clip ↔ Device panel'], ['Right-click', 'Context menu: the actions for a clip, track, note, device or control'], ['⇧ F10', 'Context menu of the focused element'], ['Esc', 'Back one level'], [`${MOD} Z`, 'Undo'], [isMac ? '⌘ ⇧ Z' : 'Ctrl Y', 'Redo'], [`${ALT} 0`, 'Focus the Control Bar'], [`${ALT} 1 / 2`, 'Focus the Session / Arrangement View'], [`${ALT} 3 / 4`, 'Focus the Clip / Device View'], [`${ALT} 5`, 'Focus the Browser'], ['?', 'This sheet']]],
   ['Clip grid', [['← → ↑ ↓', 'Move between slots and scenes'], ['Enter', 'Launch clip / scene'], [`${MOD} ⇧ M`, 'New MIDI clip'], [`${MOD} D`, 'Duplicate clip'], [`${MOD} C / X`, 'Copy / cut clip'], [`${MOD} V`, 'Paste clip into the selected empty slot'], [`${MOD} R`, 'Rename clip'], ['Delete', 'Delete clip'], ['Delete', 'Delete the track (its title selected)'], ['Home', 'First track of the scene'], ['S', 'Solo the selected track'], ['0', 'Deactivate the track (its title selected)']]],
-  ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Click', 'Select a note (⇧ adds)'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['Click the grid', 'Set the insert marker'], [`${MOD} C / X`, 'Copy / cut selected notes'], [`${MOD} V`, 'Paste notes at the insert marker'], ['Home', 'Insert marker to the start'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
+  ['Clip editor', [['Double-click', 'Add a note / delete a note'], ['B', 'Draw Mode: click to draw'], ['Shift + click', 'Select a range of notes, velocities, clips, tracks or devices'], [`${MOD} + click`, 'Toggle one note in the selection'], ['Drag', 'Select the notes inside the rectangle'], ['Drag a note', 'Move the selection'], ['Click a key', 'Select all notes on that pitch'], [`${MOD} A`, 'Select all notes'], ['Click the grid', 'Set the insert marker'], [`${MOD} C / X`, 'Copy / cut selected notes'], [`${MOD} V`, 'Paste notes at the insert marker'], ['Home', 'Insert marker to the start'], ['← →', 'Move selection in time'], ['⇧ ← →', 'Note length of selection'], ['Drag a note edge', 'Change its length'], ['↑ ↓', 'Transpose selection'], ['⇧ ↑ ↓', 'Transpose by octave'], [`${MOD} ↑ ↓`, 'Velocity of selection'], ['0-127, Enter', 'Set velocity of selection'], [`${MOD} D`, 'Duplicate loop (loop brace selected)'], ['Delete', 'Delete selected notes']]],
   ['Arrangement', [['Click a bar number', 'Play from that bar'], ['Click a track', 'Set the insert marker'], ['Click a clip', 'Select it'], ['Drag a clip', 'Move it in time'], [`${MOD} D`, 'Duplicate clip'], ['Delete', 'Delete clip'], [`${MOD} L`, 'Loop the selected clip; again, or with no clip: loop on / off'], ['Click the loop brace', 'Select it'], ['Drag the brace / an end', 'Move the loop / change its length'], ['← → / ↑ ↓', 'Brace: move by a bar / by its length'], [`${MOD} ← → / ↑ ↓`, 'Brace: shorter, longer / double, halve'], ['Stop twice', 'Back to bar 1'], ['Home', 'Insert marker to the start'], ['S', 'Solo the selected track'], ['A', 'Automation Mode'], ['Double-click (A on)', 'New breakpoint'], ['Drag a breakpoint', 'Move it'], ['Click a breakpoint', 'Delete it']]],
   ['Devices & mixer', [['← →', 'Next control'], ['↑ ↓', 'Turn knob (⇧ = coarse)'], ['Drag', 'Knobs and faders move vertically'], ['⇧ Drag', 'Turn a knob in fine steps'], ['0-9, Enter', 'Type a knob value (Esc cancels)'], ['Double-click', 'Reset to default'], ['Delete', 'Reset the focused knob to default'], ['Click a title bar', 'Select the device'], ['Delete', 'Remove the selected device'], [`${MOD} D`, 'Duplicate the selected device'], ['Drag a title bar', 'Change the order of devices']]],
 ]
@@ -627,17 +690,26 @@ const SHEET: [string, [string, string][]][] = [
 const songBars = (s: DawState) => Math.ceil(Math.max(0, ...s.arr.flat().map(c => c.start + c.len)) / STEPS_PER_BAR) || 8
 
 /** Export Audio/Video (manual, Managing Files and Sets). ponytail: Main track, whole song, 16-bit WAV at 44.1 kHz only. */
-function ExportDialog({ state, onClose, onDone }: { state: DawState; onClose: () => void; onDone: () => void }) {
+function ExportDialog({ state, reference, onClose, onDone }: { state: DawState; reference?: Reference; onClose: () => void; onDone: () => void }) {
   const [normalize, setNormalize] = useState(false)
   const [busy, setBusy] = useState(false)
+  const t = useT()
+  const [failed, setFailed] = useState(false)
+  const blocked = reference && (state.playing || !reference.matches(state))
   const bars = songBars(state)
   const go = async () => {
     setBusy(true)
-    const url = URL.createObjectURL(wav(await render(state, bars), normalize))
-    const a = Object.assign(document.createElement('a'), { href: url, download: 'clipdrill-song.wav' })
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(url), 10000)
-    onDone()
+    setFailed(false)
+    try {
+      const url = URL.createObjectURL(wav(await render(state, bars, !!reference), normalize))
+      const a = Object.assign(document.createElement('a'), { href: url, download: reference?.file ?? 'clipdrill-song.wav' })
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      onDone()
+    } catch {
+      setBusy(false)
+      setFailed(true)
+    }
   }
   return (
     <div className="dialog-bg" onClick={onClose}>
@@ -650,12 +722,14 @@ function ExportDialog({ state, onClose, onDone }: { state: DawState; onClose: ()
           <dt>File Type</dt><dd>WAV</dd>
           <dt>Sample Rate</dt><dd>44100</dd>
           <dt>Bit Depth</dt><dd>16</dd>
-          <dt>Normalize</dt><dd><label><input type="checkbox" checked={normalize} onChange={e => setNormalize(e.target.checked)} /> {normalize ? 'On' : 'Off'}</label></dd>
+          <dt>Normalize</dt><dd><label><input type="checkbox" disabled={busy || !!reference} checked={normalize} onChange={e => setNormalize(e.target.checked)} /> {normalize ? 'On' : 'Off'}</label></dd>
         </dl>
         <p>{state.arr.flat().length ? 'The whole Arrangement is rendered.' : 'The Arrangement is empty: 8 bars of the playing Session clips are rendered.'}</p>
+        {blocked && <p role="status">{t('Complete the mix and stop playback before you export.')}</p>}
+        {failed && <p role="alert">{t('The audio could not load. Close this window and try again.')}</p>}
         <div className="export-actions">
           <button className="ctl-btn" onClick={onClose}>Cancel</button>
-          <button className="ctl-btn on" data-t="export-go" disabled={busy} onClick={go}>{busy ? 'Rendering…' : 'Export'}</button>
+          <button className="ctl-btn on" data-t="export-go" disabled={busy || blocked} onClick={go}>{busy ? 'Rendering…' : 'Export'}</button>
         </div>
       </div>
     </div>

@@ -43,13 +43,16 @@ async function measure(query, block = false) {
         return { peak, onset, rms: Math.sqrt(sum / d.length), head: Array.from(d.slice(22050 + 2205, 22050 + 2215)) }
       }
       const plain = await stats(set()), muted = await stats(set({ mute: true })), quiet = await stats(set({ volume: -12 })), chord = await stats(set({}, more))
+      const first = set({ mute: true })
+      first.tracks[track].clips[0].notes[0].step = 0
+      const mutedStart = await stats(first)
       // Live: play the clip and watch the track's own meter, which sits after its devices and fader.
       const s = { ...set(), playing: true }
       const e = new Engine(() => s); e.sync(s)
       let live = 0
       for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 50)); e.sync(s); live = Math.max(live, e.level(track)) }
       e.dispose()
-      out[kind] = { plain, muted, quiet, chord, live }
+      out[kind] = { plain, muted, mutedStart, quiet, chord, live }
     }
     return { loaded, out, contexts: window.__ctx }
   }, KINDS)
@@ -73,7 +76,10 @@ for (const [kind, { lib, more }] of Object.entries(KINDS)) {
   ok('  export: three notes on one step all sound', more ? n.chord.rms / n.plain.rms > more : JSON.stringify(n.chord.head) !== JSON.stringify(n.plain.head), `level against one note ${f(n.chord.rms / n.plain.rms)} (built-in: ${f(o.chord.rms / o.plain.rms)})`)
   ok('  live: the track meter moves', n.live > 0.01, `peak ${f(n.live)}`)
   const b = broken.out[kind]
-  ok('  when the library cannot load, the built-in sound plays, live and in the export', !broken.loaded.some(Boolean) && JSON.stringify(b.plain.head) === JSON.stringify(o.plain.head) && b.live > 0.01, `export peak ${f(b.plain.peak)}, live peak ${f(b.live)}`)
+  ok('  export: a muted note on the first beat stays silent', [n, o, b].every(x => x.mutedStart.peak === 0))
+  // Chromium may sum the three keyboard partials in a different order. Allow float rounding below -140 dBFS.
+  const sameWave = b.plain.head.length === o.plain.head.length && b.plain.head.every((v, i) => Math.abs(v - o.plain.head[i]) <= 1e-7)
+  ok('  when the library cannot load, the built-in sound plays, live and in the export', !broken.loaded.some(Boolean) && sameWave && b.live > 0.01, `export peak ${f(b.plain.peak)}, live peak ${f(b.live)}`)
   console.log(`    level against the built-in sound: peak ${f(n.plain.peak / o.plain.peak)}, rms ${f(n.plain.rms / o.plain.rms)}, live peak ${f(n.live / o.live)}`)
 }
 await browser.close()

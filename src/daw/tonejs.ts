@@ -8,7 +8,7 @@ import { SYNTH_DEFAULTS, type Kind } from './model.ts'
 import { builtInOnly, type Patch, type SampledNote, type Sampler } from './sampler.ts'
 
 const WAVES = ['sawtooth', 'square', 'triangle', 'sine'] as const
-/** Level of a Tone.js voice in dB at patch level 0. -4 gives the default bass the level (rms) of the built-in bass (measured 2026-11-18); nobody has tuned it by ear. */
+/** Level of a Tone.js voice in dB at patch level 0. Keep the default bass close to the built-in bass in loudness. */
 export const LEVEL_DB = -4
 /** Notes one track can sound at the same time. One more note takes the voice that ends first. */
 const VOICES = 6

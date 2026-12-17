@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { PARAMS } from './Devices.tsx'
-import { STEPS_PER_BAR, controlNorm, isKit, pitchRows, type ArrClip, type DawState, type Dispatch, type Kind, type Point } from './model.ts'
+import { STEPS_PER_BAR, arrangementRange, selectedTrack, controlNorm, isKit, pitchRows, type ArrClip, type DawState, type Dispatch, type Kind, type Point } from './model.ts'
 
 /** Lit while a track follows the Session instead of the Arrangement (manual, Session View: "Recording Sessions into the Arrangement"). */
 export function BackToArr({ state, dispatch }: { state: DawState; dispatch: Dispatch }) {
@@ -21,6 +21,7 @@ const barsShown = (s: DawState) => Math.max(16, Math.ceil((Math.max(s.loopStart 
  * ponytail: clips and the insert marker snap to bars, and clips stay on their track. No time selection, no automation.
  */
 export function Arrangement({ state, dispatch, at }: { state: DawState; dispatch: Dispatch; at: number }) {
+  const range = arrangementRange(state)
   const bars = barsShown(state), total = bars * STEPS_PER_BAR
   const pct = (steps: number) => `${(steps / total) * 100}%`
   const lanes = useRef<HTMLDivElement>(null)
@@ -42,9 +43,9 @@ export function Arrangement({ state, dispatch, at }: { state: DawState; dispatch
               title="Click to set the insert marker: playback starts there"
               onClick={e => { if (e.target === e.currentTarget) dispatch({ type: 'insert', step: Math.floor(stepAt(e.clientX, e.currentTarget) / STEPS_PER_BAR) * STEPS_PER_BAR }) }}>
               {state.arr[t].map((c, i) => (
-                <ArrBlock key={`${c.start}-${i}`} c={c} kind={tr.kind} sel={state.arrSel?.t === t && state.arrSel.i === i} id={`arr-clip-${t}-${i}`}
+                <ArrBlock key={`${c.start}-${i}`} c={c} kind={tr.kind} sel={!!range?.includes(t, c)} id={`arr-clip-${t}-${i}`}
                   left={pct(c.start)} width={pct(c.len)}
-                  onPick={() => dispatch({ type: 'arrSelect', t, i })}
+                  onPick={extend => dispatch({ type: 'arrSelect', t, i, extend })}
                   onDrag={dx => dispatch({ type: 'arrMove', t, i, start: c.start + (dx / lanes.current!.getBoundingClientRect().width) * total })} />
               ))}
               {state.autoMode && <Envelope pts={state.auto[t][state.autoShow[t]] ?? []} rest={controlNorm(state, t, state.autoShow[t])} total={total} bars={bars} t={t}
@@ -64,8 +65,8 @@ export function Arrangement({ state, dispatch, at }: { state: DawState; dispatch
           <BackToArr state={state} dispatch={dispatch} />
         </div>
         {state.tracks.map((tr, t) => (
-          <div key={t} className={`arr-name ${state.sel?.t === t ? 'sel' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}>
-            <button data-t={`arr-track-${t}`} title="Select track: the Devices panel shows its effects" onClick={() => dispatch({ type: 'select', t, s: state.sel?.s ?? 0 })}>{tr.name}</button>
+          <div key={t} className={`arr-name ${selectedTrack(state.sel, t) ? 'sel' : ''}`} style={{ '--tc': tr.color } as React.CSSProperties}>
+            <button data-t={`arr-track-${t}`} title="Select track: the Devices panel shows its effects" onClick={e => dispatch({ type: 'select', t, s: state.sel?.s ?? 0, track: true, extend: e.shiftKey })}>{tr.name}</button>
             {/* Live has a device chooser and a control chooser; one list does both here. */}
             {state.autoMode && (
               <select data-t={`auto-show-${t}`} aria-label={`${tr.name}: automated control shown`} title="The control whose envelope this track shows" value={state.autoShow[t]} onChange={e => dispatch({ type: 'autoShow', t, id: e.target.value })}>
@@ -156,7 +157,7 @@ function Envelope({ pts, rest, total, bars, t, send, onInsert }: {
   )
 }
 
-function ArrBlock({ c, kind, sel, id, left, width, onPick, onDrag }: { c: ArrClip; kind: Kind; sel: boolean; id: string; left: string; width: string; onPick: () => void; onDrag: (dx: number) => void }) {
+function ArrBlock({ c, kind, sel, id, left, width, onPick, onDrag }: { c: ArrClip; kind: Kind; sel: boolean; id: string; left: string; width: string; onPick: (extend: boolean) => void; onDrag: (dx: number) => void }) {
   const from = useRef<number | null>(null)
   let rows = pitchRows(kind)
   if (!isKit(kind) && c.clip.notes.length) {
@@ -166,9 +167,14 @@ function ArrBlock({ c, kind, sel, id, left, width, onPick, onDrag }: { c: ArrCli
   const loop = c.clip.bars * STEPS_PER_BAR
   return (
     <div className={`arr-clip ${sel ? 'sel' : ''}`} data-t={id} role="button" tabIndex={-1} aria-label={`${c.clip.name}, bar ${c.start / STEPS_PER_BAR + 1}`} style={{ left, width }}
-      title="Click to select · drag to move · Delete removes · Cmd/Ctrl+D duplicates"
-      onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientX; onPick() }}
-      onPointerUp={e => { if (from.current !== null && Math.abs(e.clientX - from.current) > 6) onDrag(e.clientX - from.current); from.current = null }}>
+      aria-pressed={sel} title="Click to select · Shift-click for a range · drag to move · Delete removes · Cmd/Ctrl+D duplicates"
+      onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientX; if (e.shiftKey || !sel) onPick(e.shiftKey) }}
+      onPointerUp={e => {
+        if (from.current === null) return
+        if (Math.abs(e.clientX - from.current) > 6) onDrag(e.clientX - from.current)
+        else if (!e.shiftKey && sel) onPick(false)
+        from.current = null
+      }}>
       <span className="arr-clip-name">{c.clip.name}</span>
       <svg viewBox={`0 0 ${c.len} ${rows.length}`} preserveAspectRatio="none" aria-hidden>
         {Array.from({ length: Math.ceil(c.len / loop) }, (_, rep) => c.clip.notes.map((x, i) => {

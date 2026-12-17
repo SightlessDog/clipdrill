@@ -36,13 +36,14 @@ const L = {
   reverb: async () => { await fx('Reverb'); await knob('Decay').focus(); await repeat('Shift+ArrowUp', 3); await knob('Dry/Wet').focus(); await repeat('Shift+ArrowUp', 3); await click('button[aria-label="Launch Chords"]'); await knob('Decay').click(); await p.keyboard.type('1.5'); await key('Enter'); await knob('Dry/Wet').click(); await key('Delete') },
   compressor: async () => { await fx('Compressor'); await knob('Threshold').focus(); await repeat('Shift+ArrowDown', 3); await knob('Ratio').focus(); await repeat('Shift+ArrowUp', 3) },
   capstone: async () => {
-    await p.dblclick('[aria-label="1 Drums slot 1, empty"]'); await W(); for (const s of [1, 5, 9, 13]) await cell('Kick', s)
-    await p.dblclick('[aria-label="2 Bass slot 1, empty"]'); await W(); for (const s of [1, 5, 9, 13]) await cell('C1', s)
-    await p.dblclick('[aria-label="3 Keys slot 1, empty"]'); await W(); for (const n of ['C3', 'D#3', 'G3']) await cell(n, 1)
-    await fx('Reverb'); await click('[data-t="scene-0"]') },
+    await click('[data-t="arr-clip-0-0"]'); await key('Meta+d')
+    await click('[data-t="arr-track-1"]'); await p.selectOption('[data-t="sidechain-1"] select', { label: '1 Drums' }); await W()
+    await click('[data-t="arr-track-2"]'); await click('button[aria-label="Reverb on/off"]')
+    await click('[data-t="arr-bar-1"]') },
 }
 const results = []
 for (const [id, run] of Object.entries(L)) {
+  if (process.argv.length > 3 && !process.argv.slice(3).includes(id)) continue
   await p.goto(base + '#/lesson/' + id); await p.reload(); await W(400)
   try { await run(); await W(300) } catch (e) { console.log(`${id}: THREW ${String(e).split('\n')[0]}`); await p.screenshot({ path: `${OUT}/threw-${id}.png` }); continue }
   const ok = await p.isVisible('.complete')
