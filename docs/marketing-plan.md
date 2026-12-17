@@ -10,7 +10,7 @@ limits. It does not replace it.
 | Measurement | Cookieless analytics. No ad pixels, no cookie banner. The privacy policy changes from "no analytics" to "no tracking cookies, anonymous visit counts" |
 | Paid ads | €200 to €300 for one test |
 | Owner's time | 2 to 4 hours per week |
-| Prices | €9.99 per month, €49.99 per year, €129 lifetime |
+| Prices | €29.95 once for learners, €19.99 per month for teachers (since 2026-12-17; the value per customer below uses the old prices) |
 
 ## What one customer is worth, and what an ad may cost
 

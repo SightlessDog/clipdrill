@@ -133,6 +133,7 @@ Each principle comes from a decision of the owner. The words in quotes are his.
 | 2026-11-24 | No donation model. Individuals keep paying for Pro; the idea of a free course with donations and only teachers and businesses paying is dropped |
 | 2026-11-24 | Monthly €9.99 (was €19.99), annual €49.99 (was €59.99), lifetime stays €129. The owner first asked for €5 / €50 and chose this after the per-customer value at €5 was shown to be about €4 |
 | 2026-11-24 | Marketing starts: cookieless analytics (no ad pixels, no cookie banner; the privacy policy changes to "no tracking cookies, anonymous visit counts"), one paid test of €200 to €300, 2 to 4 owner hours per week. Plan in `docs/marketing-plan.md` |
+| 2026-12-17 | Learners pay €29.95 once for every lesson (was €9.99 monthly, €49.99 annual, €129 lifetime). Teachers pay €19.99 a month: teaching needs this plan, and it unlocks every lesson for the teacher's classes. A lifetime buyer can add the teacher plan and keeps lifetime when it ends |
 
 ## 7. Where the owner wants to go
 

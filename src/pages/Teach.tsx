@@ -222,7 +222,7 @@ function Classes({ user }: { user: Account }) {
               </table>
             )}
         </section>
-        {plan ? <CreateClass name={user.name ?? ''} /> : <TeachPaywall />}
+        {plan === 'teacher' ? <CreateClass name={user.name ?? ''} /> : <TeachPaywall />}
       </div>
       <Privacy />
       <DeleteAccount />
@@ -251,13 +251,13 @@ function DeleteAccount() {
   )
 }
 
-/** Teaching needs a paid plan (owner's decision, 2026-11-18). The database rules refuse the same things. */
+/** Teaching needs the teacher plan (owner's decision, 2026-12-17; before: any paid plan). The database rules refuse the same things. */
 function TeachPaywall() {
   const t = useT()
   return (
     <section className="cls-card cls-form" data-t="teach-paywall">
-      <h2>{t('Teaching needs a Pro plan.')}</h2>
-      <p className="cls-small">{t('With a plan you create classes, watch a student’s simulator and present your own. Students join free. Classes you made before stay, and you can delete them at any time.')}</p>
+      <h2>{t('Teaching needs the teacher plan.')}</h2>
+      <p className="cls-small">{t('For €19.99 a month you create classes, watch a student’s simulator and present your own, and every student gets every lesson. Students join free. Classes you made before stay, and you can delete them at any time.')}</p>
       <a className="btn btn-signal" href="#/pricing">{t('See the plans')}</a>
     </section>
   )
@@ -428,7 +428,7 @@ function Dashboard({ session }: { session: Session }) {
           <b className="cls-code" aria-label={session.code.split('').join(' ')}>{session.code.slice(0, 4)}<span className="cls-code-gap" />{session.code.slice(4)}</b>
           <div className="cls-codebox-actions">
             <button className="btn cls-copy" onClick={copy} aria-live="polite">{t(copied ? 'Copied' : 'Copy join link')}</button>
-            {plan ? <a className="btn btn-signal" href="#/teach/present">{t('Present my simulator')} →</a> : <a className="btn btn-signal" href="#/pricing">{t('See the plans')}</a>}
+            {plan === 'teacher' ? <a className="btn btn-signal" href="#/teach/present">{t('Present my simulator')} →</a> : <a className="btn btn-signal" href="#/pricing">{t('See the plans')}</a>}
           </div>
         </div>
       </header>
@@ -441,7 +441,7 @@ function Dashboard({ session }: { session: Session }) {
       </div>
 
       {err && <p className="cls-err" role="alert">{err(t)}</p>}
-      {!plan && <TeachPaywall />}
+      {plan !== 'teacher' && <TeachPaywall />}
 
       {rows.length === 0 ? (
         <section className="cls-card cls-empty">
@@ -482,7 +482,7 @@ function Dashboard({ session }: { session: Session }) {
                     <td className="cls-now">{where(r)}</td>
                     <td className="cls-num">{onStep(r)}</td>
                     <td className="cls-row-actions">
-                      {canWatch && plan
+                      {canWatch && plan === 'teacher'
                         ? <a className="btn btn-ink" href={`#/teach/watch/${encodeURIComponent(r.id)}`}>{t('Watch')}</a>
                         : <span className="btn btn-ink" aria-disabled="true" title={t('Students can be watched while they are online and in a lesson.')}>{t('Watch')}</span>}
                       <button className="link-btn" onClick={() => remove(r)}>{t('Remove')}</button>

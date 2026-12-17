@@ -10,16 +10,18 @@ const DRILLS = LESSONS.reduce((n, l) => n + l.steps.length, 0)
 const FREE = MODULES.filter(m => m.free).flatMap(m => m.lessons)
 
 // The prices shown here must be the prices of the Stripe price ids in functions/.env.<project> (docs/stripe-setup.md).
-const PLANS: { id: PlanId; name: string; price: string; per: string; note: string; tag?: string; color: string }[] = [
-  { id: 'monthly', name: 'Monthly', price: '€9.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)' },
-  { id: 'annual', name: 'Annual', price: '€49.99', per: '/ year', note: 'About €4 a month, billed yearly.', tag: 'Most popular · save 58%', color: 'var(--signal)' },
-  { id: 'lifetime', name: 'Lifetime', price: '€129', per: 'once', note: 'Pay once. Every future lesson included.', color: 'var(--ink)' },
+// On sale since 2026-12-17: one payment for learners, a monthly plan for teachers (functions/src/plan.ts).
+const PLANS: { id: 'lifetime' | 'teacher'; name: string; price: string; per: string; note: string; tag?: string; color: string; included: string[] }[] = [
+  { id: 'lifetime', name: 'Lifetime', price: '€29.95', per: 'once', note: 'Pay once. Every lesson, forever.', tag: 'For learners', color: 'var(--signal)',
+    included: ['All {n} lessons and {d} drills', 'The full set check in the Studio', 'Every new module we ship', 'Certificate of completion', 'Replay any lesson, any time'] },
+  { id: 'teacher', name: 'Teacher', price: '€19.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)',
+    included: ['Every lesson for you', 'Every lesson for all your classes', 'Students join free with a class code', 'Watch and present simulators live', 'Class progress and leaderboard'] },
 ]
+/** Lifetime and the teacher plan go together; each can be bought once (functions/src/billing.ts checks the same). */
+const canBuy = (plan: PlanId | null, id: PlanId) => !plan || (plan === 'lifetime' && id === 'teacher') || (plan === 'teacher' && id === 'lifetime')
 
 /** Payments are switched on by the build (VITE_BILLING=1) once Stripe is set up: until then nobody can start a purchase that cannot finish. */
 const SELLING = import.meta.env.VITE_BILLING === '1' || import.meta.env.DEV
-
-const INCLUDED = ['All {n} lessons and {d} drills', 'The full set check in the Studio', 'Every new module we ship', 'Certificate of completion', 'Replay any lesson, any time']
 
 export function PricingCards() {
   const plan = usePlan(), acct = useAccount()
@@ -75,20 +77,19 @@ export function PricingCards() {
             </div>
             <div className="cart-price"><b>{p.price}</b><span>{t(p.per)}</span></div>
             <p className="cart-note">{t(p.note)}</p>
-            <ul>{INCLUDED.map(i => <li key={i}>{fill(t(i), { n: LESSONS.length, d: DRILLS })}</li>)}</ul>
+            <ul>{p.included.map(i => <li key={i}>{fill(t(i), { n: LESSONS.length, d: DRILLS })}</li>)}</ul>
             {plan === p.id
               ? <span className="btn btn-ghost cart-cta" aria-disabled>{t('Your plan')}</span>
-              : <button className={`btn cart-cta ${p.tag ? 'btn-signal' : 'btn-ink'}`} disabled={busy !== null || !!plan || !SELLING} onClick={() => buy(p.id)}>{!SELLING ? t('Available soon') : busy === p.id ? t('Opening the payment page…') : t('Upgrade')}</button>}
+              : <button className={`btn cart-cta ${p.tag ? 'btn-signal' : 'btn-ink'}`} disabled={busy !== null || !canBuy(plan, p.id) || !SELLING} onClick={() => buy(p.id)}>{!SELLING ? t('Available soon') : busy === p.id ? t('Opening the payment page…') : t('Upgrade')}</button>}
           </article>
         ))}
       </div>
       <div className="assure">
         <span><b>{t('Try first')}</b> {t('Modules 01 and 02 are free, no sign-up.')}</span>
         <span><b>{t('Cancel')}</b> {t('from your account in two clicks.')}</span>
-        <span><b>{t('Teachers:')}</b> {t('every lesson for your class on request.')} <a href="mailto:hello@clipdrill.app">{t('Email us')}</a>.</span>
       </div>
       {err && <p className="cls-err" role="alert">{err}</p>}
-      <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. Subscriptions renew by themselves until you cancel.')} <a href="#/terms">{t('Terms and withdrawal')}</a> · <a href="#/cancel">{t('Cancel contracts here')}</a></p>
+      <p className="cart-legal">{t('Prices include VAT. Payment is handled by Stripe. The teacher plan renews every month until you cancel.')} <a href="#/terms">{t('Terms and withdrawal')}</a> · <a href="#/cancel">{t('Cancel contracts here')}</a></p>
     </>
   )
 }
@@ -107,7 +108,7 @@ export function PricingPage() {
         <span className="tag">{t('FOR TEACHERS')}</span>
         <div>
           <h2>{t('For teachers')}</h2>
-          <p>{t('Classroom mode is part of every plan: the teacher needs one, students join free. Class members get the free modules and the Studio. For every lesson for your class, write to hello@clipdrill.app.')}</p>
+          <p>{t('With the teacher plan you create classes, and every student gets every lesson. Students join free with a class code, without an account.')}</p>
         </div>
         <a className="btn btn-ink" href="#/teach">{t('Create a class')} →</a>
       </div>

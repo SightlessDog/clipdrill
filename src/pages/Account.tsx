@@ -5,7 +5,7 @@ import { useT } from '../i18n/useT.ts'
 import { SignIn } from './Teach.tsx'
 
 /** Plan names, as on the pricing page (translated there). */
-const NAME = { monthly: 'Monthly', annual: 'Annual', lifetime: 'Lifetime' } as const
+const NAME = { monthly: 'Monthly', annual: 'Annual', lifetime: 'Lifetime', teacher: 'Teacher' } as const
 
 export function Account() {
   const t = useT(), acct = useAccount(), plan = usePlan()

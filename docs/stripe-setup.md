@@ -10,11 +10,13 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
 
 1. **Stripe account.** Create it at https://dashboard.stripe.com and activate it (business details, bank account).
    Texts for the forms are at the end of this file.
-2. **Product and prices.** Product catalogue > Add product "Clipdrill Pro" with three prices, currency EUR, tax
-   behaviour "inclusive":
-   - 9.99, recurring, monthly
-   - 49.99, recurring, yearly
-   - 129.00, one-off
+2. **Product and prices.** Product catalogue, currency EUR, tax behaviour "inclusive" (prices since 2026-12-17):
+   - Product "Clipdrill Pro": price 29.95, one-off. A price amount cannot be changed in Stripe: add a new price and
+     archive the old 129.00 one.
+   - Product "Clipdrill for teachers": price 19.99, recurring, monthly.
+
+   Archive the old monthly 9.99 and yearly 49.99 prices: they are no longer sold, and running subscriptions on them
+   keep working.
 
    These must be the prices on the pricing page (`PLANS` in `src/pages/Pricing.tsx`). Copy the three price ids (`price_…`).
 3. **Customer portal.** Settings > Billing > Customer portal: allow "Cancel subscriptions" and "Invoice history",
@@ -46,7 +48,9 @@ Do every step in **test mode** first. Then repeat steps 2 to 8 with live keys.
    The sender is `Clipdrill <hello@clipdrill.app>`; set `MAIL_FROM` in `functions/.env.clipdrill-e36a2` to change it.
    Every cancellation confirmation is also sent to `hello@clipdrill.app` (bcc), so the cases a person must handle
    reach the inbox. At most 30 cancellation e-mails go out per hour, because the cancellation form is open.
-7. **Price ids.** Copy `functions/.env.example` to `functions/.env.clipdrill-e36a2` and put in the three price ids.
+7. **Price ids.** Copy `functions/.env.example` to `functions/.env.clipdrill-e36a2` and put in the two price ids
+   (`STRIPE_PRICE_LIFETIME`, `STRIPE_PRICE_TEACHER`). Deploy the functions before the site: the site shows the new
+   prices, and only the functions decide what Stripe charges.
 8. **Deploy and switch on.**
 
        npx firebase deploy --only functions,database --project clipdrill-e36a2

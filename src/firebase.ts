@@ -176,7 +176,7 @@ function watchPlan() {
   if (!u || u.isAnonymous) return store.setPlan(null, false)
   stopPlan = onValue(r(`users/${u.uid}/plan`), s => {
     const p = s.val()?.plan
-    store.setPlan(p === 'monthly' || p === 'annual' || p === 'lifetime' ? p : null, true)
+    store.setPlan(p === 'monthly' || p === 'annual' || p === 'lifetime' || p === 'teacher' ? p : null, true)
   }, quiet)
 }
 // ---- progress of an account: users/{uid}/progress, so a learner who signs in finds lessons, XP and times on any computer ----

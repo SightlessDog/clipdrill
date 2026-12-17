@@ -71,8 +71,7 @@ export function CancelPage() {
         <label className="cls-field">{t('Contract')}
           <select value={f.contract} onChange={set('contract')}>
             <option value="any">{t('All my subscriptions')}</option>
-            <option value="monthly">{t('Monthly')}</option>
-            <option value="annual">{t('Annual')}</option>
+            <option value="teacher">{t('Teacher')}</option>
           </select>
         </label>
         <fieldset className="cancel-kind">

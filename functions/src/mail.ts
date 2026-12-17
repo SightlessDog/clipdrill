@@ -45,8 +45,8 @@ const W = {
     cHead: 'Cancellation received', outcomeHead: 'What happens next', termsTitle: 'Terms and withdrawal information',
     intro: 'Thank you for your order. This e-mail confirms your contract. Please keep it.',
     plan: 'Plan', price: 'Price', ordered: 'Ordered', ref: 'Order reference',
-    vat: 'incl. VAT', every: { monthly: 'per month, renews monthly', annual: 'per year, renews yearly', lifetime: 'one payment' },
-    names: { monthly: 'Monthly', annual: 'Annual', lifetime: 'Lifetime' },
+    vat: 'incl. VAT', every: { monthly: 'per month, renews monthly', annual: 'per year, renews yearly', lifetime: 'one payment', teacher: 'per month, renews monthly' },
+    names: { monthly: 'Monthly', annual: 'Annual', lifetime: 'Lifetime', teacher: 'Teacher' },
     consentHead: 'Your declaration at checkout',
     consent: 'I accept the terms (version {terms}). I ask that my access starts at once. I know that with Lifetime my right of withdrawal ends when access starts, and that if I withdraw from a subscription I pay for the time I used.',
     cancelHow: 'Cancel at any time in your account, on {site}/#/cancel or by e-mail to {email}.',
@@ -55,7 +55,7 @@ const W = {
     cHello: 'Hello {name},',
     cIntro: 'We received your cancellation. This e-mail confirms it.',
     cref: 'Reference', received: 'Received', name: 'Name', mail: 'E-mail', contract: 'Contract', type: 'Type', reason: 'Reason',
-    contracts: { monthly: 'Monthly', annual: 'Annual', any: 'All subscriptions under this e-mail address' },
+    contracts: { monthly: 'Monthly', annual: 'Annual', teacher: 'Teacher', any: 'All subscriptions under this e-mail address' },
     kinds: { ordinary: 'Ordinary cancellation, at the earliest possible date', extraordinary: 'Extraordinary cancellation for good cause' },
     ends: 'Your subscription ends on {date}. You keep access until then.',
     check: 'A person checks your request and confirms the end of the contract by e-mail.',
@@ -68,8 +68,8 @@ const W = {
     cHead: 'Kündigung eingegangen', outcomeHead: 'Wie es weitergeht', termsTitle: 'AGB und Widerrufsbelehrung',
     intro: 'Danke für deine Bestellung. Diese E-Mail bestätigt deinen Vertrag. Bitte bewahre sie auf.',
     plan: 'Tarif', price: 'Preis', ordered: 'Bestellt am', ref: 'Bestellnummer',
-    vat: 'inkl. USt.', every: { monthly: 'pro Monat, verlängert sich monatlich', annual: 'pro Jahr, verlängert sich jährlich', lifetime: 'einmalige Zahlung' },
-    names: { monthly: 'Monatlich', annual: 'Jährlich', lifetime: 'Lifetime' },
+    vat: 'inkl. USt.', every: { monthly: 'pro Monat, verlängert sich monatlich', annual: 'pro Jahr, verlängert sich jährlich', lifetime: 'einmalige Zahlung', teacher: 'pro Monat, verlängert sich monatlich' },
+    names: { monthly: 'Monatlich', annual: 'Jährlich', lifetime: 'Lifetime', teacher: 'Lehrkräfte' },
     consentHead: 'Deine Erklärung bei der Bestellung',
     consent: 'Ich akzeptiere die AGB (Stand {terms}). Ich verlange, dass mein Zugang sofort beginnt. Mir ist bekannt, dass bei Lifetime mein Widerrufsrecht mit Beginn des Zugangs erlischt und dass ich bei Widerruf eines Abos die genutzte Zeit bezahle.',
     cancelHow: 'Du kannst jederzeit kündigen: in deinem Konto, auf {site}/#/cancel oder per E-Mail an {email}.',
@@ -78,7 +78,7 @@ const W = {
     cHello: 'Hallo {name},',
     cIntro: 'Wir haben deine Kündigung erhalten. Diese E-Mail bestätigt sie.',
     cref: 'Referenz', received: 'Eingegangen', name: 'Name', mail: 'E-Mail', contract: 'Vertrag', type: 'Art', reason: 'Grund',
-    contracts: { monthly: 'Monatlich', annual: 'Jährlich', any: 'Alle Abos unter dieser E-Mail-Adresse' },
+    contracts: { monthly: 'Monatlich', annual: 'Jährlich', teacher: 'Lehrkräfte', any: 'Alle Abos unter dieser E-Mail-Adresse' },
     kinds: { ordinary: 'Ordentliche Kündigung zum nächstmöglichen Zeitpunkt', extraordinary: 'Außerordentliche Kündigung aus wichtigem Grund' },
     ends: 'Dein Abo endet am {date}. Bis dahin behältst du deinen Zugang.',
     check: 'Wir prüfen deine Kündigung und bestätigen dir das Vertragsende per E-Mail.',
@@ -91,8 +91,8 @@ const W = {
     cHead: 'Cancelación recibida', outcomeHead: 'Qué pasa ahora', termsTitle: 'Condiciones y desistimiento',
     intro: 'Gracias por tu pedido. Este correo confirma tu contrato. Guárdalo.',
     plan: 'Plan', price: 'Precio', ordered: 'Pedido', ref: 'Referencia del pedido',
-    vat: 'IVA incluido', every: { monthly: 'al mes, se renueva cada mes', annual: 'al año, se renueva cada año', lifetime: 'pago único' },
-    names: { monthly: 'Mensual', annual: 'Anual', lifetime: 'Lifetime' },
+    vat: 'IVA incluido', every: { monthly: 'al mes, se renueva cada mes', annual: 'al año, se renueva cada año', lifetime: 'pago único', teacher: 'al mes, se renueva cada mes' },
+    names: { monthly: 'Mensual', annual: 'Anual', lifetime: 'Lifetime', teacher: 'Docentes' },
     consentHead: 'Tu declaración al hacer el pedido',
     consent: 'Acepto las condiciones (versión {terms}). Pido que mi acceso empiece de inmediato. Sé que con Lifetime mi derecho de desistimiento termina cuando empieza el acceso, y que si desisto de una suscripción pago el tiempo que he usado.',
     cancelHow: 'Puedes cancelar en cualquier momento en tu cuenta, en {site}/#/cancel o por correo a {email}.',
@@ -101,7 +101,7 @@ const W = {
     cHello: 'Hola, {name}:',
     cIntro: 'Hemos recibido tu cancelación. Este correo la confirma.',
     cref: 'Referencia', received: 'Recibida', name: 'Nombre', mail: 'Correo', contract: 'Contrato', type: 'Tipo', reason: 'Motivo',
-    contracts: { monthly: 'Mensual', annual: 'Anual', any: 'Todas las suscripciones de este correo' },
+    contracts: { monthly: 'Mensual', annual: 'Anual', teacher: 'Docentes', any: 'Todas las suscripciones de este correo' },
     kinds: { ordinary: 'Cancelación ordinaria, en la fecha más próxima posible', extraordinary: 'Cancelación extraordinaria por causa justificada' },
     ends: 'Tu suscripción termina el {date}. Mantienes el acceso hasta entonces.',
     check: 'Una persona revisa tu solicitud y te confirma el fin del contrato por correo.',
@@ -189,7 +189,7 @@ export function purchaseMail(p: Purchase): Mail {
 
 export interface Cancellation {
   lang: Lang; id: string; at: string; name: string; email: string
-  contract: 'monthly' | 'annual' | 'any'; kind: 'ordinary' | 'extraordinary'; reason: string
+  contract: 'monthly' | 'annual' | 'teacher' | 'any'; kind: 'ordinary' | 'extraordinary'; reason: string
   /** End of each subscription that was set to end (seconds, as Stripe gives them). */
   ends: number[]
   /** true when a person must answer: extraordinary, an annual plan after its first year, or no subscription found. */

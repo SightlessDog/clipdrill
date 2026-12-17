@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react'
 import type { Lang } from './i18n/index.ts'
 import { NO_STREAK, bump, dayKey, type Streak } from './game.ts'
 
-export type Plan = 'monthly' | 'annual' | 'lifetime'
+export type Plan = 'monthly' | 'annual' | 'lifetime' | 'teacher'
 export interface Progress { grades?: import('./mastery.ts').Grades; done: string[]; xp: number; plan: Plan | null; name: string; guide: boolean; lang: Lang; voice: boolean; /** Voice-over speed, 1 = as recorded. */ rate: number; /** Reward sounds when XP is collected. */ sfx: boolean; best: Record<string, number>; /** Studio crew member, '' until the learner picks one. */ avatar: string; streak: Streak; /** Today's daily beat: marks per check ('gyxg'), the pads and whether it is over. */ daily: Daily } // best: fastest speed run per lesson, in seconds
 export interface Daily { day: string; rows: string[]; cells: [number, number][]; over: boolean }
 

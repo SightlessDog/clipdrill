@@ -8,18 +8,18 @@ import { getDatabase } from 'firebase-admin/database'
 import { logger } from 'firebase-functions'
 import { defineBoolean, defineSecret, defineString } from 'firebase-functions/params'
 import * as v1 from 'firebase-functions/v1'
+import { onValueCreated } from 'firebase-functions/v2/database'
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https'
 import Stripe from 'stripe'
 import { RESEND, asLang, cancelMail, purchaseMail, send } from './mail.ts'
-import { isPlan, next, type Change, type PlanId, type Stored } from './plan.ts'
+import { isPlan, next, onSale, teaches, type Change, type SaleId, type Stored } from './plan.ts'
 
 const region = 'europe-west1'
 const KEY = defineSecret('STRIPE_SECRET_KEY')
 const HOOK = defineSecret('STRIPE_WEBHOOK_SECRET')
-const PRICE: Record<PlanId, ReturnType<typeof defineString>> = {
-  monthly: defineString('STRIPE_PRICE_MONTHLY'),
-  annual: defineString('STRIPE_PRICE_ANNUAL'),
+const PRICE: Record<SaleId, ReturnType<typeof defineString>> = {
   lifetime: defineString('STRIPE_PRICE_LIFETIME'),
+  teacher: defineString('STRIPE_PRICE_TEACHER'),
 }
 /** Where Stripe sends the buyer back to. No slash at the end. */
 const SITE = defineString('SITE_URL', { default: 'https://clipdrill.app' })
@@ -51,13 +51,14 @@ async function customerOf(uid: string, email: string): Promise<string> {
 export const createCheckout = onCall({ region, secrets: [KEY] }, async (req) => {
   const { uid, email } = buyer(req)
   const plan: unknown = req.data?.plan
-  if (!isPlan(plan)) throw new HttpsError('invalid-argument', 'plan')
+  if (!onSale(plan)) throw new HttpsError('invalid-argument', 'plan')
   // The buyer ticked the box on the pricing page: terms accepted, access starts at once (withdrawal, § 356 BGB).
   const terms: unknown = req.data?.terms
   if (req.data?.consent !== true || typeof terms !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(terms)) throw new HttpsError('failed-precondition', 'consent')
   const cur: Stored | null = (await user(uid).child('plan').get()).val()
-  // No second purchase next to a running one. A subscriber who wants another plan changes it in the customer portal.
-  if (cur) throw new HttpsError('already-exists', 'plan')
+  // No second purchase of what the person has. Lifetime and the teacher plan go together, each once; an older
+  // monthly or annual subscriber changes plan in the customer portal.
+  if (cur && (plan === 'lifetime' ? cur.plan === 'lifetime' || cur.lifetime : cur.plan !== 'lifetime')) throw new HttpsError('already-exists', 'plan')
   const tax = TAX.value() === '1'
   // Stored with the payment: the proof of consent if a withdrawal is disputed.
   const meta = { uid, plan, terms, consent_at: new Date().toISOString(), lang: asLang(req.data?.lang) }
@@ -108,7 +109,7 @@ const MAILS_PER_HOUR = 30
 export const cancelRequest = onCall({ region, secrets: [KEY, RESEND], enforceAppCheck: APPCHECK, maxInstances: 3, timeoutSeconds: 60 }, async (req) => {
   const name = text(req.data?.name, 120), email = text(req.data?.email, 200).toLowerCase(), reason = text(req.data?.reason, 2000)
   const contract: unknown = req.data?.contract, kind: unknown = req.data?.kind
-  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['monthly', 'annual', 'any'].includes(contract as string) || !['ordinary', 'extraordinary'].includes(kind as string)) throw new HttpsError('invalid-argument', 'form')
+  if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !['monthly', 'annual', 'teacher', 'any'].includes(contract as string) || !['ordinary', 'extraordinary'].includes(kind as string)) throw new HttpsError('invalid-argument', 'form')
   const now = Date.now(), at = new Date(now).toISOString()
   const ref = getDatabase().ref('cancellations').push() // a reference number, also for a call that stores nothing
   const receipt = { id: ref.key!, at }
@@ -137,7 +138,7 @@ export const cancelRequest = onCall({ region, secrets: [KEY, RESEND], enforceApp
   const quota = await getDatabase().ref('cancelMails').transaction((c: { hour: number; n: number } | null) =>
     c?.hour === hour ? (c.n >= MAILS_PER_HOUR ? undefined : { hour, n: c.n + 1 }) : { hour, n: 1 })
   if (!quota.committed) logger.error('cancel mail limit reached, no confirmation sent', { id: ref.key })
-  else await send(cancelMail({ lang: asLang(req.data?.lang), id: ref.key!, at, name, email, contract: contract as 'monthly' | 'annual' | 'any', kind: kind as 'ordinary' | 'extraordinary', reason, ends, manual: kind !== 'ordinary' || manual.length > 0 }), `cancel/${ref.key}`)
+  else await send(cancelMail({ lang: asLang(req.data?.lang), id: ref.key!, at, name, email, contract: contract as 'monthly' | 'annual' | 'teacher' | 'any', kind: kind as 'ordinary' | 'extraordinary', reason, ends, manual: kind !== 'ordinary' || manual.length > 0 }), `cancel/${ref.key}`)
     .catch(e => logger.error('cancel mail failed', { id: ref.key, error: String(e) }))
   return receipt
 })
@@ -147,7 +148,30 @@ async function apply(uid: string | null | undefined, change: Change, why: string
   if (!uid || !/^[A-Za-z0-9]{1,128}$/.test(uid)) return logger.warn('stripe event without a user id', { why })
   const r = await user(uid).child('plan').transaction((cur: Stored | null) => next(cur ?? null, change))
   logger.info('plan', { uid, why, plan: r.snapshot.val()?.plan ?? null })
+  if (change.kind === 'sub' && change.plan === 'teacher') await unlockClasses(uid, teaches(r.snapshot.val()))
 }
+
+/**
+ * The teacher plan unlocks every lesson for the teacher's classes: classes/{id}/pro, which no browser can write.
+ * Set for each class the teacher has, and cleared when the plan ends. A class the owner unlocked by hand for a
+ * teacher without the plan is left alone: only a teacher subscription changes calls this.
+ */
+async function unlockClasses(uid: string, on: boolean) {
+  const ids = Object.keys((await getDatabase().ref(`teachers/${uid}/classes`).get()).val() ?? {})
+  for (const id of ids) {
+    if ((await getDatabase().ref(`classes/${id}/meta/owner`).get()).val() !== uid) continue // gone, or not theirs
+    await getDatabase().ref(`classes/${id}/pro`).set(on ? true : null)
+  }
+  logger.info('classes', { uid, on, classes: ids.length })
+}
+
+/** A new class of a teacher with the plan gets every lesson at once. */
+export const classCreated = onValueCreated({ ref: '/teachers/{uid}/classes/{classId}', instance: 'clipdrill-e36a2-default-rtdb', region }, async (e) => {
+  const { uid, classId } = e.params
+  if (!teaches((await user(uid).child('plan').get()).val())) return
+  if ((await getDatabase().ref(`classes/${classId}/meta/owner`).get()).val() !== uid) return
+  await getDatabase().ref(`classes/${classId}/pro`).set(true)
+})
 const subChange = (s: Stripe.Subscription): Change | null =>
   isPlan(s.metadata.plan) ? { kind: 'sub', id: s.id, plan: s.metadata.plan, status: s.status } : null
 

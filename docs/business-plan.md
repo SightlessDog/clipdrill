@@ -297,7 +297,7 @@ The model product grew mainly on articles for single Excel functions, each endin
 
 **Decisions this plan makes** (change them here, then in the product):
 
-1. Currency EUR, prices €9.99 / €49.99 / €129, VAT included. Monthly stays. Lifetime was lowered from €199 on 2026-11-17 (section 6.1). Monthly and annual were lowered from €19.99 / €59.99 on 2026-11-24; the unit economics in sections 5 to 7 still use the old prices.
+1. **Changed 2026-12-17:** learners pay €29.95 once for every lesson; teachers pay €19.99 a month, which unlocks every lesson for their classes. Monthly and annual are no longer sold. Before: Currency EUR, prices €9.99 / €49.99 / €129, VAT included. Monthly stays. Lifetime was lowered from €199 on 2026-11-17 (section 6.1). Monthly and annual were lowered from €19.99 / €59.99 on 2026-11-24; the unit economics in sections 5 to 7 still use the old prices.
 2. Seller of record is Link (Stripe Managed Payments). Refund is the legal right of withdrawal.
 3. Classroom mode is a free beta: class members get the free modules, full access by owner's grant. Teacher plan (flat, €129 per year net, 60 students, first 20 teachers free for one year) is a proposal.
 4. Individuals before schools; UK, US and private tutors before German state schools.

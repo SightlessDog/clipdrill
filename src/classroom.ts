@@ -18,7 +18,7 @@ export interface Account { uid: string; email: string | null; anonymous: boolean
 /** `link`: state of an e-mail sign-in link opened in this browser ('busy', 'ask' for the e-mail, or a ClassError reason). */
 export interface AuthState { ready: boolean; user: Account | null; link: string | null; /** The Firebase part did not load (offline, blocked). */ failed: boolean }
 /** A paid plan, as the server stores it (functions/src/plan.ts). */
-export type PlanId = 'monthly' | 'annual' | 'lifetime'
+export type PlanId = 'monthly' | 'annual' | 'lifetime' | 'teacher'
 /** What the dashboard and the live view get as "lesson" while a student works in the Studio (the free simulator). */
 export const STUDIO = 'studio'
 /** A set a teacher saved from the Studio: the simulator's state as JSON. */
@@ -61,7 +61,7 @@ const read = (k: string) => { try { return localStorage.getItem(k) } catch { ret
 /** An account signed in here before: its plan must be asked from the server, so the Firebase part loads. */
 const hasAccount = () => read(ACCOUNT_KEY) === '1'
 // The remembered plan counts only with a remembered account: then the server is asked, and its answer replaces this.
-let plan: PlanId | null = hasAccount() ? (['monthly', 'annual', 'lifetime'] as const).find(p => p === read(PLAN_KEY)) ?? null : null
+let plan: PlanId | null = hasAccount() ? (['monthly', 'annual', 'lifetime', 'teacher'] as const).find(p => p === read(PLAN_KEY)) ?? null : null
 export const useSession = () => useSyncExternalStore(sub, () => session)
 export const useClass = () => useSyncExternalStore(sub, () => status)
 export const useAccount = () => useSyncExternalStore(sub, () => auth)
@@ -171,7 +171,7 @@ export const deleteSet = async (id: string) => (await start()).deleteSet(id)
 /** Address of Stripe's payment page for a plan. Rejects with a ClassError: 'auth' | 'network' | 'exists' | 'config'. */
 export const checkout = async (p: PlanId, terms: string) => (await start()).checkout(p, terms)
 /** What the cancellation page sends, and what the server confirms. */
-export interface CancelForm { name: string; email: string; contract: 'monthly' | 'annual' | 'any'; kind: 'ordinary' | 'extraordinary'; reason: string }
+export interface CancelForm { name: string; email: string; contract: 'monthly' | 'annual' | 'teacher' | 'any'; kind: 'ordinary' | 'extraordinary'; reason: string }
 /** The same for every request: the server never says whether the address has a subscription. */
 export interface CancelReceipt { id: string; at: string }
 /** Cancellation without signing in. Rejects with a ClassError: 'invalid' | 'network' | 'config'. */

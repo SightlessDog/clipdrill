@@ -33,7 +33,7 @@ function seed() {
   return {
     codes: { AAAAAAAA: A, BBBBBBBB: B },
     teachers: { tA: { classes: { [A]: true } }, tB: { classes: { [B]: true } } },
-    users: { tA: { plan: { plan: 'annual', sub: 'sub_a' } }, tB: { plan: { plan: 'lifetime' } } }, // both teachers have paid
+    users: { tA: { plan: { plan: 'teacher', sub: 'sub_a' } }, tB: { plan: { plan: 'teacher', sub: 'sub_b', lifetime: true } } }, // both teachers have the teacher plan
     classes: {
       [A]: {
         meta: { name: 'Class A', teacher: 'Ms A', owner: 'tA', code: 'AAAAAAAA', created: t },
@@ -678,8 +678,8 @@ await test('plan: the owner reads it, nobody writes it', async () => {
   await no(set(tB, 'users/tB/customer', 'cus_x'))
 })
 
-// ================= teaching needs a paid plan
-await test('a teacher without a plan: no new class, no presenting, no watching; ending and deleting still work', async () => {
+// ================= teaching needs the teacher plan
+await test('a teacher without the teacher plan: no new class, no presenting, no watching; ending and deleting still work', async () => {
   await admin((d) => d.ref('users/tA/plan').remove())
   await no(createClass(tA, 'tA', NEW, 'CCCCCCCC'))
   await no(set(tA, C('present'), true))
@@ -691,8 +691,11 @@ await test('a teacher without a plan: no new class, no presenting, no watching; 
   await ok(set(tA, C('locked'), true))
   await ok(update(tA, { [C('members/s1')]: null, [C('progress/s1')]: null }))
   await ok(update(tA, { [`classes/${A}`]: null, 'codes/AAAAAAAA': null, [`teachers/tA/classes/${A}`]: null }))
-  // The plan comes back: teaching works again.
-  await admin((d) => d.ref('users/tA/plan').set({ plan: 'monthly', sub: 'sub_b' }))
+  // A learner's plan unlocks lessons, not teaching.
+  await admin((d) => d.ref('users/tA/plan').set({ plan: 'lifetime' }))
+  await no(createClass(tA, 'tA', NEW, 'CCCCCCCC'))
+  // The teacher plan comes back: teaching works again.
+  await admin((d) => d.ref('users/tA/plan').set({ plan: 'teacher', sub: 'sub_b' }))
   await ok(createClass(tA, 'tA', NEW, 'CCCCCCCC'))
 })
 
