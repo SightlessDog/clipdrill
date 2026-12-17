@@ -78,6 +78,7 @@
           "done": { ".validate": "newData.isString() && newData.val().length <= 8200 && newData.val().matches(/^([a-z0-9-]+(,[a-z0-9-]+)*)?$/)" },
           "xp": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000 && newData.val() % 1 == 0" },
           // JSON of { lessonId: seconds }: a string, because the rules cannot count the keys of an object.
+          "grades": { ".validate": "newData.isString() && newData.val().length <= 28000" },
           "best": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 14000" },
           "name": { ".validate": "newData.isString() && newData.val().length <= 80" },
           "$other": { ".validate": false }

@@ -637,6 +637,8 @@ await test('cancellation requests and their rate limit: no browser reads or writ
 await test('account progress: the account writes its own, bounded; plan and customer stay closed', async () => {
   const p = (o: Record<string, unknown> = {}) => ({ done: 'transport,views', xp: 120, best: '{"views":41.5}', name: 'Ann', ...o })
   await ok(set(tA, 'users/tA/progress', p()))
+  await ok(set(tA, 'users/tA/progress', p({ grades: '{"launch-0":1}' })))
+  await no(set(tA, 'users/tA/progress/grades', 'x'.repeat(28001)))
   await ok(set(tA, 'users/tA/progress', p({ done: '', best: '{}', name: '' })))
   await ok(get(tA, 'users/tA/progress'))
   await no(get(tB, 'users/tA/progress'))
