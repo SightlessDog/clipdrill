@@ -9,6 +9,7 @@ import { fill } from '../i18n/index.ts'
 import { CourseGrid } from './Learn.tsx'
 import { Faq, PricingCards } from './Pricing.tsx'
 import { useT } from '../i18n/useT.ts'
+import { usePlan } from '../classroom.ts'
 
 const ROWS = [{ p: OPEN_HAT, n: 'OH' }, { p: HAT, n: 'HH' }, { p: CLAP, n: 'CP' }, { p: KICK, n: 'BD' }]
 
@@ -103,7 +104,7 @@ function Flow() {
 export function Landing() {
   const drills = LESSONS.reduce((n, l) => n + l.steps.length, 0)
   const freeLessons = MODULES.filter(m => m.free).flatMap(m => m.lessons).length
-  const t = useT()
+  const t = useT(), plan = usePlan()
   const [h1a, h1mark, h1b] = t('Learn Ableton Live by {playing} it.').split(/[{}]/)
   return (
     <>
@@ -187,13 +188,13 @@ export function Landing() {
         </table>
       </section>
 
-      <section className="page-pad section" id="pricing">
+      {!plan && <section className="page-pad section" id="pricing">
         <header className="section-head">
           <span className="tag">{t("PRICING")}</span>
           <h2>{t("Start free. Upgrade when you are hooked.")}</h2>
         </header>
         <PricingCards />
-      </section>
+      </section>}
 
       <section className="page-pad section">
         <Faq />

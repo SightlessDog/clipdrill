@@ -96,7 +96,7 @@ function Nav({ path }: { path: string }) {
         <a href="#/learn" aria-current={path === '/learn'}>{t('Course')}</a>
         <a href="#/studio" aria-current={path === '/studio'}>{t('Studio')}</a>
         <a href="#/daily" aria-current={path === '/daily'}>{t('Daily beat')}</a>
-        <a href="#/pricing" aria-current={path === '/pricing'}>{t('Pricing')}</a>
+        {!plan && <a href="#/pricing" aria-current={path === '/pricing'}>{t('Pricing')}</a>}
         <a href="#/teach" aria-current={path === '/teach'}>{t('Teach')}</a>
         {p.done.length === LESSONS.length && <a href="#/certificate">{t('Certificate')}</a>}
       </div>
@@ -136,13 +136,13 @@ function Nav({ path }: { path: string }) {
 }
 
 function Footer() {
-  const t = useT()
+  const t = useT(), plan = usePlan()
   return (
     <footer className="footer">
       <div className="footer-mark">clipdrill</div>
       <div className="footer-cols">
         <div><b>{t('Learn')}</b><a href="#/learn">{t('Course map')}</a><a href={`#/lesson/${LESSONS[0].id}`}>{t('First lesson')}</a><a href="#/certificate">{t('Certificate')}</a></div>
-        <div><b>{t('Product')}</b><a href="#/pricing">{t('Pricing')}</a><a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="#/account">{t('Your account')}</a><a href="mailto:hello@clipdrill.app">{t('Contact')}</a></div>
+        <div><b>{t('Product')}</b>{!plan && <a href="#/pricing">{t('Pricing')}</a>}<a href="#/teach">{t('For teachers')}</a><a href="#/join">{t('Join a class')}</a><a href="#/account">{t('Your account')}</a><a href="mailto:hello@clipdrill.app">{t('Contact')}</a></div>
         <div><b>{t('Legal')}</b><a href="#/imprint">{t('Legal notice')}</a><a href="#/privacy">{t('Privacy policy')}</a><a href="#/terms">{t('Terms and withdrawal')}</a><a href="#/cancel">{t('Cancel contracts here')}</a></div>
         <p className="footer-legal">{t('Clipdrill is an independent learning tool and is not affiliated with, sponsored or endorsed by Ableton AG. Ableton and Ableton Live are trademarks of Ableton AG.')}</p>
       </div>

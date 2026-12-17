@@ -17,17 +17,21 @@ const PLANS: { id: 'lifetime' | 'teacher'; name: string; price: string; per: str
   { id: 'teacher', name: 'Teacher', price: '€19.99', per: '/ month', note: 'Cancel any time.', color: 'var(--cobalt)',
     included: ['Every lesson for you', 'Every lesson for all your classes', 'Students join free with a class code', 'Watch and present simulators live', 'Class progress and leaderboard'] },
 ]
-/** Lifetime and the teacher plan go together; each can be bought once (functions/src/billing.ts checks the same). */
-const canBuy = (plan: PlanId | null, id: PlanId) => !plan || (plan === 'lifetime' && id === 'teacher') || (plan === 'teacher' && id === 'lifetime')
+/**
+ * What a person can still buy. A buyer never sees a plan they have: a learner with Lifetime sees only the teacher
+ * plan, and a teacher sees nothing (a teacher already has every lesson). functions/src/billing.ts refuses the rest.
+ */
+const forSale = (plan: PlanId | null) => PLANS.filter(p => !plan || (plan === 'lifetime' && p.id === 'teacher'))
 
 /** Payments are switched on by the build (VITE_BILLING=1) once Stripe is set up: until then nobody can start a purchase that cannot finish. */
 const SELLING = import.meta.env.VITE_BILLING === '1' || import.meta.env.DEV
 
 export function PricingCards() {
   const plan = usePlan(), acct = useAccount()
+  const plans = forSale(plan)
   const cards = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!cards.current || !SELLING || plan || !window.IntersectionObserver) return
+    if (!cards.current || !SELLING || !plans.length || !window.IntersectionObserver) return
     const observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) {
         track('Pricing seen')
@@ -58,6 +62,7 @@ export function PricingCards() {
       setBusy(null)
     }
   }
+  if (!plans.length) return null
   return (
     <>
       {SELLING && (
@@ -69,7 +74,7 @@ export function PricingCards() {
         </label>
       )}
       <div ref={cards} className="carts">
-        {PLANS.map(p => (
+        {plans.map(p => (
           <article key={p.id} className={`cart ${p.tag ? 'hot' : ''}`} style={{ '--cc': p.color } as React.CSSProperties}>
             <div className="cart-label">
               <span>{t(p.name)}</span>
@@ -78,9 +83,7 @@ export function PricingCards() {
             <div className="cart-price"><b>{p.price}</b><span>{t(p.per)}</span></div>
             <p className="cart-note">{t(p.note)}</p>
             <ul>{p.included.map(i => <li key={i}>{fill(t(i), { n: LESSONS.length, d: DRILLS })}</li>)}</ul>
-            {plan === p.id
-              ? <span className="btn btn-ghost cart-cta" aria-disabled>{t('Your plan')}</span>
-              : <button className={`btn cart-cta ${p.tag ? 'btn-signal' : 'btn-ink'}`} disabled={busy !== null || !canBuy(plan, p.id) || !SELLING} onClick={() => buy(p.id)}>{!SELLING ? t('Available soon') : busy === p.id ? t('Opening the payment page…') : t('Upgrade')}</button>}
+            <button className={`btn cart-cta ${p.tag ? 'btn-signal' : 'btn-ink'}`} disabled={busy !== null || !SELLING} onClick={() => buy(p.id)}>{!SELLING ? t('Available soon') : busy === p.id ? t('Opening the payment page…') : t('Upgrade')}</button>
           </article>
         ))}
       </div>
@@ -95,7 +98,32 @@ export function PricingCards() {
 }
 
 export function PricingPage() {
-  const t = useT()
+  const t = useT(), plan = usePlan()
+  // A teacher has everything: no prices, only where to go next.
+  if (plan && !forSale(plan).length) return (
+    <div className="page-pad pricing-page">
+      <header className="section-head">
+        <span className="tag">PRO</span>
+        <h1>{t('You have every lesson.')}</h1>
+        <p>{t('Your plan is active on every computer you sign in on.')}</p>
+      </header>
+      <div className="account-actions">
+        <a className="btn btn-signal" href="#/learn">{t('Course map')} →</a>
+        <a className="btn btn-ghost" href="#/account">{t('Your account')}</a>
+      </div>
+    </div>
+  )
+  // A learner with Lifetime: only the teacher plan, for someone who wants to teach.
+  if (plan) return (
+    <div className="page-pad pricing-page">
+      <header className="section-head">
+        <span className="tag">{t('FOR TEACHERS')}</span>
+        <h1>{t('Teach with Clipdrill.')}</h1>
+        <p>{t('Your Lifetime access stays. The teacher plan adds classes, and every student gets every lesson.')}</p>
+      </header>
+      <PricingCards />
+    </div>
+  )
   return (
     <div className="page-pad pricing-page">
       <header className="section-head">
