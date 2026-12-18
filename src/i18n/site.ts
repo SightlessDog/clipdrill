@@ -425,6 +425,7 @@ export const SITE: [en: string, es: string, de: string][] = [
   ["The payment page could not be opened. Try again in a moment.", "No se ha podido abrir la página de pago. Inténtalo de nuevo en un momento.", "Die Bezahlseite konnte nicht geöffnet werden. Versuch es gleich noch einmal."],
   ["Opening the payment page…", "Abriendo la página de pago…", "Bezahlseite wird geöffnet …"],
   ["Your account", "Tu cuenta", "Dein Konto"],
+  ["Account", "Cuenta", "Konto"],
   ["from your account in two clicks.", "desde tu cuenta en dos clics.", "in deinem Konto mit zwei Klicks."],
   ["Payment received. Thank you! Every lesson is unlocked.", "Pago recibido. ¡Gracias! Todas las lecciones están desbloqueadas.", "Zahlung erhalten. Danke! Alle Lektionen sind freigeschaltet."],
   ["Payment received. Thank you! Your lessons unlock in a few seconds.", "Pago recibido. ¡Gracias! Tus lecciones se desbloquean en unos segundos.", "Zahlung erhalten. Danke! Deine Lektionen werden in wenigen Sekunden freigeschaltet."],

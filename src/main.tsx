@@ -1,5 +1,6 @@
 import { lazy, Suspense, Component, StrictMode, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import * as Sentry from '@sentry/react'
 import { flushSync } from 'react-dom'
 // Fonts are served from our own origin: no request to Google Fonts (GDPR).
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
@@ -63,7 +64,7 @@ export function Logo() {
   return (
     <a href="#/" className="logo" aria-label="Clipdrill home">
       <span className="logo-pads" aria-hidden><i /><i /><i /><i /></span>
-      clipdrill
+      <span className="logo-word">clipdrill</span>
     </a>
   )
 }
@@ -100,6 +101,8 @@ function Nav({ path }: { path: string }) {
   const cls = useClass()
   const teaching = session?.role === 'teacher'
   const plan = usePlan()
+  const acct = useAccount()
+  const signedIn = !!acct.user && !acct.user.anonymous
   const today = dayKey(), streak = streakNow(p.streak, today), risk = atRisk(p.streak, today)
   const followCta = session?.role === 'student' && cls.presenting && path !== '/class/live'
   return (
@@ -130,7 +133,6 @@ function Nav({ path }: { path: string }) {
             <span className={p.xp === xpAtLoad.current ? 'xp-n' : 'xp-n bump'} key={p.xp}>{xpShown} XP</span>
           </a>
         )}
-        {plan && <a className="pro-badge" href="#/account" title={t('Your account')}>PRO</a>}
         {session && !followCta && (
           <a href={teaching ? '#/teach' : '#/learn'} className="class-chip" title={session.className}>
             <span className="class-chip-k">{t(teaching ? 'TEACHING' : 'CLASS')}</span>
@@ -143,6 +145,11 @@ function Nav({ path }: { path: string }) {
             <a href={`#/lesson/${next.id}`} className="btn btn-ink desktop-start">{t(p.done.length ? 'Continue' : 'Start free')}</a>
             <a href="#/daily" className="btn btn-ink phone-start">{t('Daily beat')}</a>
           </>}
+        <a href="#/account" className="acct-chip" aria-current={path === '/account'} aria-label={t(signedIn ? 'Your account' : 'Sign in')} title={signedIn ? acct.user?.email ?? undefined : undefined}>
+          <svg viewBox="0 0 16 16" aria-hidden><circle cx="8" cy="5.5" r="3" /><path d="M2.5 14.5c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5" /></svg>
+          <span className="acct-label">{t(signedIn ? 'Account' : 'Sign in')}</span>
+          {plan && <span className="pro-badge">PRO</span>}
+        </a>
       </div>
     </nav>
   )
@@ -209,7 +216,7 @@ function App() {
     <>
       <Nav path={path} />
       {paid && <div className="paid-note" role="status">{plan ? t('Payment received. Thank you! Every lesson is unlocked.') : t('Payment received. Thank you! Your lessons unlock in a few seconds.')} <button className="link-btn" onClick={() => setPaid(false)}>{t('Close')}</button></div>}
-      <main className={isLesson ? 'main-lesson' : ''}><Crash key={path} text={t('Something went wrong. Your progress is saved.')} reload={t('Reload the page')}><Suspense fallback={<p role="status" className="page-pad">{t('Loading…')}</p>}>{page}</Suspense></Crash></main>
+      <main className={isLesson ? 'main-lesson' : ''}><Crash key={path} text={t('Something went wrong. Your progress is saved.')} reload={t('Reload the page')}><Suspense fallback={<div role="status" aria-label={t('Loading…')} className="boot inline"><span className="boot-pads" aria-hidden><i /><i /><i /><i /></span></div>}>{page}</Suspense></Crash></main>
       {!isLesson && <Footer />}
       {EMULATOR && <div className="emulator-mark" role="note">EMULATOR</div>}
       <UiHost />
@@ -217,4 +224,15 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+// Error reports to Sentry, EU region (privacy policy section 13). Off on the dev server and when VITE_SENTRY_DSN is unset.
+// No user fields (so no IP), no cookies, no headers, and no query strings: an e-mail sign-in link carries its one-time code there.
+const reportErrors = !!import.meta.env.VITE_SENTRY_DSN && !import.meta.env.DEV
+if (reportErrors) Sentry.init({
+  dsn: import.meta.env.VITE_SENTRY_DSN, release: __RELEASE__, environment: 'production',
+  // Page-load and request timing for one visit in ten (privacy policy section 13).
+  integrations: [Sentry.browserTracingIntegration()], tracesSampleRate: 0.1,
+  dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false },
+  // The page as a tag, cut to its first part: "#/join/CODE" sends only "join".
+  beforeSend: e => ({ ...e, tags: { ...e.tags, page: location.hash.split('/')[1] || 'home' } }) })
+const onError = reportErrors ? Sentry.reactErrorHandler((e, info) => console.error(e, info.componentStack)) : undefined
+createRoot(document.getElementById('root')!, { onUncaughtError: onError, onCaughtError: onError }).render(<StrictMode><App /></StrictMode>)

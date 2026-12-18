@@ -1022,7 +1022,14 @@ html, .tape, .modal { scrollbar-width: thin; scrollbar-color: var(--ink) transpa
 .cart-legal { margin: 16px 0 0; font-size: 13px; color: var(--ink-2); }
 .paid-note { padding: 12px clamp(16px, 4vw, 56px); background: var(--led); color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--ink); }
 .paid-note .link-btn { color: var(--ink); margin-left: 12px; }
-a.pro-badge { text-decoration: none; }
+/* Account in the header: always there, so a buyer finds plan, invoices and sign-out from any page. Icon only on phones. */
+.acct-chip { display: flex; align-items: center; gap: 6px; text-decoration: none; font: 600 14px/1 var(--body); padding: 6px 12px 6px 9px; border: 2px solid var(--ink); border-radius: 999px; transition: background-color .14s, color .14s; }
+.acct-chip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.acct-chip:hover, .acct-chip[aria-current='true'] { background: var(--ink); color: var(--paper); }
+.acct-chip .pro-badge { padding: 3px 5px; font-size: 10px; }
+@media (max-width: 640px) { .acct-chip { padding: 7px; } .acct-label { display: none; } }
+/* Narrow phones: the pads alone stand for the logo, so the header keeps one row with the account button. */
+@media (max-width: 420px) { .nav .logo-word { display: none; } }
 
 /* ---------- Studio crew (src/crew.tsx) ---------- */
 .crew { display: block; flex: none; overflow: visible; }

@@ -18,9 +18,25 @@
     <meta name="twitter:image" content="https://clipdrill.app/og.png" />
     <link rel="canonical" href="https://clipdrill.app/" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='2' width='12' height='12' rx='2' fill='%23ff2e7e'/><rect x='18' y='2' width='12' height='12' rx='2' fill='%23141311'/><rect x='2' y='18' width='12' height='12' rx='2' fill='%23141311'/><rect x='18' y='18' width='12' height='12' rx='2' fill='%23141311'/></svg>" />
+    <style>
+      /* Loading screen: the logo's four pads step round like a sequencer. Inline, so it shows before the app's CSS;
+         the page loader in main.tsx uses the same classes. Fades in late so a fast load shows nothing. */
+      body { margin: 0; background: #efebe3; }
+      .boot { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 100vh; color: #141311; animation: boot-in .3s .3s both; }
+      .boot.inline { min-height: 50vh; }
+      .boot-pads { display: grid; grid-template-columns: repeat(2, 16px); gap: 5px; }
+      .boot-pads i { width: 16px; height: 16px; border-radius: 4px; background: #141311; animation: boot-step 1.2s steps(1) infinite; }
+      .boot-pads i:nth-child(2) { animation-delay: .3s; }
+      .boot-pads i:nth-child(4) { animation-delay: .6s; }
+      .boot-pads i:nth-child(3) { animation-delay: .9s; }
+      .boot-word { font: 800 22px/1 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.04em; }
+      @keyframes boot-step { 0% { background: #ff2e7e; } 25% { background: #141311; } }
+      @keyframes boot-in { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .boot, .boot-pads i { animation: none; } .boot-pads i:first-child { background: #ff2e7e; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status" aria-label="Loading Clipdrill"><span class="boot-pads" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="boot-word" aria-hidden="true">clipdrill</span></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
