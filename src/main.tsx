@@ -8,7 +8,6 @@ import '@fontsource-variable/jetbrains-mono'
 import './styles.css'
 import './pages/classroom.css'
 import { track } from './analytics.ts'
-import { routeChanging } from './motion.ts'
 import { Landing } from './pages/Landing.tsx'
 import { Learn } from './pages/Learn.tsx'
 import { XP_LAND_MS } from './pages/XpBurst.tsx'
@@ -47,7 +46,7 @@ const useHash = () =>
       // The landing page and lessons are heavy to render: there the fade would start late, so they switch at once.
       const to = location.hash.slice(1) || '/'
       if (!('startViewTransition' in document) || calm.matches || to === '/' || to.startsWith('/lesson/')) return f()
-      routeChanging(document.startViewTransition(() => flushSync(f)).finished)
+      document.startViewTransition(() => flushSync(f))
     }
     addEventListener('hashchange', go)
     return () => removeEventListener('hashchange', go)

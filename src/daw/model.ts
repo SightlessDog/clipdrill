@@ -3,6 +3,8 @@
 export type Kind = 'drums' | 'bass' | 'keys' | 'synth' | 'perc' | 'pluck' | 'strings'
 export interface Note { pitch: number; step: number; len: number; vel: number }
 export interface Clip { name: string; bars: number; notes: Note[] }
+/** The longest clip, in bars. The lengths offered double from 1 bar up to this. */
+export const MAX_BARS = 32
 export type DeviceType = 'Auto Filter' | 'Chorus-Ensemble' | 'Compressor' | 'Delay' | 'EQ Eight' | 'Reverb' | 'Saturator' | 'Utility'
 export interface Device { id: number; type: DeviceType; on: boolean; p: Record<string, number> }
 export interface Track {
@@ -547,7 +549,7 @@ function apply(s: DawState, a: Action): DawState {
       return withClip(s, c => ({ ...c, notes: c.notes.map((n, j) => (s.selNotes.includes(j) ? { ...n, vel: clamp(Math.round(a.vel), 1, 127) } : n)) }))
     case 'clipName': return withClip(s, c => ({ ...c, name: a.name }))
     case 'clipBars': {
-      const bars = clamp(a.bars, 1, 4)
+      const bars = clamp(a.bars, 1, MAX_BARS)
       return { ...withClip(s, c => ({ ...c, bars, notes: c.notes.filter(n => n.step < bars * STEPS_PER_BAR) })), selNotes: [] }
     }
     case 'selectNotes': {
@@ -588,7 +590,7 @@ function apply(s: DawState, a: Action): DawState {
     case 'dupLoop': {
       // Live: with the loop brace selected, Cmd+D (Edit > Duplicate Loop) doubles the loop and repeats its notes.
       const c = selectedClip(s)
-      if (!c || c.bars >= 4) return s
+      if (!c || c.bars * 2 > MAX_BARS) return s
       const shift = c.bars * STEPS_PER_BAR
       return { ...withClip(s, cl => ({ ...cl, bars: cl.bars * 2, notes: [...cl.notes, ...cl.notes.map(n => ({ ...n, step: n.step + shift }))] })), selNotes: [] }
     }

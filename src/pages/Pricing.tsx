@@ -5,7 +5,6 @@ import { fill } from '../i18n/index.ts'
 import { TERMS_VERSION } from '../legal-routes.ts'
 import { useT } from '../i18n/useT.ts'
 import { track } from '../analytics.ts'
-import { useInView } from '../motion.ts'
 
 const DRILLS = LESSONS.reduce((n, l) => n + l.steps.length, 0)
 const FREE = MODULES.filter(m => m.free).flatMap(m => m.lessons)
@@ -30,8 +29,6 @@ const SELLING = import.meta.env.VITE_BILLING === '1' || import.meta.env.DEV
 export function PricingCards() {
   const plan = usePlan(), acct = useAccount()
   const plans = forSale(plan)
-  // Scrolled to, the cartridges slot in; on screen on arrival, they come with the page (src/styles.css, "Motion").
-  const [slot, seated] = useInView<HTMLDivElement>()
   const cards = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!cards.current || !SELLING || !plans.length || !window.IntersectionObserver) return
@@ -76,7 +73,7 @@ export function PricingCards() {
           </span>
         </label>
       )}
-      <div ref={el => { cards.current = el; slot.current = el }} className={`carts ${seated === 'later' ? 'seated' : seated ? '' : 'unseated'}`}>
+      <div ref={cards} className="carts">
         {plans.map(p => (
           <article key={p.id} className={`cart ${p.tag ? 'hot' : ''}`} style={{ '--cc': p.color } as React.CSSProperties}>
             <div className="cart-label">
